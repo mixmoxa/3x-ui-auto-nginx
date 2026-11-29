@@ -859,6 +859,118 @@ setup_acme_http() { (
 )
 }
 
+# 0: reusable lineage, 1: new certificate, 2: unsafe existing lineage.
+core_certificate_lineage() {
+    local name=$1 live="/etc/letsencrypt/live/$1" renewal="/etc/letsencrypt/renewal/$1.conf"
+    if [[ -e "$live" || -e "$renewal" ]]; then
+        [[ -d "$live" && -f "$renewal" ]] || {
+            msg_err "$(ui_text 'Incomplete certificate lineage: %s. Resolve it before rebuilding.' 'Неполные данные сертификата (lineage): %s. Исправьте их перед переустановкой.' "$name")"; return 2;
+        }
+        check_certificate_identity "$name" || return 2
+    elif compgen -G "$live-*" >/dev/null || compgen -G "${renewal%.conf}-*.conf" >/dev/null; then
+        msg_err "$(ui_text 'Ambiguous certificate lineage for %s. Resolve it before rebuilding.' 'Неоднозначный сертификат (lineage) для %s. Исправьте это перед переустановкой.' "$name")"; return 2
+    else
+        return 1
+    fi
+}
+
+prepare_install_acme_account() {
+    local name new=n status config_home=${XDG_CONFIG_HOME:-~/.config}
+    local -a reusable=()
+    for name in "$domain" "$reality_domain"; do
+        if core_certificate_lineage "$name"; then
+            reusable+=("$name")
+        else
+            status=$?
+            (( status == 1 )) || return 1
+            new=y
+        fi
+    done
+    if [[ ${INSTALL_VISION:-n} == y ]]; then
+        if [[ ${VISION_OWNED_LINEAGE:-} == "$vision_domain" ]]; then reusable+=("$vision_domain")
+        else new=y; fi
+    fi
+    [[ "$new" == y ]] || return 0
+
+    if ! command -v certbot >/dev/null; then
+        # An untouched host can let the later package setup supply Certbot.
+        [[ -e /etc/letsencrypt/accounts || -e /etc/letsencrypt/cli.ini ||
+           -e "$config_home/letsencrypt/cli.ini" ]] || return 0
+        if [[ ${INSTALL:-y} != *y* ]] ||
+           ! apt_system -o APT::Update::Error-Mode=any update ||
+           ! apt_system -y --no-install-recommends install certbot; then
+            msg_err "$(ui_text 'Certbot is required to check the existing ACME configuration.' 'Для проверки существующей конфигурации ACME нужен Certbot.')"
+            return 1
+        fi
+    fi
+
+    if ! INSTALL_ACME_ACCOUNT=$(python3 -B - "${reusable[@]}" 2>/dev/null <<'PYACME'
+import json
+from pathlib import Path
+import re
+import sys
+
+from certbot._internal import cli
+from certbot._internal.plugins.disco import PluginsRegistry
+from configobj import ConfigObj, ConfigObjError
+
+reusable = sys.argv[1:]
+# Use Certbot's own defaults and ini parsing, including staging/dry-run.
+config = cli.prepare_and_parse_args(PluginsRegistry.find_all(), ['certonly', '--non-interactive'])
+try:
+    candidates = list(Path(config.accounts_dir).iterdir())
+except FileNotFoundError:
+    candidates = []
+# Check record names and layout only. Certbot is responsible for loading the keys.
+accounts = sorted(entry.name for entry in candidates if re.fullmatch('[0-9a-f]{32}', entry.name)
+                  and all((entry / file).is_file() for file in ('meta.json', 'private_key.json', 'regr.json')))
+if config.account is not None:
+    if config.account not in accounts:
+        sys.exit(1)
+    print(config.account)
+elif len(accounts) > 1:
+    root = Path('/etc/letsencrypt')
+    try:
+        installed = json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())['domains']
+    except (OSError, ValueError, KeyError, TypeError):
+        installed = {}
+    if isinstance(installed, dict):
+        reusable = [installed.get(role) for role in ('panel', 'reality', 'vision')] + reusable
+    for name in reusable:
+        if not isinstance(name, str) or not re.fullmatch('[a-zA-Z0-9.-]+', name) or name in ('.', '..'):
+            continue
+        if not (root / 'live' / name / 'fullchain.pem').is_file():
+            continue
+        try:
+            params = ConfigObj(str(root / 'renewal' / (name + '.conf')), file_error=True)['renewalparams']
+            if params.get('server') == config.server and params.get('account') in accounts:
+                print(params['account'])
+                break
+        except (OSError, ValueError, KeyError, ConfigObjError):
+            continue
+    else:
+        print(accounts[0])
+elif accounts:
+    print(accounts[0])
+PYACME
+    ); then
+        msg_err "$(ui_text 'Cannot resolve the ACME account. Check the Certbot server, configured account and account storage before rebuilding.' 'Не удалось определить учётную запись ACME. Проверьте сервер, выбранную запись и хранилище Certbot перед переустановкой.')"
+        return 1
+    fi
+}
+
+issue_install_certificate() {
+    local -a args=(certonly --webroot --webroot-path /var/www/acme --cert-name "$1" -d "$1"
+                   --non-interactive --agree-tos --register-unsafely-without-email)
+    local status=0
+    if [[ -n ${INSTALL_ACME_ACCOUNT:-} ]]; then args+=(--account "$INSTALL_ACME_ACCOUNT"); fi
+    certbot "${args[@]}" >/dev/null 2>&1 || status=$?
+    if (( status )); then
+        msg_err "$(ui_text 'ACME issuance failed for %s (exit %s). See /var/log/letsencrypt/letsencrypt.log.' 'Не удалось выпустить сертификат ACME для %s (код %s). См. /var/log/letsencrypt/letsencrypt.log.' "$1" "$status")"
+    fi
+    return "$status"
+}
+
 get_ssl_certs() {
     if [[ ${AUTODOMAIN} == *"y"* ]]; then
         local resolve_ok=true
@@ -876,20 +988,13 @@ get_ssl_certs() {
     rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx || return 1
     local d
     for d in "$domain" "$reality_domain"; do
-        if [[ -e "/etc/letsencrypt/live/$d" || -e "/etc/letsencrypt/renewal/$d.conf" ]]; then
-            [[ -d "/etc/letsencrypt/live/$d" && -f "/etc/letsencrypt/renewal/$d.conf" ]] || {
-                msg_err "$(ui_text 'Incomplete certificate lineage: %s. Resolve it before rebuilding.' 'Неполные данные сертификата (lineage): %s. Исправьте их перед переустановкой.' "$d")"; return 1;
-            }
-            check_certificate_identity "$d" || return 1
+        if core_certificate_lineage "$d"; then
             if ! check_webroot_lineage "$d" 2>/dev/null; then
                 certbot reconfigure --cert-name "$d" --webroot --webroot-path /var/www/acme \
                     --pre-hook '' --post-hook '' --non-interactive || return 1
             fi
-        elif compgen -G "/etc/letsencrypt/live/$d-*" >/dev/null || compgen -G "/etc/letsencrypt/renewal/$d-*.conf" >/dev/null; then
-            msg_err "$(ui_text 'Ambiguous certificate lineage for %s. Resolve it before rebuilding.' 'Неоднозначный сертификат (lineage) для %s. Исправьте это перед переустановкой.' "$d")"; return 1
         else
-            certbot certonly --webroot --webroot-path /var/www/acme --cert-name "$d" -d "$d" \
-                --non-interactive --agree-tos --register-unsafely-without-email || return 1
+            [[ $? == 1 ]] && issue_install_certificate "$d" || return 1
         fi
         check_webroot_lineage "$d" || return 1
     done
@@ -3448,8 +3553,7 @@ install_vision() {
        { vision_stage='validating ACME nginx configuration'; nginx -t; } &&
        { vision_stage='reloading ACME nginx'; systemctl reload nginx; } &&
        { vision_stage='issuing/checking Vision certificate'; if (( new_lineage )); then
-             certbot certonly --webroot --webroot-path /var/www/acme --cert-name "$vision_domain" \
-                 -d "$vision_domain" --non-interactive --agree-tos --register-unsafely-without-email;
+             issue_install_certificate "$vision_domain";
          else check_webroot_lineage "$vision_domain";
          fi; } &&
        { vision_stage='installing Vision renewal hook'; render_vision_hook "$vision_domain" > "$hook" && chown root:root "$hook" && chmod 0755 "$hook" && bash -n "$hook"; } &&
@@ -3552,6 +3656,7 @@ acquire_stack_lock() {
 }
 
 main() {
+    local INSTALL_ACME_ACCOUNT=''
     [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_title "$(ui_text 'INSTALLATION' 'УСТАНОВКА')"
     ui_text '\n  Domains\n\n' '\n  Домены\n\n'
     validate_domains || exit 1
@@ -3579,6 +3684,7 @@ main() {
     preflight_cover_sites || { msg_err 'Cover site preparation failed before cleanup.'; exit 1; }
     preflight_amneziawg || { msg_err "$(ui_text 'AmneziaWG preflight failed; existing deployment was not removed.' 'Предварительная проверка AmneziaWG не пройдена; существующая установка не удалена.')"; exit 1; }
     preflight_integrated_features || { msg_err "$(ui_text 'Feature preparation stopped before cleanup; see the component error above.' 'Подготовка компонентов остановлена до удаления данных; проверьте ошибку компонента выше.')"; exit 1; }
+    prepare_install_acme_account || exit 1
     preflight_xhttp_cdn || { msg_err "$(ui_text 'XHTTP CDN preflight failed; existing deployment was not removed.' 'Предварительная проверка XHTTP CDN не пройдена; существующая установка не удалена.')"; exit 1; }
     setup_swap || { SWAP_RESULT=skipped; SWAP_REASON='setup failed'; }
     [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_section "$(ui_text '[2] BASE OS AND DNS' '[2] БАЗОВАЯ ОС И DNS')"

@@ -674,16 +674,37 @@ with open(path, 'w') as out:
 PY
 }
 
+twpm_empty_acme_tree() (
+    local directory=$1 child
+    local -a entries
+    shopt -s dotglob nullglob
+    for child in .well-known acme-challenge ''; do
+        [[ -d "$directory" && ! -L "$directory" && -r "$directory" && -x "$directory" ]] || return 1
+        entries=("$directory"/*)
+        (( ${#entries[@]} )) || return 0
+        [[ -n "$child" && ${#entries[@]} == 1 && "${entries[0]}" == "$directory/$child" ]] || return 1
+        directory+="/$child"
+    done
+)
+
 # Read-only. Returns 0 when TWPM/Telemt traces exist, 1 when none, 2 when nginx cannot be inspected.
 telemt_present() {
-    local path status
-    for path in /etc/telemt /var/lib/telemt /var/lib/telemt-web-manager /var/lib/telemt-web-manager-acme /var/www/telemt-web-manager /usr/local/bin/telemt \
+    local path status acme_root=/var/lib/telemt-web-manager-acme
+    for path in /etc/telemt /var/lib/telemt /var/lib/telemt-web-manager /var/www/telemt-web-manager /usr/local/bin/telemt \
         /etc/systemd/system/telemt.service /etc/systemd/system/telemt.service.d \
         /usr/lib/systemd/system/telemt.service /lib/systemd/system/telemt.service \
         /etc/nginx/conf.d/telemt-web-manager.conf /etc/nginx/conf.d/telemt-web-manager-acme.conf \
         /etc/nginx/stream-sni.d/telemt-web-manager.conf /etc/nginx/stream-upstreams.d/telemt-web-manager.conf \
         /etc/letsencrypt/renewal-hooks/deploy/telemt-web-manager; do
         [[ ! -e "$path" && ! -L "$path" ]] || return 0
+    done
+    if [[ -e "$acme_root" || -L "$acme_root" ]]; then
+        twpm_empty_acme_tree "$acme_root" || return 0
+    fi
+    # A retained certificate still needs the TWPM challenge location in nginx.
+    for path in /etc/letsencrypt/renewal/*.conf; do
+        if [[ -f "$path" ]] &&
+           grep -Eq -- "=[[:space:]]*[\"']?$acme_root/?([[:space:]\"',#]|$)" "$path"; then return 0; fi
     done
     if systemctl cat telemt.service >/dev/null 2>&1 || systemctl is-active --quiet telemt.service; then
         return 0

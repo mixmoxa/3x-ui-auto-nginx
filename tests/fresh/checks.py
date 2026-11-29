@@ -817,14 +817,35 @@ def search_domain_regression():
 
 
 def renewal():
+    from configobj import ConfigObj
     core_enable(False,names=('reality',))
     certificates = [Path('/etc/letsencrypt/live')/domain/'fullchain.pem' for domain in
                     ('panel.example.test','reality.example.test','vision.example.test')]
     before = [run('openssl','x509','-in',str(cert),'-noout','-serial') for cert in certificates]
-    result = subprocess.run(['certbot','renew','--force-renewal','--non-interactive','--no-random-sleep-on-renew',
-        '--server','https://10.0.2.2:14000/dir'], capture_output=True,timeout=180)
+    server = 'https://10.0.2.2:14000/dir'
+    config = Path('/etc/letsencrypt/cli.ini')
+    original = config.read_bytes()
+    assert original == f'server = {server}\n'.encode()
+    lineages = set(Path('/etc/letsencrypt/renewal').glob('*.conf'))
+    assert {path.stem for path in lineages} == {cert.parent.name for cert in certificates}
+    accounts = {}
+    for path in lineages:
+        params = ConfigObj(str(path), file_error=True)['renewalparams']
+        assert params['server'] == server and params['account']
+        accounts[path] = params['account']
+
+    # A global server override makes Certbot skip the account saved in the lineage.
+    try:
+        config.write_bytes(b'')
+        result = subprocess.run(['certbot','renew','--force-renewal','--non-interactive','--no-random-sleep-on-renew'],
+                                capture_output=True,timeout=180)
+    finally:
+        config.write_bytes(original)
     (ROOT/'renewal.private.log').write_bytes(result.stdout+result.stderr)
     assert result.returncode == 0, 'Installed Certbot renewal/deploy hooks failed'
+    for path, account in accounts.items():
+        params = ConfigObj(str(path), file_error=True)['renewalparams']
+        assert params['server'] == server and params['account'] == account
     after = [run('openssl','x509','-in',str(cert),'-noout','-serial') for cert in certificates]
     assert all(a != b for a,b in zip(before,after)), 'Renewal did not replace every managed certificate'
     assert core_flags()==dict(reality=False,hysteria2=True,xhttp=True)

@@ -912,8 +912,70 @@ class PersonalBackup(unittest.TestCase):
                     finally:
                         f.doCleanups()
 
+    def test_restore_ignores_empty_twpm_acme_tree(self):
+        archive = self.backup()
+        root = self.path('/var/lib/telemt-web-manager-acme')
+        def metadata():
+            return {p: (p.stat().st_mode, p.stat().st_uid, p.stat().st_gid, p.stat().st_mtime_ns)
+                    for p in (root, *root.rglob('*')) if p.exists()}
+        for relative in (None, '.', '.well-known', '.well-known/acme-challenge'):
+            with self.subTest(relative=relative):
+                if relative is not None:
+                    (root / relative).mkdir(mode=0o750, parents=True, exist_ok=True)
+                if self.path('/etc/x-ui').exists():
+                    self.clear_telemt_restore_target()
+                before = metadata()
+                result = self.run_tool('restore', archive)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('Restore completed successfully.', result.stdout)
+                self.assertEqual(self.run_tool('telemt-check').returncode, 0)
+                self.assertEqual(metadata(), before)
+
+    def test_restore_refuses_nonempty_or_unknown_twpm_acme_tree(self):
+        archive = self.backup()
+        root = self.path('/var/lib/telemt-web-manager-acme')
+        external = Path(self.temp.name)/'unmanaged'
+        external.mkdir()
+        for relative, kind in (
+            ('.ownership', 'file'), ('.well-known/acme-challenge/token', 'file'),
+            ('.well-known', 'file'), ('unknown', 'directory'), ('.well-known/unknown', 'fifo'),
+            ('.', 'symlink'), ('.well-known', 'symlink'), ('.well-known/acme-challenge', 'symlink'),
+        ):
+            with self.subTest(relative=relative, kind=kind):
+                indicator = root / relative
+                indicator.parent.mkdir(parents=True, exist_ok=True)
+                if kind == 'file':
+                    indicator.write_bytes(b'TWPM fixture')
+                elif kind == 'directory':
+                    indicator.mkdir()
+                elif kind == 'fifo':
+                    os.mkfifo(indicator)
+                else:
+                    indicator.symlink_to(external, target_is_directory=True)
+                before = {p: p.lstat() for p in (root, *root.rglob('*'))}
+                self.assertEqual(self.run_tool('telemt-check').returncode, 10)
+                (self.root/'commands').write_text('')
+                result = self.run_tool('restore', archive, MISSING_PACKAGES='python3 gzip tar', FAIL_APT='1')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(REFUSE_RESTORE_NO_PYTHON, result.stderr)
+                self.assertFalse(any(c[0] in ('apt-get','cp','tar','gzip') or c[:2] == ['systemctl','stop']
+                                     for c in self.commands()))
+                self.assertEqual(before.keys(), {root, *root.rglob('*')})
+                for path, saved in before.items():
+                    current = path.lstat()
+                    self.assertEqual((current.st_mode, current.st_uid, current.st_gid, current.st_mtime_ns),
+                                     (saved.st_mode, saved.st_uid, saved.st_gid, saved.st_mtime_ns))
+                if kind == 'file':
+                    self.assertEqual(indicator.read_bytes(), b'TWPM fixture')
+                elif kind == 'symlink':
+                    self.assertEqual(indicator.readlink(), external)
+                root.unlink() if root.is_symlink() else shutil.rmtree(root)
+                self.assertFalse(list(external.iterdir()))
+
     def test_telemt_target_refuses_before_packages_or_service_changes(self):
         archive = self.backup()
+        acme_root = self.path('/var/lib/telemt-web-manager-acme')
+        (acme_root/'.well-known/acme-challenge').mkdir(parents=True)
         for path in ('/etc/telemt/telemt.toml','/etc/systemd/system/telemt.service','/usr/local/bin/telemt',
                      '/var/lib/telemt-web-manager/manifest.json','/var/lib/telemt/state',
                      '/etc/nginx/conf.d/telemt-web-manager.conf','/etc/nginx/conf.d/telemt-web-manager-acme.conf',
@@ -939,6 +1001,27 @@ class PersonalBackup(unittest.TestCase):
         self.assertIn(REFUSE_RESTORE,result.stderr)
         self.assertEqual(json.loads((self.root/'services.json').read_text()),services)
         self.assertFalse(any(c[:2] == ['systemctl','stop'] for c in self.commands()))
+
+    def test_restore_refuses_twpm_certificate_with_retained_renewal(self):
+        archive = self.backup()
+        name = 'telegram.example.com'
+        certificates(self.root, extra=(name,))
+        renewal = self.path(f'/etc/letsencrypt/renewal/{name}.conf')
+        cfg = ConfigObj(str(renewal))
+        root = self.path('/var/lib/telemt-web-manager-acme')
+        cfg['renewalparams']['webroot_map'][name] = str(root)
+        cfg.write()
+        certificate = self.path(f'/etc/letsencrypt/live/{name}/fullchain.pem')
+        before = (renewal.read_bytes(), certificate.read_bytes())
+        self.assertFalse(root.exists())
+        self.assertEqual(self.run_tool('telemt-check').returncode, 10)
+        (self.root/'commands').write_text('')
+        result = self.run_tool('restore', archive, MISSING_PACKAGES='python3 gzip tar', FAIL_APT='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(REFUSE_RESTORE_NO_PYTHON, result.stderr)
+        self.assertFalse(any(c[0] in ('apt-get','cp','tar','gzip') or c[:2] == ['systemctl','stop']
+                             for c in self.commands()))
+        self.assertEqual((renewal.read_bytes(), certificate.read_bytes()), before)
 
     def changed_archive(self, archive, metadata=None, extra=None, db=None, omit=None, omit_metadata=()):
         fd, target = tempfile.mkstemp(dir=self.temp.name, suffix='.tar.gz')

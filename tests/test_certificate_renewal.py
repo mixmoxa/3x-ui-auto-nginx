@@ -9,7 +9,10 @@ import subprocess
 import tempfile
 import unittest
 from configobj import ConfigObj
-from certificate_fixtures import INSTALLER, LEGACY, certificates, function, relocate
+from certificate_fixtures import (
+    CERTBOT_SERVER, INSTALLER, LEGACY, PEBBLE_SERVER, certbot_config, certbot_records,
+    certificates, function, relocate,
+)
 
 MOCK = r'''
 msg_err() { echo "$*" >&2; }
@@ -384,6 +387,11 @@ UI_LANG=$LANGUAGE
 certbot() {
     echo "certbot $*" >> "$CALLS"
     [[ "${FAIL_CERT:-}" != certbot ]] || return 1
+    if [[ "$1" == certonly && " $* " == *' --non-interactive '* &&
+          ${ACCOUNT_COUNT:-0} -gt 1 && " $* " != *' --account '* ]]; then
+        echo 'Please choose an account' >&2
+        return 33
+    fi
     local d='' previous='' arg
     for arg in "$@"; do [[ "$previous" != --cert-name ]] || d="$arg"; previous="$arg"; done
     python3 - "$ROOT" "$TEMPLATE" "$d" <<'COPY'
@@ -399,11 +407,32 @@ conf.write_text((template/'etc/letsencrypt/renewal'/(str(domain)+'.conf')).read_
 COPY
 }
 '''
-        names=('check_certificate_identity','check_webroot_lineage','get_ssl_certs')
-        for state in ('fresh','valid-webroot','legacy','wrong-webroot'):
+        first, second, unrelated = '1' * 32, '2' * 32, '0' * 32
+        names=('check_certificate_identity','check_webroot_lineage','prepare_install_acme_account','get_ssl_certs')
+        cases = {
+            'fresh': ((), (), ''),
+            'single': ((second,), (), second),
+            'multiple': ((second, first), (), first),
+            'configured': ((first, second), ('account = ' + second,), second),
+            'pebble': ((first, second), ('server = ' + PEBBLE_SERVER,), first),
+            'mixed': ((first, second), (), second),
+            'changed-domains': ((first, second), (), second),
+            'valid-webroot': ((), ('account = ' + unrelated,), ''),
+            'legacy': ((), (), ''),
+            'wrong-webroot': ((), (), ''),
+        }
+        for state, (ids, options, selected) in cases.items():
             shutil.rmtree(self.root/'etc/letsencrypt', ignore_errors=True)
             shutil.rmtree(self.root/'root/cert', ignore_errors=True)
-            if state!='fresh':
+            shutil.rmtree(self.root/'etc/x-ui', ignore_errors=True)
+            xdg = certbot_config(self.root, *options)
+            server = PEBBLE_SERVER if state == 'pebble' else CERTBOT_SERVER
+            certbot_records(self.root, ids, server)
+            if state == 'pebble':
+                certbot_records(self.root, (unrelated,))
+                certbot_records(self.root, (unrelated,), 'https://acme-staging-v02.api.letsencrypt.org/directory')
+            reused = state in ('valid-webroot', 'legacy', 'wrong-webroot', 'mixed')
+            if reused:
                 certificates(self.root)
                 if state in ('legacy','wrong-webroot'):
                     for config in (self.root/'etc/letsencrypt/renewal').glob('*.conf'):
@@ -413,18 +442,51 @@ COPY
                             name=config.stem
                             cfg['renewalparams']['webroot_map'][name]='/wrong'
                         cfg.write()
+            if state in ('mixed', 'changed-domains'):
+                existing = 'example.com' if state == 'mixed' else 'previous.example.com'
+                if state == 'mixed':
+                    shutil.rmtree(self.root/'etc/letsencrypt/live/reality.example.com')
+                    (self.root/'etc/letsencrypt/renewal/reality.example.com.conf').unlink()
+                else:
+                    certificates(self.root, panel=existing, reality='previous-reality.example.com')
+                    marker = self.root/'etc/x-ui/auto-nginx-managed.json'
+                    marker.parent.mkdir()
+                    marker.write_text('{"domains":{"panel":"previous.example.com","reality":"previous-reality.example.com"}}')
+                renewal = self.root/'etc/letsencrypt/renewal'/f'{existing}.conf'
+                cfg = ConfigObj(str(renewal))
+                cfg['renewalparams'].update({'account': second, 'server': server})
+                cfg.write()
+                original = renewal.read_bytes()
+            accounts = self.root/'etc/letsencrypt/accounts'
+            before = {p: p.read_bytes() for p in accounts.rglob('*.json')}
             self.calls.unlink(missing_ok=True)
-            result=self.run_functions(names,'get_ssl_certs',mock=MOCK+certbot,AUTODOMAIN='n',TEMPLATE=str(template))
-            self.assertEqual(result.returncode,0,result.stderr)
+            result=self.run_functions(names,'prepare_install_acme_account && get_ssl_certs',mock=MOCK+certbot,
+                                      AUTODOMAIN='n',TEMPLATE=str(template),XDG_CONFIG_HOME=xdg,
+                                      ACCOUNT_COUNT=str(len(ids)))
+            self.assertEqual(result.returncode,0,state + ': ' + result.stderr)
             calls=self.calls.read_text().splitlines() if self.calls.exists() else []
-            self.assertEqual(len(calls),0 if state=='valid-webroot' else 2)
-            for call,domain in zip(calls,('example.com','reality.example.com')):
-                self.assertIn('certbot certonly' if state=='fresh' else 'certbot reconfigure',call)
+            expected = () if state == 'valid-webroot' else (
+                ('reality.example.com',) if state == 'mixed' else ('example.com','reality.example.com'))
+            self.assertEqual(len(calls),len(expected),state)
+            for call,domain in zip(calls,expected):
+                if reused and state != 'mixed':
+                    self.assertIn('certbot reconfigure',call)
+                    self.assertNotIn('--account',call)
+                else:
+                    self.assertIn('certbot certonly',call)
+                    self.assertIn('--agree-tos --register-unsafely-without-email',call)
+                    if selected:
+                        self.assertTrue(call.endswith('--account ' + selected),call)
+                    else:
+                        self.assertNotIn('--account',call)
                 self.assertIn('--cert-name '+domain,call)
                 self.assertIn('--webroot --webroot-path '+str(self.root/'var/www/acme'),call)
                 self.assertNotIn('--standalone',call)
             self.assertTrue((self.root/'root/cert/example.com/fullchain.pem').is_symlink())
             self.assertFalse((self.root/'root/cert/reality.example.com').exists())
+            self.assertEqual({p: p.read_bytes() for p in accounts.rglob('*.json')}, before)
+            if state in ('mixed', 'changed-domains'):
+                self.assertEqual(renewal.read_bytes(), original)
         cfg=ConfigObj(str(self.root/'etc/letsencrypt/renewal/example.com.conf'))
         cfg['renewalparams']['authenticator']='standalone';cfg.write()
         result=self.run_functions(names,'get_ssl_certs',mock=MOCK+certbot,AUTODOMAIN='n',TEMPLATE=str(template),FAIL_CERT='certbot')
@@ -446,6 +508,23 @@ COPY
                 self.assertFalse(self.calls.exists(), 'Ambiguous state must not request or reconfigure certificates')
         # No fallback and no nginx stop/port killing are possible in certificate issuance.
         self.assertNotRegex(function('get_ssl_certs'),r'--standalone|systemctl stop|fuser')
+
+    def test_acme_preflight_failure_stops_installation_before_cleanup(self):
+        xdg = certbot_config(self.root, 'account = ' + '9' * 32)
+        certbot_records(self.root, ('1' * 32, '2' * 32))
+        operations = ('validate_domains', 'select_security', 'select_additional_connections',
+                      'confirm_destructive_reinstall', 'select_warp_ru', 'select_adguard', 'select_client',
+                      'preflight_base_os', 'preflight_panel_release', 'make_port', 'preflight_cover_sites',
+                      'preflight_amneziawg', 'preflight_integrated_features')
+        stubs = MOCK + '\n' + '\n'.join(f'{name}() {{ :; }}' for name in operations)
+        stubs += '\n' + '\n'.join(f'{name}() {{ echo {name} >> "$CALLS"; }}' for name in
+            ('setup_swap', 'prepare_base_os', 'prepare_system_dns', 'prepare_awg_reinstall',
+             'cleanup_adguard', 'clean_previous_install', 'certbot'))
+        result = self.run_functions(('prepare_install_acme_account', 'main'), 'main', mock=stubs,
+                                    INSTALL_AGH='n', AWG_REINSTALL='y', XDG_CONFIG_HOME=xdg)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('Cannot resolve the ACME account', result.stderr)
+        self.assertFalse(self.calls.exists(), result.stdout + result.stderr)
         self.assertNotIn('setup_cron()',INSTALLER)
         self.assertNotIn('check_cron()',INSTALLER)
 

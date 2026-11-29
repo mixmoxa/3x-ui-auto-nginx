@@ -760,7 +760,7 @@ systemctl() {
             root=Path(directory)
             for path in ('etc/nginx/sites-available','etc/nginx/sites-enabled','etc/letsencrypt/renewal-hooks/deploy'):
                 (root/path).mkdir(parents=True)
-            stubs="""nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }
+            stubs="""nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }; msg_err() { echo "$*" >&2; }
 python3() { [[ $* != *cover-source/managed.py* ]] || return 0; if [[ $1 == - ]]; then command python3 \"$@\"; else echo '# ACME fixture'; fi; }
 certbot() { echo \"$1\" >> \"$MARKER\"; return 33; }
 """
@@ -771,7 +771,43 @@ certbot() { echo \"$1\" >> \"$MARKER\"; return 33; }
             self.assertNotEqual(r.returncode,0)
             self.assertEqual((root/'certbot').read_text().splitlines(),['certonly'])
             self.assertEqual(r.stdout,'1|failed_rolled_back')
+            self.assertIn('ACME issuance failed for vision.example (exit 33)', r.stderr)
+            self.assertIn('/var/log/letsencrypt/letsencrypt.log', r.stderr)
             self.assertFalse((root/'etc/nginx/sites-available/vision-acme.conf').exists())
+
+    def test_vision_issues_with_multiple_certbot_accounts(self):
+        from certificate_fixtures import certbot_config, certbot_records, relocate
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first, second = '1' * 32, '2' * 32
+            xdg = certbot_config(root, 'account = ' + second)
+            certbot_records(root, (first, second))
+            for path in ('etc/nginx/sites-available', 'etc/nginx/sites-enabled', 'etc/letsencrypt/renewal-hooks/deploy'):
+                (root / path).mkdir(parents=True)
+            stubs = r'''
+make_port() { printf -v "$1" '%s' 31001; printf -v "$2" '%s' 31002; }
+nginx() { :; }; systemctl() { :; }; check_installation() { :; }
+msg_warn() { echo "$*" >&2; }; msg_err() { echo "$*" >&2; }
+chown() { :; }; render_vision_hook() { echo '#!/bin/bash'; }
+python3() { if [[ $1 == -B ]]; then command python3 "$@"; fi; }
+certbot() {
+    if [[ "$1" == certonly && " $* " == *' --non-interactive '* && " $* " != *' --account '* ]]; then
+        echo 'Please choose an account' >&2
+        return 33
+    fi
+    printf '%s\n' "$*" > "$CALLS"
+}
+'''
+            script = stubs + relocate(function('prepare_install_acme_account') + '\n' +
+                                      function('install_vision'), root)
+            script += '\nprepare_install_acme_account && install_vision'
+            result = subprocess.run(['bash', '-eu', '-c', script], capture_output=True, text=True,
+                env={**os.environ, 'vision_domain': 'vision.example', 'domain': 'panel.example',
+                     'reality_domain': 'reality.example', 'INSTALL_VISION': 'y', 'XDG_CONFIG_HOME': xdg,
+                     'PANEL_STAGE': str(root), 'CALLS': str(root/'calls'), 'AWG_HELPER': '/helper',
+                     'panel_path': 'panel', 'config_username': 'fixture', 'config_password': 'fixture'})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((root/'calls').read_text().strip().endswith('--account ' + second))
 
     def test_actual_vision_allocation_keeps_earlier_project_ports(self):
         from certificate_fixtures import relocate
