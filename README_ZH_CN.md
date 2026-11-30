@@ -84,7 +84,10 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 `SUCCESS` 表示更新完成，`UP TO DATE` 表示无需更新。之后检查面板和客户端连接，如创建了新备份，请在 VPS 之外保存。连接可能短暂中断；受管理的伪装网站可能重新生成，手动修改的受管理 Nginx 或传输配置可能被替换。必要时刷新客户端配置。
 
-Update 需要兼容的安装（`update_contract=1`），不会补装此前未选择的安装选项。如果已安装的 3x-ui 或 Xray 比项目发行版中验证过的版本更新，Update 会拒绝降级。更新失败时请查看错误及回滚结果。如果出现 `ROLLBACK UNVERIFIED`，请停止操作，保留备份和恢复文件，不要重装。
+Update 需要兼容的安装（`update_contract=1`），不会补装此前未选择的安装选项。更新失败时请查看错误及回滚结果。如果出现 `ROLLBACK UNVERIFIED`，请停止操作，保留备份和恢复文件，不要重装。
+
+> [!CAUTION]
+> **保持与 Update 的兼容性。** 不需要的预配置入站请禁用，不要删除或重新创建，也不要删除其受管理的 Host 记录。可以添加自己的入站。建议通过项目更新 3x-ui；手动安装更新的面板版本会阻止 Update，直至项目发布兼容版本。支持手动更新 Xray：Update 会保留相同或更新的内核，并升级较旧的内核。建议使用已验证面板自带的内核，其他版本可能影响面板功能或连接。手动修改前请先备份。[详情（俄语）](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes)。
 
 **从 2.x 升级至 v3.0.0 或更高版本，或主动重新建立干净的配置：**
 

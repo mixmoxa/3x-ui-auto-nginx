@@ -84,7 +84,10 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 `SUCCESS` means the update completed; `UP TO DATE` means no update was needed. Afterwards, check the panel and a client connection, and keep the new backup off the VPS if one was created. Connections may briefly be interrupted, managed cover sites may be regenerated, and manual changes to managed Nginx or transport settings may be replaced. Refresh client profiles if needed.
 
-Update requires a compatible installation (`update_contract=1`) and does not add installation options you did not select. If 3x-ui or Xray is newer than the version verified for the project release, Update refuses to downgrade it. On failure, check the error and rollback result. With `ROLLBACK UNVERIFIED`, stop and preserve the backup and recovery files; do not reinstall.
+Update requires a compatible installation (`update_contract=1`) and does not add installation options you did not select. On failure, check the error and rollback result. With `ROLLBACK UNVERIFIED`, stop and preserve the backup and recovery files; do not reinstall.
+
+> [!CAUTION]
+> **Keep the installation compatible with Update.** Disable unused preconfigured inbounds instead of deleting or recreating them; do not delete their managed Host records. You can add your own inbounds. Update 3x-ui through the project; a manually installed newer panel blocks Update until a compatible project release is available. Manual Xray updates are supported: Update retains an equal or newer core and upgrades an older one. Prefer the core bundled with the verified panel; another version may break panel features or connections. Make a backup before manual changes. [Details (in Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
 
 **Upgrading from 2.x to v3.0.0 or later, or deliberately starting with a clean configuration:**
 

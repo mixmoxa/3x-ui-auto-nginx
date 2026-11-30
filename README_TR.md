@@ -84,7 +84,10 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 `SUCCESS` güncellemenin tamamlandığını, `UP TO DATE` ise güncelleme gerekmediğini gösterir. Paneli ve bir istemci bağlantısını kontrol edin; yeni yedek oluşturulduysa VPS dışında saklayın. Bağlantılar kısa süreli kesilebilir, yönetilen kamuflaj siteleri yeniden oluşturulabilir ve yönetilen Nginx veya taşıma ayarlarında yaptığınız elle değişiklikler değiştirilebilir. Gerekirse istemci profillerini yenileyin.
 
-Update uyumlu bir kurulum (`update_contract=1`) gerektirir ve kurulumda seçmediğiniz seçenekleri eklemez. Kurulu 3x-ui veya Xray sürümü doğrulanan sürümden daha yeniyse Update eski sürüme dönmeyi reddeder. Güncelleme başarısız olursa hatayı ve geri alma sonucunu kontrol edin. `ROLLBACK UNVERIFIED` görürseniz durun, yedek ve kurtarma dosyalarını koruyun; yeniden kurulum yapmayın.
+Update uyumlu bir kurulum (`update_contract=1`) gerektirir ve kurulumda seçmediğiniz seçenekleri eklemez. Güncelleme başarısız olursa hatayı ve geri alma sonucunu kontrol edin. `ROLLBACK UNVERIFIED` görürseniz durun, yedek ve kurtarma dosyalarını koruyun; yeniden kurulum yapmayın.
+
+> [!CAUTION]
+> **Kurulumun Update ile uyumluluğunu koruyun.** Kullanmadığınız önceden yapılandırılmış gelen bağlantıları silmek veya yeniden oluşturmak yerine devre dışı bırakın; bunların yönetilen Host kayıtlarını silmeyin. Kendi gelen bağlantılarınızı ekleyebilirsiniz. 3x-ui'yi proje üzerinden güncelleyin; elle kurulan daha yeni panel sürümü, uyumlu bir proje sürümü çıkana kadar Update'i engeller. Xray'i elle güncellemek desteklenir: Update aynı veya daha yeni çekirdeği korur, eski çekirdeği günceller. Doğrulanmış panelle gelen çekirdeği tercih edin; farklı bir sürüm panel işlevlerini veya bağlantıları bozabilir. Elle değişiklik yapmadan önce yedek alın. [Ayrıntılar (Rusça)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
 
 **2.x sürümünden v3.0.0 veya sonraki bir sürüme geçiş ya da bilinçli olarak temiz yapılandırma oluşturma:**
 
