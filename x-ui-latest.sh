@@ -1574,16 +1574,16 @@ _panel_initial_config() {
 verified_panel_release() {
     cat <<'VERIFIED_RELEASE_JSON'
 {
-  "version": "v3.11.0",
-  "xray": "26.10.21",
+  "version": "v3.12.0",
+  "xray": "26.11.9",
   "archives": {
-    "386": "0d18c6acb1cd2527502876a7b28a52bb18c39d4b66c9081b5fc3f2f07ff16ba4",
-    "amd64": "0ddfa4702f595442e2962acd81addc768fdacaa4ff2672c971a0463dae744916",
-    "arm64": "f50b4c30fd919d018f2f4c3d8db53a4ca027503d581328727770afb116a79d90",
-    "armv5": "8dea7ab604dab23c2f5869ab7d6f771eac04154900aefaeb7035a79a8944ba04",
-    "armv6": "76bfa7451ddb26c183b1adbab504f7cd5e7a5e8921f155fbbf2293d20fe4a0b6",
-    "armv7": "ff0d68d633814a062ad123fbcceec9bbd921a2d816afd286831ecf144938c546",
-    "s390x": "9d3e3b70d65b4c96a1d8a4837330470552c37ab83e90fd9da4613557f8e583f5"
+    "386": "fa72e099d90cff70c4b4cd33b84b532341f5b6e3a8b6c620e985957fac574195",
+    "amd64": "1ec662ba9339c97e827e8f6ddf6f3487421203dc95151bb587f68399416bafd2",
+    "arm64": "0c86dbb958849a92f0c80203267b74055cb1783066fba5570784ab30b82d10c3",
+    "armv5": "50111b11f222fdbe814a0b710e89b7091ce193cd88191ef444f13952469b01c3",
+    "armv6": "1be1de9e57bc143547a74e59a88fa34ebd794ab5d08c1ad0f87d2cf2b51bd851",
+    "armv7": "28cc03adff57bdf3caa02f14e9ff95f7d164eea673cfeb325210b44e3e7f49dc",
+    "s390x": "0abf7a55c3a12b896903833a4228080d60e371ab936feb53084b8d4f769fe3b0"
   },
   "integration_architectures": [
     "amd64"
@@ -4235,12 +4235,13 @@ prepare_domains_tools() {
         printf 'LEGACY_CERTBOT_CRON=%q\n' "$LEGACY_CERTBOT_CRON"
         cat "$DOMAINS_STAGE/adguard.sh"
         local name
-        for name in check_certificate_identity check_webroot_lineage check_no_legacy_certbot_cron check_acme_http \
+        for name in verified_panel_release check_certificate_identity check_webroot_lineage check_no_legacy_certbot_cron check_acme_http \
                     check_certificate_renewal render_certificate_hook check_xray_runtime check_configured_xray_runtime check_installation check_awg_reinstall_owner ui_text msg_err render_adguard_dot render_hysteria_cover; do
             declare -f "$name" || return 1
         done
         cat <<'DOMAIN_CHECKS'
 case "$1" in
+    baseline) verified_panel_release ;;
     lineage) check_certificate_identity "$2" && check_webroot_lineage "$2" ;;
     render-hook) render_certificate_hook "$2" "$3" ;;
     render-hysteria) render_hysteria_cover "$2" ;;
@@ -5130,6 +5131,19 @@ update_fail() {
 update_action() (
     (( EUID == 0 )) || { update_fail "$(ui_text 'Run Update as root.' 'Запустите обновление от root.')"; exit 1; }
     local manifest=/etc/x-ui/auto-nginx-managed.json answer base=/var/lib/3x-ui-auto-nginx stage status=0
+    if [[ -L "$base/update/source" ]] && python3 -I -c '
+import json, sys
+with open(sys.argv[1]) as file:
+    journal = json.load(file)
+sys.exit((journal.get("operation"), journal.get("phase")) != ("update", "target_retained"))
+' "$base/change-domains/journal.json" 2>/dev/null; then
+        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it preserves the current database and binaries and opens Backup and Restore.' 'После неудачного Update сохранена целевая установка. Закрытие сохранит текущую базу с бинарниками и откроет доступ к Backup и Restore.')"
+        ui_note 'Type YES to close the failed Update: ' 'Введите YES, чтобы закрыть неудачный Update: '
+        IFS= read -r answer || exit 0
+        [[ "$answer" == YES ]] || exit 0
+        UI_LANG="$UI_LANG" bash "$base/update/source/assets/update/driver.sh" close-retained
+        exit $?
+    fi
     if ! python3 -I - "$manifest" 2>/dev/null <<'PYCOMPAT'
 import json, pathlib, sys
 try:

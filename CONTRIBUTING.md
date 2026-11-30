@@ -97,7 +97,7 @@ There is no branch-push or manual-dispatch trigger. A newer launch cancels an ol
 
 `tests/fresh/run.sh` selects a scenario group through `XUI_FRESH_GROUP`:
 `positive` (installation, consumers, cold boot, Change Domains and Restore),
-`agh` (PR1 installation, in-place Update and recovery, then native AdGuard Home update),
+`agh` (published v3.0.1 installation, in-place Update, native AdGuard Home update and recovery),
 `negative` (clean-disk failure cases), `all` (all three Ubuntu groups in that
 order) or `debian` (Debian 13 amd64 Installation, Backup v3 and Restore).
 Set `XUI_UPDATE_BASE_REF` to select the Update source revision. The target is the PR head.
@@ -198,7 +198,7 @@ scenario checks keep their original assertions and deadlines.
 
 ## Verified upstream baseline and Canary
 
-`verified_panel_release()` in `x-ui-latest.sh` is the single version/digest source for production and real integration. The default is 3x-ui v3.11.0 / bundled Xray 26.10.21. Archive pins cover every supported download architecture; full transport integration currently covers **amd64 only**, with additional QEMU ARMv5/v6/v7 CLI, X25519 and config-validation checks. A pinned checksum does not certify architecture-specific runtime behavior.
+`verified_panel_release()` in `x-ui-latest.sh` is the single version/digest source for production and real integration. The default is 3x-ui v3.12.0 / bundled Xray 26.11.9. Archive pins cover every supported download architecture; full transport integration currently covers **amd64 only**, with additional QEMU ARMv5/v6/v7 CLI, X25519 and config-validation checks. A pinned checksum does not certify architecture-specific runtime behavior.
 
 The installer bootstraps only release-preflight dependencies, then verifies the selected official archive, sidecar and pinned/API digest and validates its layout **before managed cleanup**. Installation consumes that same private archive. Explicit `-version <tag>` requires a published stable release >= v3.8.0 with verifiable assets, and warns when outside the baseline. A manual version choice is not an automatic promotion.
 
@@ -212,7 +212,7 @@ Local probes use `GITHUB_TOKEN`, fall back to `GH_TOKEN`, and use the public API
 For an explicit local candidate run (non-root, integration dependencies installed):
 
 ```bash
-python3 tests/upstream_canary.py probe --directory /tmp/xui-canary --version v3.11.0
+python3 tests/upstream_canary.py probe --directory /tmp/xui-canary --version v3.12.0
 NGINX_BIN=/usr/sbin/nginx python3 tests/upstream_canary.py run --directory /tmp/xui-canary
 python3 tests/upstream_canary.py report --directory /tmp/xui-canary
 ```

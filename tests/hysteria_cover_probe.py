@@ -165,6 +165,15 @@ def run_profile(f):
                     records.append(record)
                 data[table]=records
             return data
+    def unchanged(old,new):
+        for table,rows in old.items():
+            if len(rows)!=len(new[table]):
+                raise AssertionError('Native Disable/Enable changed the '+table+' row count')
+            for index,(left,right) in enumerate(zip(rows,new[table]),1):
+                for key in left.keys() | right.keys():
+                    if key not in left or key not in right or left[key]!=right[key]:
+                        raise AssertionError(f'Native Disable/Enable changed {table} row {index} field {key}')
+
     public_files=[f.cert,f.key,*[p for p in (f.root/'www/html').rglob('*') if p.is_file()]]
     immutable={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in public_files}
     before=snapshot()
@@ -172,10 +181,21 @@ def run_profile(f):
     def toggle(name,value):
         current=next(r for r in api.request('panel/api/inbounds/list')['obj'] if r['id']==roles[name])
         if current['enable']==value:return
+        prior=snapshot()
         api.request('panel/api/inbounds/setEnable/'+str(current['id']),{'enable':value})
         with sqlite3.connect(f.root/'db/x-ui.db') as db:
             saved=db.execute('SELECT enable FROM inbounds WHERE id=?',(current['id'],)).fetchone()[0]
         if bool(saved)!=value:raise AssertionError('Native setEnable did not save the flag')
+        after=snapshot()
+        for index,row in enumerate(prior['inbounds']):
+            if row['id']!=current['id'] or 'snapshot_revision' not in row:
+                continue
+            updated=after['inbounds'][index].get('snapshot_revision')
+            if not updated or row['snapshot_revision']==updated:
+                raise AssertionError('Native setEnable did not update the target inbound revision')
+            row['snapshot_revision']=updated
+            before['inbounds'][index]['snapshot_revision']=updated
+        unchanged(prior,after)
     def h3(path='/',**kwargs):
         return asyncio.run(http3_request('127.0.0.1',f.hysteria_port,'cover.example',f.cert,path,**kwargs))
     def runtime():
@@ -259,7 +279,7 @@ def run_profile(f):
                      any(o.get('protocol')=='hysteria' for o in outs),
                      any(o.get('streamSettings',{}).get('network')=='xhttp' for o in outs))
         if raw_states!=(bool(r),bool(h),bool(x)) or json_states!=raw_states:raise AssertionError('Native RAW/JSON ignored enable flags')
-        if snapshot()!=before:raise AssertionError('Native Disable changed clients/settings or neighboring inbound')
+        unchanged(before,snapshot())
         if native_pid()!=hot_pid:raise AssertionError('Native Disable restarted neighboring transports')
         runtime()
     # Keep actual flows alive while each other protocol switches off and on.

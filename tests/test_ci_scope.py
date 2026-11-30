@@ -359,6 +359,19 @@ E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 11
 E: Sub-process /usr/bin/dpkg returned an error code (1)
 '''
         counts = diagnostics.dot_restore_package_counts(private)
+        self.assertEqual(diagnostics.restore_failure(
+            '==> Проверка архива / Checking the archive\n'
+            '[FAIL] Target Certbot lineage has no project ownership: ' + secret),
+            ('archive', 'retained-lineage'))
+        self.assertEqual(diagnostics.restore_failure(
+            '==> ' + secret + '\nValueError: ' + secret), ('unknown', 'unknown'))
+        events = [dict(__MONOTONIC_TIMESTAMP=when, MESSAGE=message) for when, message in (
+            ('9000000', 'Started x-ui.service - x-ui Service.'),
+            ('9200000', secret),
+            ('14500000', 'Web server running HTTPS on ' + secret),
+        )]
+        self.assertEqual(diagnostics.panel_restore_events('\n'.join(map(json.dumps, events))),
+                         [('panel-start', 0), ('panel-web-listener', 5500)])
         self.assertEqual(counts, dict(apt_404=1, apt_failed_to_fetch=2, apt_unable_to_locate=1,
                                       apt_lock_held=1, dpkg_error=1, timeout=1))
         line = 'DoT Restore package diagnostics: 1 ' + ' '.join(map(str, counts.values()))
@@ -484,8 +497,6 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             'CI Update recovery nginx: FAIL\n'
             'CI Update journal nginx: old_ready\n'
             'CI Update trace nginx: managed.py:423,managed.py:392,resources.py:40\n'
-            'CI Update migration nginx: 7:4,7:5,8:row,9:schema\n'
-            'CI Update migration start: 7:4,'+secret+'\n'
             'CI Update trace start: '+secret+'\n'
             'CI Update journal start: '+secret+'\n'
             'CI Update recovery start: '+secret+'\n'
@@ -505,12 +516,15 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             'failure_location':'update.py:198',
             'update_recovery':{'candidate':'PASS','nginx':'FAIL','start':'NOT RUN','kill':'NOT RUN'},
             'update_recovery_evidence':{'nginx':{'journal':'old_ready',
-                                              'migration':'7:4,7:5,8:row,9:schema',
                                               'trace':'managed.py:423,managed.py:392,resources.py:40'}},
         })
         self.assertIn('Update recovery candidate: PASS',output.getvalue())
         self.assertIn('Update recovery nginx: FAIL',output.getvalue())
         self.assertIn('Update recovery start: NOT RUN',output.getvalue())
+        self.assertEqual(env['update_recovery_evidence'](
+            b'CI Update trace certbot: managed.py:700,update.py:209\n'
+            + f'CI Update journal certbot: {secret}\n'.encode()),
+            {'certbot': {'trace': 'managed.py:700,update.py:209'}})
         self.assertIn('Update recovery kill: NOT RUN',output.getvalue())
         self.assertNotIn(secret,output.getvalue())
 
@@ -535,28 +549,97 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertTrue(touched.exists())
         self.assertEqual(env['LIMIT'].read_text(), 'invalid_directive;\n')
 
-    def test_update_migration_reports_all_changed_positions(self):
+    def test_retained_recovery_requires_a_current_completed_onfailure_unit(self):
         import ast
-        import sqlite3
-        from contextlib import closing
+        from types import SimpleNamespace
 
         tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
-        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
-                        and node.name == 'migration_differences')
-        env = {'sqlite3': sqlite3}
-        exec(compile(ast.Module(body=[function], type_ignores=[]), 'update.py', 'exec'), env)
-        before = self.repo/'before.db'
-        with closing(sqlite3.connect(before)) as source, closing(sqlite3.connect(':memory:', uri=True)) as target:
-            source.executescript(
-                "CREATE TABLE a(id INTEGER PRIMARY KEY, x TEXT, y TEXT);"
-                "INSERT INTO a VALUES(1,'private','secret');"
-                "CREATE TABLE b(id INTEGER PRIMARY KEY, x TEXT);"
-                "INSERT INTO b VALUES(1,'private'),(2,'secret');"
+        helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                      and node.name == 'wait_for_retained_recovery')
+        code = compile(ast.Module(body=[helper], type_ignores=[]), 'update.py', 'exec')
+
+        def state(active, finished, pid=0, exit_code=1):
+            return (f'ActiveState={active}\nExecMainExitTimestampMonotonic={finished}\n'
+                    f'MainPID={pid}\nExecMainStatus={exit_code}\nResult=exit-code\n')
+
+        states = iter((state('failed', 20), state('activating', 0, pid=123), state('failed', 50)))
+        sleeps = []
+        env = dict(checks=SimpleNamespace(run=lambda *args: next(states)),
+                   time=SimpleNamespace(monotonic=lambda: 0, sleep=sleeps.append))
+        exec(code, env)
+        env['wait_for_retained_recovery'](42)
+        self.assertEqual(sleeps, [0.1, 0.1])
+        env['checks'].run = lambda *args: state('failed', 50, exit_code=75)
+        with self.assertRaisesRegex(AssertionError, '75'):
+            env['wait_for_retained_recovery'](42)
+
+    def test_agh_native_update_waits_for_listeners_before_health(self):
+        import ast
+
+        tree = ast.parse((ROOT/'tests/fresh/checks.py').read_text())
+        call = next(node for node in ast.walk(tree)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == 'private_command' and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value == 'signed-updated-health')
+        command = ast.literal_eval(call.args[1])
+        with tempfile.TemporaryDirectory() as directory:
+            helper = Path(directory)/'managed-adguard.sh'
+            helper.write_text(
+                'tries=0\nagh_config() { return 0; }\nagh_unit() { return 0; }\n'
+                'agh_listeners() { tries=$((tries + 1)); echo listener; (( tries == 2 )); }\n'
+                'agh_health() { echo health; (( tries == 2 )); }\n'
+                'agh_dns_probe() { echo dns; }\n'
             )
-            source.backup(target)
-            target.executescript("UPDATE a SET x='', y=''; DELETE FROM b WHERE id=1; UPDATE b SET x='';")
-            self.assertEqual(list(env['migration_differences'](target, before)),
-                             ['0:1', '0:2', '1:row', '1:1'])
+            command[-1] = command[-1].replace('/usr/local/lib/3x-ui-pro/managed-adguard.sh', str(helper))
+            result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), ['listener', 'listener', 'health', 'dns'])
+
+    def test_native_agh_failure_reports_only_the_current_operation(self):
+        import ast
+        import contextlib
+        import io
+        import time
+
+        tree = ast.parse((ROOT/'tests/fresh/acceptance.py').read_text())
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                     and node.name in ('invoke', 'failure_location')]
+        code = compile(ast.Module(body=functions, type_ignores=[]), 'acceptance.py', 'exec')
+        diagnostics = self.diagnostics()
+        restored = '/root/pilot/agh-update-acceptance/restore-historical.private.log'
+        stale = '/root/pilot/restore-before-domains.private.log'
+        with tempfile.TemporaryDirectory() as directory:
+            for name, expected in (('enable-repeat', []), ('restore-historical', [restored])):
+                with self.subTest(operation=name), contextlib.redirect_stdout(io.StringIO()) as output:
+                    read_logs = []
+
+                    def ssh(command, *args, **kwargs):
+                        if command.startswith('python3 -c'):
+                            return subprocess.CompletedProcess([], 1,
+                                f'CI AGH operation failure: {name} 7\r\n'.encode(), b'')
+                        if command in ('cat ' + stale, 'cat ' + restored):
+                            read_logs.append(command.removeprefix('cat '))
+                            return subprocess.CompletedProcess([], 0,
+                                b'==> Final checks\n[FAIL] private log contents\n', b'')
+                        return subprocess.CompletedProcess([], 1, b'', b'')
+
+                    env = dict(ROOT=Path(directory), phase='native-agh-update', report={}, ssh=ssh,
+                               re=re, time=time, REPO=ROOT,
+                               agh_operation_failure=diagnostics.agh_operation_failure,
+                               public_service_diagnostics=diagnostics.public_service_diagnostics,
+                               restore_failure=diagnostics.restore_failure)
+                    exec(code, env)
+                    with self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
+                        env['invoke']('checks.native_agh_update()', 'native-agh-update')
+                    self.assertEqual(read_logs, expected)
+                    self.assertEqual(env['report']['agh_operation_failure'], dict(name=name, exit_code=7))
+                    self.assertIn(f'AGH operation failed: {name} exit=7', output.getvalue())
+                    self.assertNotIn('private log contents', output.getvalue())
+        self.assertIsNone(diagnostics.agh_operation_failure(b'CI AGH operation failure: unknown-command 11\n'))
+        awg = b'CI AWG transfer failure: curl=52 bytes=0 expected=35 client-alive=1'
+        self.assertEqual(diagnostics.awg_transfer_failure(awg + b'\r\n'),
+                         dict(curl_exit=52, body_bytes=0, expected_bytes=35, client_alive=True))
+        self.assertIsNone(diagnostics.awg_transfer_failure(awg + b' private payload\n'))
 
     def test_service_diagnostics_publish_only_unit_states_and_ports(self):
         from unittest.mock import patch
@@ -629,11 +712,12 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
         positive=['maximum-install','manager-backup','transport-consumers','AWG-payload','tech0-RED-GREEN',
                   'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains']
-        agh=['install-update-base','prepare-update-base-cdn','update-failure-and-recovery',
+        agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
              'project-update','project-update','project-update','mtr-start-intent-recovery',
-             'mtr-start-intent-recovery','native-agh-update',
-             'external-write-before-commit','external-write-before-commit']
+             'mtr-start-intent-recovery','native-agh-update','post-start-failure-without-user-write',
+             'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
+             'restore-previous-release','update-self-upgraded-panel']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
@@ -646,8 +730,16 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     return SimpleNamespace(returncode=0,stdout=b'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\n')
                 if group in ('all','agh'):
                     (group_root/'update-base-ref').write_text('b'*40+'\n')
+                def copy_checkpoint(args, *, check, timeout):
+                    self.assertEqual(args, ['cp','--reflink=auto','--sparse=always',
+                                            '/pilot/disk.raw',group_root/'before-retention.raw'])
+                    self.assertTrue(check)
+                    self.assertGreater(timeout, 0)
+                    args[-1].write_text('private checkpoint')
+                    record('checkpoint')
                 installs=[]
-                env.update(fresh_disk=lambda:record('disk'),boot=lambda:record('boot'),poweroff=lambda:record('off'),
+                env.update(subprocess=SimpleNamespace(run=copy_checkpoint),
+                    fresh_disk=lambda:record('disk'),boot=lambda:record('boot'),poweroff=lambda:record('off'),
                     install=lambda scenario,*args,**kwargs:(record('phase'),calls.append(scenario),installs.append((scenario,args,kwargs))),
                     invoke=lambda expression,*args,**kwargs:(record('phase'),calls.append(expression)),
                     external_update_write=lambda:record('external-write'),
@@ -671,6 +763,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     'checks.restore_before_domains()','dot-restore-source','checks.restore_source(dot=True)',
                     'checks.restore_dot_target()','checks.change_dot_panel()']
                 agh_calls=['positive','__import__("update").prepare_base_cdn()',
+                    '__import__("update").save_previous_release_backup()',
                     '__import__("update").rollback_cases()','__import__("update").interrupt_switch()',
                     '__import__("update").failed_boot()','__import__("update").verify_cold_recovery()',
                     '__import__("update").project_update()','checks.installed()',
@@ -678,8 +771,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").verify_mtr_recovery()',
                     '__import__("update").remove_customer_fixture()',
                     'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
-                    'checks.native_agh_update()',
-                    '__import__("update").await_external()','__import__("update").retained()']
+                    'checks.native_agh_update()','__import__("update").retained_without_user_write()',
+                    '__import__("update").restore_previous_release(native=True)',
+                    '__import__("update").await_external()','__import__("update").retained()',
+                    '__import__("update").restore_previous_release()','__import__("update").update_self_upgraded_panel()']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
@@ -700,10 +795,19 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          ('disk','debian-restore'),('boot','debian-restore'),('off','debian-restored'),
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
                 if group=='agh':
-                    self.assertEqual(installs,[('positive',('b'*40,),{'upstream':'v3.10.2'})])
-                    self.assertEqual([kind for kind,_ in events],
-                        ['disk','boot','phase','phase','phase','phase','kill','wait','boot','phase','off',
-                         'boot','phase','phase','phase','phase','phase','phase','phase','phase','external-write','phase','off'])
+                    self.assertEqual(installs,[('positive',('b'*40,),{'update_base':True})])
+                    checkpoint=events.index(('checkpoint','native-agh-update'))
+                    self.assertEqual(events[checkpoint-1:checkpoint+2],[
+                        ('off','native-agh-update'), ('checkpoint','native-agh-update'),
+                        ('boot','post-start-failure-without-user-write')])
+                    self.assertEqual((group_root/'disk.raw').read_text(),'private checkpoint')
+                    restart=events.index(('boot','external-write-before-commit'))
+                    self.assertEqual(events[restart-1],('off','restore-after-native-xray-failure'))
+                    restore=events.index(('boot','restore-previous-release'))
+                    self.assertEqual(events[restore-1:restore+2],[
+                        ('off','external-write-before-commit'), ('boot','restore-previous-release'),
+                        ('phase','restore-previous-release')])
+                    self.assertEqual(events[-1],('off','update-self-upgraded-panel'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))

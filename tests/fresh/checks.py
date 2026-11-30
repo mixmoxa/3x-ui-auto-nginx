@@ -1,4 +1,5 @@
 """Installed-stack, Backup UI and actual subscription consumer checks in the guest."""
+from contextlib import contextmanager, suppress
 import base64
 import hashlib
 import http.client
@@ -22,7 +23,9 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 import ssl
 
-from diagnostics import agh_listener_diagnostics, dot_restore_package_counts, probe_dns, validate_dns
+from diagnostics import (
+    agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
+)
 
 ROOT = Path('/root/pilot')
 os.umask(0o077)
@@ -230,13 +233,7 @@ def restore_dot_target(debian=False):
                                 stdout=output, stderr=subprocess.STDOUT, env=env, timeout=1500)
     text = log.read_text(errors='replace')
     if result.returncode:
-        stages = {'Restore preflight': 'preflight',
-                  'Установка нужных программ / Installing required packages': 'packages',
-                  'Проверка архива / Checking the archive': 'archive',
-                  'Stopping services and restoring managed state': 'replace',
-                  'Restoring saved service states': 'startup'}
-        seen = re.findall(r'^==> (.+)$', text, re.M)
-        stage = stages.get(seen[-1], 'unknown') if seen else 'manager'
+        stage, _ = restore_failure(text)
         print('DoT Restore failure stage: '+stage, flush=True)
         if stage == 'packages':
             counts = dot_restore_package_counts(text.rsplit('\n==> ', 1)[-1])
@@ -788,8 +785,11 @@ def amneziawg():
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',
                             'http://8.8.8.9:18081'+nonce],capture_output=True,timeout=40)
-                        assert response.returncode == 0 and response.stdout == ('FRESH-INSTALL-'+nonce).encode(), \
-                            'Installed AWG did not transfer byte-exact origin response'
+                        expected = ('FRESH-INSTALL-'+nonce).encode()
+                        if response.returncode or response.stdout != expected:
+                            print(f'CI AWG transfer failure: curl={response.returncode} bytes={len(response.stdout)} '
+                                  f'expected={len(expected)} client-alive={int(process.poll() is None)}', flush=True)
+                            raise AssertionError('Installed AWG did not transfer byte-exact origin response')
                         results['AWG_payload'] = True
                     finally:
                         try: os.killpg(process.pid,signal.SIGTERM)
@@ -816,6 +816,20 @@ def search_domain_regression():
     return {'tech0_old_RED':True,'tech0_current_GREEN':True}
 
 
+@contextmanager
+def certbot_saved_lineage():
+    # The guest uses a global server override for issuance. With two accounts,
+    # renewal needs to take both the server and the account from the lineage.
+    config = Path('/etc/letsencrypt/cli.ini')
+    original = config.read_bytes()
+    assert original == b'server = https://10.0.2.2:14000/dir\n'
+    try:
+        config.write_bytes(b'')
+        yield
+    finally:
+        config.write_bytes(original)
+
+
 def renewal():
     from configobj import ConfigObj
     core_enable(False,names=('reality',))
@@ -823,9 +837,6 @@ def renewal():
                     ('panel.example.test','reality.example.test','vision.example.test')]
     before = [run('openssl','x509','-in',str(cert),'-noout','-serial') for cert in certificates]
     server = 'https://10.0.2.2:14000/dir'
-    config = Path('/etc/letsencrypt/cli.ini')
-    original = config.read_bytes()
-    assert original == f'server = {server}\n'.encode()
     lineages = set(Path('/etc/letsencrypt/renewal').glob('*.conf'))
     assert {path.stem for path in lineages} == {cert.parent.name for cert in certificates}
     accounts = {}
@@ -834,13 +845,9 @@ def renewal():
         assert params['server'] == server and params['account']
         accounts[path] = params['account']
 
-    # A global server override makes Certbot skip the account saved in the lineage.
-    try:
-        config.write_bytes(b'')
+    with certbot_saved_lineage():
         result = subprocess.run(['certbot','renew','--force-renewal','--non-interactive','--no-random-sleep-on-renew'],
                                 capture_output=True,timeout=180)
-    finally:
-        config.write_bytes(original)
     (ROOT/'renewal.private.log').write_bytes(result.stdout+result.stderr)
     assert result.returncode == 0, 'Installed Certbot renewal/deploy hooks failed'
     for path, account in accounts.items():
@@ -1002,6 +1009,12 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
                 elif key=='address' and previous['inbound_id'] in [roles[n] for n in ('reality','ws','grpc','xhttp')]:
                     assert current[key]==new_panel
                 else:assert previous[key]==current[key],'Host ID, metadata or v3.11 field changed'
+        changed_roles = set()
+        if new_panel != panel:
+            changed_roles.update(('ws','grpc','amneziawg'))
+        if new_reality != reality:
+            changed_roles.update(('reality','hysteria2'))
+        changed_inbounds = {roles[role] for role in changed_roles if role in roles}
         for previous,current in zip(before['inbounds'],after['inbounds']):
             for key in previous:
                 if key in ('up','down'):
@@ -1027,9 +1040,11 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
                             for item in stream['tlsSettings']['certificates']:
                                 item.pop('certificateFile');item.pop('keyFile')
                     assert old_stream==new_stream,'Unrelated transport or private key settings changed'
+                elif key=='snapshot_revision' and previous['id'] in changed_inbounds:
+                    assert current[key] and current[key]!=previous[key], 'Changed inbound revision was not renewed'
                 elif key=='share_addr' and previous['id']==roles['amneziawg']:
                     assert current[key]==new_panel
-                else:assert previous[key]==current[key],'Inbound identity/configuration changed'
+                else:assert previous[key]==current[key],'Unexpected inbound field change: '+key
         marker=json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())
         assert marker['domains']==dict(panel=new_panel,reality=new_reality,vision='vision.example.test')
         assert marker['inbound_roles']==roles and not Path('/var/lib/3x-ui-auto-nginx/change-domains/journal.json').exists()
@@ -1074,6 +1089,8 @@ def _native_agh_update():
     def private_command(name,args,input=None,timeout=180):
         with (directory/(name+'.private.log')).open('wb') as log:
             result=subprocess.run(args,input=input,stdout=log,stderr=subprocess.STDOUT,env=env,timeout=timeout)
+        if result.returncode:
+            print(f'CI AGH operation failure: {name} {result.returncode}', flush=True)
         assert result.returncode==0,'AGH acceptance operation failed: '+name
     download('https://github.com/AdguardTeam/AdGuardHome/releases/download/v0.107.79/AdGuardHome_linux_amd64.tar.gz',
              directory/'legacy.tar.gz','c48f4a43000665484c5ec28177de11a004759b620dae8f77b2aabefc9ef3687f')
@@ -1168,9 +1185,14 @@ def _native_agh_update():
         if hashlib.sha256(image).digest()==expected80: break
         time.sleep(.05)
     else: raise AssertionError('Native AGH updater did not exec official .80')
-    assert int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))==pid
     private_command('signed-updated-health',['bash','-c',
-        'source /usr/local/lib/3x-ui-pro/managed-adguard.sh; agh_config && agh_unit && agh_health && agh_dns_probe'])
+        'source /usr/local/lib/3x-ui-pro/managed-adguard.sh; '
+        'agh_config && agh_unit || exit 1; '
+        # The new executable can already be visible before AGH binds DNS.
+        'deadline=$((SECONDS + 15)); until agh_listeners 2>/dev/null; do '
+        '(( SECONDS < deadline )) || { echo "Updated AGH listeners not ready"; exit 1; }; '
+        'sleep 0.1; done; agh_health && agh_dns_probe'])
+    assert int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))==pid
     # This archive deliberately contains disabled core inbounds. AGH's signed
     # health gate above checks its real listeners/DNS/DoH; preserve Disable
     # here. The final Restore consumer phase explicitly enables core roles and
@@ -1224,9 +1246,15 @@ def restore_before_domains():
         with sqlite3.connect('file:'+str(path)+'?mode=ro',uri=True) as db:
             db.row_factory=sqlite3.Row
             names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            return {table:[dict(row) for row in db.execute('SELECT * FROM '+table+' ORDER BY rowid')]
+            rows = {table:[dict(row) for row in db.execute('SELECT * FROM '+table+' ORDER BY rowid')]
                     for table in ('users','clients','client_inbounds','inbounds','hosts','settings','client_traffics') if table in names}
-    expected=database(source/'x-ui.db')
+            triggers = [tuple(row) for row in db.execute(
+                "SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"
+            )]
+            return rows, triggers
+    expected,triggers=database(source/'x-ui.db')
+    assert {'snapshot_revision_inbounds_insert','snapshot_revision_inbounds_update',
+            'snapshot_revision_clients_insert','snapshot_revision_clients_update'} <= {name for name,_ in triggers}
     def mtr_packages():
         assert run('dpkg-query','-W','-f=${Status}','mtr-tiny')=='install ok installed'
         heavy=subprocess.run(['dpkg-query','-W','-f=${Status}','mtr'],capture_output=True,text=True)
@@ -1236,15 +1264,27 @@ def restore_before_domains():
     env={**os.environ,**json.loads((ROOT/'environment.json').read_text())}
     log=ROOT/'restore-before-domains.private.log'
     run('sysctl', '-q', '-w', 'net.netfilter.nf_conntrack_max=7680')
+    started = int(time.time())
     with log.open('wb',buffering=0) as output:
         result=subprocess.run(['bash','-c','source "$1"; backup_action restore','fixture',str(ROOT/'x-ui-latest.sh')],
                               input=(str(archive)+'\nn\nn\nYES\n').encode(),stdout=output,stderr=subprocess.STDOUT,
                               env=env,timeout=480)
         os.fsync(output.fileno())
+    if result.returncode:
+        print('CI Pre-Change Domains Restore failed', flush=True)
+        with suppress(OSError, subprocess.TimeoutExpired):
+            events = subprocess.run(
+                ['journalctl', '--since', f'@{started}', '-u', 'x-ui', '-u', 'certbot.service',
+                 '-o', 'json', '--no-pager', '-n', '200'],
+                capture_output=True, timeout=10,
+            )
+            for event, milliseconds in panel_restore_events(events.stdout):
+                print(f'CI Restore service event: {event} {milliseconds}', flush=True)
     assert result.returncode==0,'Pre-Change Domains Restore failed; private log retained'
     assert 'Restore: SUCCESS' in log.read_text() and 'Overall: SUCCESS' in log.read_text()
     assert int(run('sysctl', '-n', 'net.netfilter.nf_conntrack_max')) >= 131072
-    actual=database('/etc/x-ui/x-ui.db')
+    actual,restored_triggers=database('/etc/x-ui/x-ui.db')
+    assert restored_triggers==triggers
     assert actual.keys()==expected.keys()
     for table,rows in expected.items():
         assert len(actual[table])==len(rows),'Restored row count changed: '+table

@@ -121,8 +121,12 @@ def validate_schema(db):
         for column in columns:
             types = ('INTEGER',) if column in ('id','inbound_id','client_id','port','node_id') else ('NUMERIC','INTEGER') if column=='enable' else ('TEXT',)
             require(metadata[column] in types, 'Unsupported SQLite column type; no data changed.')
-    require(not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('settings','inbounds','hosts')").fetchone(),
-            'Custom triggers on managed SQLite tables are unsupported.')
+    require(not db.execute("""
+        SELECT 1 FROM sqlite_master
+        WHERE type='trigger' AND tbl_name IN ('settings','inbounds','hosts')
+          AND NOT (tbl_name='inbounds' AND name IN
+                   ('snapshot_revision_inbounds_insert','snapshot_revision_inbounds_update'))
+    """).fetchone(), 'Custom triggers on managed SQLite tables are unsupported.')
 
 
 def database_context(db, panel, reality, manifest=None):
@@ -703,7 +707,9 @@ class Operation:
                 require(owners is not None and '1001' not in owners[1].split(),
                         'Official archive UID 1001 is active or cannot be verified; owner verification refused.')
         version = self.run(self.path('/usr/local/x-ui/x-ui'), '-v').decode().strip()
-        require(version in ('3.10.2', '3.11.0'), 'Change Domains supports the verified 3.10.2/3.11.0 SQLite layouts only.')
+        baseline = json.loads(self.run('bash', self.checks, 'baseline'))['version'].removeprefix('v')
+        require(version in ('3.10.2', '3.11.0', baseline),
+                'Change Domains supports the verified SQLite layouts for 3.10.2, 3.11.0 and '+baseline+'.')
         return version
 
     def version_and_layout(self):

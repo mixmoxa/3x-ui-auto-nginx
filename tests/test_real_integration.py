@@ -731,7 +731,18 @@ EOF
                 stop(server);stop(nginx)
         self.passed.append('REALITY xver 0/1 native handshake / TLS fallback / trusted source / forged PROXY')
 
-    def test_domain_updates_preserve_native_311_schema_and_host_client_bindings(self):
+    def test_native_migration_cli_does_not_signal_success_on_corrupt_database(self):
+        folder = self.root / 'corrupt-migration'
+        folder.mkdir(mode=0o700)
+        (folder / 'x-ui.db').write_bytes(b'not a SQLite database')
+        result = subprocess.run(
+            [self.xui, 'setting', '-show'], cwd=self.root, capture_output=True, timeout=30,
+            env={**os.environ, 'XUI_DB_TYPE':'sqlite', 'XUI_DB_FOLDER':str(folder),
+                 'XUI_BIN_FOLDER':str(self.root/'bin'), 'XUI_LOG_FOLDER':str(folder)},
+        )
+        self.assertNotIn(b'current panel settings as follows:', result.stdout.splitlines())
+
+    def test_domain_updates_preserve_native_schema_and_host_client_bindings(self):
         from test_integrated_features import helper
         domains=helper('domains');root=self.root/'native-domain-root';folder=root/'etc/x-ui';folder.mkdir(parents=True)
         path=folder/'x-ui.db'
@@ -753,25 +764,52 @@ EOF
             with connect(True) as db:
                 return {name:[dict(row) for row in db.execute('SELECT * FROM "'+name+'" ORDER BY rowid')]
                         for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        before=state()
-        with connect(True) as db:
-            context=domains.database_context(db,'deploy.example','cover.example')
-            edits=domains.database_edits(db,context,'new-panel.example','new-cover.example')
-        operation=domains.Operation('unused','unused',root)
-        # The canonical integration stays nonroot. Only this private connection
-        # replaces the production ownership wrapper; all UPDATE/WAL code is real.
-        with patch.object(operation,'connection',side_effect=connect):operation.database_update({'database':edits},True)
-        after=state();allowed={(e['table'],e['identity'],e['column']) for e in edits}
-        for table in before:
-            self.assertEqual(len(before[table]),len(after[table]),'Native table row count changed: '+table)
-            for old,new in zip(before[table],after[table]):
-                identity=old.get('key') if table=='settings' else old.get('id')
-                for key,value in old.items():
-                    if (table,identity,key) not in allowed:self.assertTrue(new[key]==value,'Native unrelated column changed: '+table+'.'+key)
-        self.assertTrue(after['clients']==before['clients'],'Native client identity/bindings changed')
-        self.assertTrue(after['client_inbounds']==before['client_inbounds'],'Native inbound attachments changed')
-        self.assertTrue(all('snis' in h and 'sni_shared_random' in h and 'mihomo_x25519' in h for h in after['hosts']))
-        self.passed.append('Change Domains native SQLite UPDATE / WAL / v3.11 Host bindings')
+        def triggers():
+            with connect(True) as db:
+                return [tuple(row) for row in db.execute(
+                    "SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"
+                )]
+
+        original_triggers = triggers()
+        operation = domains.Operation('unused','unused',root)
+        for panel, reality in (('new-panel.example', 'cover.example'),
+                               ('deploy.example', 'new-cover.example'),
+                               ('new-panel.example', 'new-cover.example')):
+            with self.subTest(panel=panel, reality=reality):
+                before = state()
+                with connect(True) as db:
+                    context = domains.database_context(db,'deploy.example','cover.example')
+                    edits = domains.database_edits(db,context,panel,reality)
+                allowed = {(e['table'],e['identity'],e['column']) for e in edits}
+                affected = {e['identity'] for e in edits if e['table']=='inbounds'}
+                for forward in (True, False):
+                    previous = state()
+                    with patch.object(operation,'connection',side_effect=connect):
+                        operation.database_update({'database':edits},forward)
+                    after = state()
+                    for table, rows in previous.items():
+                        self.assertEqual(len(rows),len(after[table]),'Native table row count changed: '+table)
+                        for old,new in zip(rows,after[table]):
+                            identity = old.get('key') if table=='settings' else old.get('id')
+                            for key,value in old.items():
+                                if (table,identity,key) in allowed:
+                                    continue
+                                if table=='inbounds' and key=='snapshot_revision' and identity in affected:
+                                    self.assertTrue(new[key] and new[key]!=value,'Native trigger did not update the inbound revision')
+                                else:
+                                    self.assertTrue(new[key]==value,'Native unrelated column changed: '+table+'.'+key)
+                    self.assertTrue(triggers()==original_triggers,'Native trigger definitions changed')
+                for table, rows in before.items():
+                    for old,new in zip(rows,after[table]):
+                        for key,value in old.items():
+                            if table=='inbounds' and key=='snapshot_revision':
+                                continue
+                            self.assertTrue(new[key]==value,'Rollback changed '+table+'.'+key)
+                self.assertTrue(after['clients']==before['clients'],'Native client identity/bindings changed')
+                self.assertTrue(after['client_inbounds']==before['client_inbounds'],'Native inbound attachments changed')
+                self.assertTrue(all('snis' in h and 'sni_shared_random' in h and 'mihomo_x25519' in h
+                                    for h in after['hosts']))
+        self.passed.append('Change Domains native SQLite UPDATE / WAL / Host bindings / rollback')
 
     def test_server_details_counts_native_panel_subscriptions(self):
         from contextlib import closing

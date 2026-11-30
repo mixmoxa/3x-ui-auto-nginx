@@ -1632,7 +1632,9 @@ check_panel_listener() {
     local port pid listeners attempt
     port=$(sqlite3 "$DB" "SELECT value FROM settings WHERE key='webPort';") || return 1
     [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port > 0 && 10#$port <= 65535 )) || return 1
-    for attempt in {1..10}; do
+    # Type=simple becomes active before native SQLite initialization and listen.
+    # Give the panel the same 15-second startup window as Update.
+    for attempt in {1..30}; do
         pid=$(systemctl show -p MainPID --value x-ui) || return 1
         if [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 && $(readlink -f "/proc/$pid/exe") == /usr/local/x-ui/x-ui ]]; then
             listeners=$(ss -H -ltnp "sport = :$port") || return 1
@@ -2698,6 +2700,9 @@ cmd_restore() {
         fi
     done
     snapshot_restore_target
+    if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
+        sync -f -- "$ROLLBACK_DIR" || die 'Cannot synchronize the snapshot of the current installation.'
+    fi
     RESTORE_MUTATED=1
     cleanup_adguard || die 'Cannot clean target AdGuard Home; core state was not replaced.'
     stage 'Stopping services and restoring managed state'
@@ -2731,7 +2736,20 @@ cmd_restore() {
     check_health
     trap cleanup EXIT
     RESTORE_RECOVERY=0 RESTORE_MUTATED=0
-    rm -rf -- "$ROLLBACK_DIR"
+    if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
+        local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
+        if mv -T -- "$ROLLBACK_DIR" "$previous"; then
+            ROLLBACK_DIR=$previous
+            sync -f -- "$BACKUP_STORE" || warn 'Could not synchronize the retained snapshot directory name.'
+        fi
+        if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
+            ok "Снимок заменённой установки сохранён в $ROLLBACK_DIR"
+        else
+            ok "Snapshot of the replaced installation retained at $ROLLBACK_DIR"
+        fi
+    else
+        rm -rf -- "$ROLLBACK_DIR"
+    fi
     ROLLBACK_DIR=''
     tune_conntrack || warn 'Conntrack: shared tuning helper could not run.'
     printf '\nRestore completed successfully.\n'

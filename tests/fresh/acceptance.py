@@ -15,7 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kvm import preflight
 
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
-from diagnostics import dot_restore_package_report, public_service_diagnostics, update_base_failure
+from diagnostics import (
+    PANEL_RESTORE_EVENTS, agh_operation_failure, awg_transfer_failure, dot_restore_package_report,
+    public_service_diagnostics, restore_failure, update_base_failure,
+)
 
 ROOT = Path('/pilot')
 REPO = Path('/repo')
@@ -60,14 +63,12 @@ def update_recovery_results(output):
 
 
 def update_recovery_evidence(output):
-    faults = rb'(candidate|nginx|start|kill)'
+    faults = rb'(candidate|nginx|start|kill|certbot)'
     phases = rb'prepared|draining|switching|start_intent|compare_target|rollback|target_retained|old_ready|verified|committed'
-    frame = rb'(?:managed|database|resources)\.py:[0-9]+'
-    position = rb'[0-9]{1,3}:(?:[0-9]{1,3}|row|schema)'
+    frame = rb'(?:managed|database|resources|update)\.py:[0-9]+'
     evidence = {}
     for kind, pattern in ((b'journal', rb'(?:'+phases+rb')'),
-                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}'),
-                          (b'migration', position+rb'(?:,'+position+rb')*')):
+                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}')):
         prefix = rb'^CI Update '+kind+b' '+faults+rb': ('+pattern+rb')\r?$'
         for fault, value in re.findall(prefix, output, re.M):
             evidence.setdefault(fault.decode(), {})[kind.decode()] = value.decode()
@@ -148,6 +149,10 @@ def invoke(expression, result_name, timeout=180, tty=False):
         status = re.search(rb'^CI Update saved profile HTTP: ([1-5][0-9]{2})\r?$', result.stdout, re.M)
         if status:
             report['update_saved_profile_http'] = int(status[1])
+        evidence = update_recovery_evidence(result.stdout + result.stderr)
+        if 'certbot' in evidence:
+            report['update_certbot_failure'] = evidence['certbot']
+            print('Update Certbot failure:', evidence['certbot'], flush=True)
     diagnostics = ssh('cat /root/pilot/dns-diagnostics.jsonl', 15)
     if diagnostics.returncode == 0:
         probes = [json.loads(line) for line in diagnostics.stdout.splitlines()]
@@ -164,11 +169,37 @@ def invoke(expression, result_name, timeout=180, tty=False):
         report[phase+'_dns_probes'] = probes
     if result.returncode:
         failure_location(result.stdout+result.stderr)
+        if (phase in ('restore-before-domains', 'native-agh-update')
+                and b'CI Pre-Change Domains Restore failed' in result.stdout.splitlines()):
+            private = ssh('cat /root/pilot/restore-before-domains.private.log', 15)
+            if private.returncode == 0:
+                stage, reason = restore_failure(private.stdout.decode(errors='replace'))
+                report['restore_before_domains_failure'] = dict(stage=stage, reason=reason)
+                print(f'Pre-Change Domains Restore failure: {stage} / {reason}', flush=True)
+            for event, milliseconds in re.findall(rb'^CI Restore service event: ([a-z-]+) ([0-9]{1,7})\r?$',
+                                                   result.stdout, re.M):
+                if event.decode() in PANEL_RESTORE_EVENTS:
+                    print(f'Restore service event: {event.decode()} +{int(milliseconds)}ms', flush=True)
         if phase == 'native-agh-update':
+            failed_operation = agh_operation_failure(result.stdout)
+            if failed_operation:
+                name, code = failed_operation
+                report['agh_operation_failure'] = dict(name=name, exit_code=code)
+                print(f'AGH operation failed: {name} exit={code}', flush=True)
+                if name == 'restore-historical':
+                    historical = ssh('cat /root/pilot/agh-update-acceptance/restore-historical.private.log', 15)
+                    if historical.returncode == 0:
+                        stage, reason = restore_failure(historical.stdout.decode(errors='replace'))
+                        print(f'AGH historical Restore failure: {stage} / {reason}', flush=True)
             for detail in public_service_diagnostics(result.stdout+result.stderr):
                 print(phase+' '+detail, flush=True)
+        if b'CI AWG transfer failure:' in result.stdout:
+            awg = awg_transfer_failure(result.stdout)
+            if awg:
+                report['awg_transfer_failure'] = awg
+                print('AWG transfer failure:', awg, flush=True)
         if phase == 'dot-clean-target':
-            failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|unknown)\r?$', result.stdout, re.M)
+            failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|health|unknown)\r?$', result.stdout, re.M)
             if failure:
                 report['dot_restore_failure_stage'] = failure[1].decode()
                 if failure[1] == b'packages':
@@ -193,9 +224,9 @@ def invoke(expression, result_name, timeout=180, tty=False):
     print(phase+': PASS', flush=True)
 
 
-def install(scenario, ref, upstream=None):
+def install(scenario, ref, *, update_base=False):
     import shlex
-    code = 'import sys;sys.path.insert(0,"/root/pilot");import install;install.install('+repr(scenario)+','+repr(ref)+','+repr(upstream)+')'
+    code = 'import sys;sys.path.insert(0,"/root/pilot");import install;install.install('+repr(scenario)+','+repr(ref)+')'
     result = ssh('python3 -c '+shlex.quote(code), 1320)
     (ROOT/(phase+'.private.log')).write_bytes(result.stdout+result.stderr)
     if result.returncode:
@@ -251,7 +282,7 @@ def install(scenario, ref, upstream=None):
         report[phase+'_dependencies'] = evidence
         print(phase+' dependencies: '+json.dumps(evidence, sort_keys=True), flush=True)
     assert result.returncode == 0 and values['passed'] is True, 'Unexpected real-main result'
-    installer = ROOT/'base-installer' if upstream else REPO/'x-ui-latest.sh'
+    installer = ROOT/'base-installer' if update_base else REPO/'x-ui-latest.sh'
     assert values['installer_sha256'] == hashlib.sha256(installer.read_bytes()).hexdigest()
     report[phase] = 'PASS'
     print(phase+': PASS (main exit '+str(values['main_exit'])+', '+str(values['main_seconds'])+'s)', flush=True)
@@ -445,10 +476,12 @@ def fresh_acceptance(ref, group='all'):
         boot()
         assert ssh('cp /root/pilot/base-installer /root/pilot/x-ui-latest.sh').returncode == 0
         base = (ROOT/'update-base-ref').read_text().strip()
-        install('positive', base, upstream='v3.10.2')
+        install('positive', base, update_base=True)
         assert ssh('cp /root/pilot/update-source/x-ui-latest.sh /root/pilot/x-ui-latest.sh').returncode == 0
         phase = 'prepare-update-base-cdn'
         invoke('__import__("update").prepare_base_cdn()', 'update-base-cdn', 120)
+        phase = 'backup-previous-release'
+        invoke('__import__("update").save_previous_release_backup()', 'backup-previous-release', 180)
         phase = 'update-failure-and-recovery'
         invoke('__import__("update").rollback_cases()', 'update-rollback', 1200)
         phase = 'interrupted-file-switch'
@@ -475,10 +508,29 @@ def fresh_acceptance(ref, group='all'):
         assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
         phase = 'native-agh-update'
         invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
+        # Exercise both retention cases from the same pre-fault guest state.
+        poweroff()
+        checkpoint = ROOT / 'before-retention.raw'
+        subprocess.run(['cp', '--reflink=auto', '--sparse=always', '/pilot/disk.raw', checkpoint],
+                       check=True, timeout=60)
+        phase = 'post-start-failure-without-user-write'
+        boot()
+        invoke('__import__("update").retained_without_user_write()', 'target-retained-idle', 520)
+        phase = 'restore-after-native-xray-failure'
+        invoke('__import__("update").restore_previous_release(native=True)', 'restore-after-native-xray-failure', 920)
+        poweroff()
+        checkpoint.replace(ROOT / 'disk.raw')
         phase = 'external-write-before-commit'
+        boot()
         invoke('__import__("update").await_external()', 'actual-panel-running', 480)
         external_update_write()
         invoke('__import__("update").retained()', 'verified-external-write', 180)
+        poweroff()
+        phase = 'restore-previous-release'
+        boot()
+        invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
+        phase = 'update-self-upgraded-panel'
+        invoke('__import__("update").update_self_upgraded_panel()', 'update-self-upgraded-panel', 720, tty=True)
         poweroff()
     if group in ('all','negative'):
         phase = 'mandatory-dependency-negative'

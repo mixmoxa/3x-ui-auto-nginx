@@ -14,6 +14,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from release_contract import baseline
+
 SOURCE = Path(__file__).resolve().parents[1] / 'assets/update/managed.py'
 INSTALLER = SOURCE.parents[2] / 'x-ui-latest.sh'
 spec = importlib.util.spec_from_file_location('project_update', SOURCE)
@@ -68,12 +70,14 @@ class InPlaceUpdate(unittest.TestCase):
                     patch.object(update, 'make_plan', return_value=([], [], [], {})),
                     patch.object(update, 'verified_health', side_effect=verify) as health,
                     patch.object(update, 'backup') as backup,
+                    patch.object(update, 'migrate_schema') as migrate,
                     patch.object(update, 'service') as service,
                     redirect_stdout(output),
                 ):
                     update.apply_update('same')
                 health.assert_called_once()
                 backup.assert_not_called()
+                migrate.assert_not_called()
                 service.assert_not_called()
                 rendered = output.getvalue()
                 self.assertIn(heading, rendered)
@@ -82,20 +86,24 @@ class InPlaceUpdate(unittest.TestCase):
                     self.assertNotIn(omitted, rendered)
 
     def test_newer_xray_is_preserved_on_an_up_to_date_installation(self):
+        release = baseline()
+        target = release['xray']
+        major, minor, patch_version = target.split('.')
+        newer = f'{major}.{minor}.{int(patch_version)+1}'
         for arch, name, lang, warning in (
-            ('amd64', 'xray-linux-amd64', 'en', 'Keeping installed Xray 26.11.9'),
-            ('armv7', 'xray-linux-arm32', 'ru', 'Сохраняется установленный Xray 26.11.9'),
+            ('amd64', 'xray-linux-amd64', 'en', f'Keeping installed Xray {newer}'),
+            ('armv7', 'xray-linux-arm32', 'ru', f'Сохраняется установленный Xray {newer}'),
         ):
             with self.subTest(arch=arch, lang=lang):
                 def run(command, *args):
                     if command == 'bash':
                         if args[-1] == 'baseline':
-                            return b'{"version":"v3.11.0","xray":"26.10.21"}'
+                            return json.dumps(release).encode()
                         return arch.encode()
                     if command.name == 'x-ui':
-                        return b'3.11.0'
+                        return release['version'][1:].encode()
                     self.assertEqual(command.name, name)
-                    return b'Xray 26.11.9'
+                    return f'Xray {newer}'.encode()
 
                 output = StringIO()
                 state = {'source_ref': 'same'}
@@ -115,14 +123,18 @@ class InPlaceUpdate(unittest.TestCase):
                 backup.assert_not_called()
                 service.assert_not_called()
                 self.assertEqual(output.getvalue().count(warning), 1)
-                self.assertIn('26.10.21', output.getvalue())
+                self.assertIn(target, output.getvalue())
                 self.assertIn('UP TO DATE', output.getvalue())
 
     def test_newer_panel_refuses_update_before_preparation(self):
+        release = baseline()
+        target = release['version'][1:]
+        major, minor, patch_version = target.split('.')
+        newer = f'{major}.{minor}.{int(patch_version)+1}'
         with (
             patch.object(update, 'metadata', return_value={}),
             patch.object(resources, 'run', side_effect=[
-                b'{"version":"v3.11.0","xray":"26.10.21"}', b'amd64', b'3.12.0',
+                json.dumps(release).encode(), b'amd64', newer.encode(),
             ]),
             patch.object(update, 'make_plan') as plan,
             patch.object(update, 'service') as service,
@@ -131,10 +143,10 @@ class InPlaceUpdate(unittest.TestCase):
             with self.assertRaises(ValueError) as refusal:
                 update.apply_update('new')
         for lang, message, status in (
-            ('en', 'Installed 3x-ui 3.12.0 is not supported yet. The project supports 3.11.0. '
+            ('en', f'Installed 3x-ui {newer} is not supported yet. The project supports {target}. '
              'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
              'Result: FAILED'),
-            ('ru', 'Установленная версия 3x-ui 3.12.0 пока не поддерживается. Проект поддерживает версию 3.11.0. '
+            ('ru', f'Установленная версия 3x-ui {newer} пока не поддерживается. Проект поддерживает версию {target}. '
              'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
              'Результат: FAILED'),
         ):
@@ -503,15 +515,97 @@ os._exit(0)
         update.start_intent(j, {}, True)
         with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("INSERT INTO client_inbounds VALUES(1,22,'custom')")
-        with self.assertRaisesRegex(RuntimeError, 'Both versions'):
+        with self.assertRaisesRegex(RuntimeError, 'Target DB remains'):
             update.rollback(j)
         self.assertEqual(update.record()['phase'], 'target_retained')
-        for path in (self.db, self.root / 'target.db'):
-            with closing(sqlite3.connect(path)) as db:
-                self.assertEqual(db.execute('SELECT count(*) FROM client_inbounds').fetchone(), (2,))
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM client_inbounds').fetchone(), (2,))
         self.assertEqual(database.digest(self.root / 'before.db'), before)
         update.recover(j, offline=True)
         self.assertFalse(update.MANIFEST.exists())
+
+    def test_close_retained_preserves_latest_pair_and_releases_gates(self):
+        for failure in (None, 'copy', 'reload', 'after-journal', 'resume'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                base = Path(tmp)
+                work, panel, system = (base / name for name in ('update', 'panel', 'system'))
+                for directory in (work / 'before', panel / 'bin', system / 'multi-user.target.wants'):
+                    directory.mkdir(parents=True)
+                (work / 'before/0').write_text('old panel')
+                (panel / 'x-ui').write_text('new panel')
+                (panel / 'bin/xray-linux-amd64').write_text('selected core')
+                services = {'x-ui': 'active', 'certbot.timer': 'active', 'certbot.service': 'inactive'}
+                real = database.stopped_database
+
+                def run(*args, **options):
+                    if args[0] == 'systemctl':
+                        if failure == 'reload' and update.JOURNAL.exists():
+                            raise OSError('interrupted before releasing journal')
+                        return b''
+                    if failure == 'copy' and args[0] == 'cp' and args[1] == '-aT':
+                        raise OSError('copy failed')
+                    return subprocess.check_output(args, **options)
+
+                def service(action, unit):
+                    services[unit] = 'active' if action == 'start' else 'inactive'
+
+                with (
+                    patch.object(update, 'BASE', base),
+                    patch.object(update, 'WORK', work),
+                    patch.object(update, 'JOURNAL', base / 'journal.json'),
+                    patch.object(update, 'PANEL', panel),
+                    patch.object(update, 'SYSTEM', system),
+                    patch.object(update, 'prop', side_effect=lambda unit, *_, **__: services[unit]),
+                    patch.object(update, 'service', side_effect=service),
+                    patch.object(update, 'stopped'),
+                    patch.object(database, 'stopped_database', side_effect=lambda p, cb: real(p, cb, lambda _: None)),
+                    patch.object(update, 'run', side_effect=run),
+                    patch.object(update, 'clean_source'),
+                    redirect_stdout(StringIO()) as output,
+                ):
+                    with closing(sqlite3.connect(self.db)) as db, db:
+                        db.execute("DELETE FROM clients WHERE id=2")
+                    update.capture_db(work / 'before.db')
+                    update.create_units()
+                    j = dict(operation='update', backup='/archive.tar.gz',
+                             active={'x-ui': True, 'certbot.timer': True})
+                    update.save(j, 'target_retained')
+                    if failure == 'resume':
+                        services.update({'x-ui': 'inactive', 'certbot.timer': 'inactive'})
+                    with closing(sqlite3.connect(self.db)) as db, db:
+                        db.execute("INSERT OR IGNORE INTO clients VALUES(2,'latest')")
+                    if failure == 'after-journal':
+                        remove = update.shutil.rmtree
+
+                        def interrupt(path, *args, **kwargs):
+                            if Path(path) == work:
+                                raise OSError('interrupted during cleanup')
+                            return remove(path, *args, **kwargs)
+
+                        with patch.object(update.shutil, 'rmtree', side_effect=interrupt), self.assertRaises(OSError):
+                            update.close_retained(j)
+                    elif failure in ('copy', 'reload'):
+                        with self.assertRaises(OSError):
+                            update.close_retained(j)
+                    else:
+                        update.close_retained(j)
+                        self.assertIn('Result: FAILED', output.getvalue())
+                        self.assertNotIn('Result: SUCCESS', output.getvalue())
+                    self.assertEqual(services['x-ui'], 'active')
+                    self.assertEqual(services['certbot.timer'], 'active')
+                    self.assertEqual(update.JOURNAL.exists(), failure in ('copy', 'reload'))
+                    if failure != 'copy':
+                        saved, = base.glob('retained-*')
+                        self.assertEqual((saved / 'x-ui/x-ui').read_text(), 'new panel')
+                        self.assertEqual((saved / 'x-ui/bin/xray-linux-amd64').read_text(), 'selected core')
+                        self.assertEqual((saved / 'before/0').read_text(), 'old panel')
+                        with closing(sqlite3.connect(saved / 'target.db')) as db:
+                            self.assertEqual(db.execute('SELECT sub_id FROM clients WHERE id=2').fetchone(), ('latest',))
+                    if failure not in ('copy', 'reload'):
+                        for unit in update.GUARDS:
+                            self.assertFalse((system / (unit + '.d') / '90-xui-update.conf').exists())
+                        self.assertFalse((system / update.BOOT).exists())
+                        self.assertFalse((system / update.FINISH).exists())
 
     def test_failed_actual_start_rolls_back_migrated_database(self):
         for obj, name in (
@@ -620,43 +714,6 @@ os._exit(0)
                 self.assertIn(f'location = {route} {{', snippet)
                 self.assertIn('grpc_pass grpc://127.0.0.1:12002;', snippet)
 
-    def test_audit_trial_rejects_host_change_before_planning_or_cutover(self):
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.executescript('CREATE TABLE hosts(id INTEGER PRIMARY KEY, mihomo_x25519 INTEGER);'
-                             'INSERT INTO hosts VALUES(1,1);')
-        work = self.root/'work'
-        installed = self.root / 'xray-linux-amd64'
-        installed.write_bytes(b'independently installed Xray')
-
-        def stage_release(*args, **options):
-            bin_folder = work / 'x-ui/bin'
-            bin_folder.mkdir(parents=True)
-            (bin_folder / installed.name).write_bytes(b'bundled Xray')
-
-        def native_migration(binary, folder, bin_env, *_):
-            bin_folder = work / 'x-ui/bin'
-            self.assertEqual(bin_env, f'XUI_BIN_FOLDER={bin_folder}')
-            trial_xray = bin_folder / installed.name
-            self.assertEqual(trial_xray.read_bytes(), installed.read_bytes())
-            trial_xray.write_bytes(b'trial-only change')
-            with closing(sqlite3.connect(folder/self.db.name)) as db, db:
-                db.execute('UPDATE hosts SET mihomo_x25519=0')
-
-        with (
-            patch.object(update, 'WORK', work),
-            patch.object(update, 'metadata', return_value={}),
-            patch.object(update, 'versions', return_value=resources.ComponentVersions(True, False, installed)),
-            patch.object(update, 'migrate_schema', side_effect=native_migration),
-            patch.object(update, 'run', side_effect=stage_release),
-            patch.object(update, 'make_plan', side_effect=AssertionError('unexpected stack preparation')),
-            patch.object(update, 'service') as service,
-        ):
-            with self.assertRaisesRegex(ValueError, 'existing record in hosts'):
-                update.apply_update('revision')
-            service.assert_not_called()
-            self.assertFalse(update.JOURNAL.exists())
-            self.assertEqual(installed.read_bytes(), b'independently installed Xray')
-
     def test_audit_recovery_restarts_changed_mtr_before_health(self):
         for files, active, restart in (({'/usr/local/lib/3x-ui-pro/mtr-backend.py': {}}, True, True),
                                        ({}, True, False),
@@ -710,75 +767,37 @@ os._exit(0)
             update.main()
             self.assertFalse(source.exists())
 
-    def test_audit_health_probes_active_subscriptions_and_empty_install(self):
+    def test_subscription_routes_use_unknown_id_and_project_clash_provider(self):
+        from types import SimpleNamespace
         from urllib.parse import urlsplit
 
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.executescript("""
-                ALTER TABLE clients ADD COLUMN enable DEFAULT 1;
-                ALTER TABLE clients ADD COLUMN expiry_time DEFAULT 0;
-                ALTER TABLE clients ADD COLUMN total_gb DEFAULT 0;
-                ALTER TABLE clients ADD COLUMN limit_hwid DEFAULT 0;
-                ALTER TABLE clients ADD COLUMN email DEFAULT 'client';
-                ALTER TABLE client_inbounds RENAME COLUMN client TO client_id;
-                ALTER TABLE client_inbounds RENAME COLUMN inbound TO inbound_id;
-                CREATE TABLE inbounds(id INTEGER, protocol TEXT, enable INTEGER, exclude_from_sub INTEGER);
-                INSERT INTO inbounds VALUES(7,'vless',1,0);
-                CREATE TABLE client_traffics(email TEXT, enable INTEGER, expiry_time INTEGER, total INTEGER, up INTEGER, down INTEGER);
-                CREATE TABLE settings(key TEXT,value TEXT);
-                INSERT INTO settings VALUES ('webBasePath','/panel/'),('subPath','/raw/'),('subJsonPath','/json/'),
-                      ('subURI','https://panel.example/raw/'),('subJsonURI','https://panel.example/json/'),
-                      ('subEnable','true'),('subJsonEnable','true'),('subPort','12345');
-            """)
-        state = dict(domains={'panel':'panel.example'}, features={}, diagnostics={'mtr_backend_port':12346})
-        failures = {'RAW': (404, b''), 'JSON': (200, b'{}'), 'Clash provider': (200, b'not a subscription')}
+        settings = dict(subPath='/raw/', subJsonPath='/json/', subEnable='true', subJsonEnable='true')
         seen = []
 
-        def request(_, panel, path, cert, headers=None):
+        def request(panel, path, cert, headers=None):
             route = urlsplit(path)
-            if route.path == '/panel/':
-                return 200, b''
-            if route.path.startswith('/raw/') and headers and headers.get('User-Agent') == 'mihomo' and not route.query:
-                return 200, (b'proxy-providers:\n  sub:\n    type: http\n    url: https://panel.example'
-                             + route.path.encode() + b'?provider=1\n')
-            if not route.path.endswith('/first'):
-                return 404, b''
+            if headers['User-Agent'] == 'mihomo' and not route.query:
+                return 200, ('proxy-providers:\n  sub:\n    type: http\n    url: https://panel.example'
+                             + route.path + '?provider=1\n').encode()
+            self.assertRegex(route.path, r'^/(raw|json)/[a-f0-9]{40}$')
             kind = 'Clash provider' if route.query else 'JSON' if route.path.startswith('/json/') else 'RAW'
             seen.append(kind)
-            if kind == fault:
-                return failures[kind]
-            return (200, b'{"outbounds":[{"protocol":"vless"}]}') if kind == 'JSON' else (200, b'vless://id@host:443')
+            return (500 if kind == fault else 404), b''
 
-        with (
-            patch.object(update, 'installation', return_value=({}, None, {}, [])),
-            patch.object(update, 'workers', return_value={1}),
-            patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, self.root / 'xray')),
-            patch.object(update.database, 'holds_database', return_value=True),
-            patch.object(update.os.path, 'samefile', return_value=True),
-            patch.object(update.Path, 'read_text', return_value='2'),
-            patch.object(update, 'prop', side_effect=lambda u, p: {'MainPID':'1','ControlGroup':'/x-ui',
-                                                                  'ActiveState':'active'}[p]),
-            patch.object(update, 'run', side_effect=lambda *args, **kw:
-                         b'127.0.0.1' if args[0] == 'curl' else b'LISTEN 0 0 127.0.0.1:12345 *:* pid=1,'),
-            patch.object(update.module('domains').Operation, 'request', request),
-        ):
-            for fault in failures:
-                with self.subTest(format=fault), self.assertRaisesRegex(ValueError, fault):
-                    update.health(state)
-            fault = None
-            seen.clear()
-            update.health(state)
-            self.assertEqual(set(seen), set(failures))
-            with closing(sqlite3.connect(self.db)) as db, db:
-                db.execute("UPDATE clients SET expiry_time=1")
-            seen.clear()
-            update.health(state)
-            self.assertEqual(seen, [])
-            with closing(sqlite3.connect(self.db)) as db, db:
-                db.execute('UPDATE clients SET expiry_time=0')
-                db.execute("INSERT INTO clients(id,sub_id,limit_hwid) VALUES (2,'first',1)")
-            update.health(state)
-            self.assertEqual(seen, [])
+        operation = SimpleNamespace(request=request)
+        for fault in ('RAW', 'JSON', 'Clash provider'):
+            with self.subTest(format=fault), self.assertRaisesRegex(ValueError, fault):
+                update.subscription_health(operation, settings, 'panel.example', 'cert', True)
+        fault = None
+        seen.clear()
+        update.subscription_health(operation, settings, 'panel.example', 'cert', True)
+        self.assertEqual(seen, ['RAW', 'JSON', 'Clash provider'])
+        seen.clear()
+        update.subscription_health(operation, dict(settings, subJsonEnable='false'), 'panel.example', 'cert', False)
+        self.assertEqual(seen, ['RAW'])
+        seen.clear()
+        update.subscription_health(operation, dict(settings, subEnable='false'), 'panel.example', 'cert', True)
+        self.assertEqual(seen, [])
 
     def test_schema_migration_uses_normal_init_and_requires_cli_completion(self):
         binary = self.root / 'x-ui'
@@ -791,71 +810,6 @@ os._exit(0)
             run.return_value = b'Database initialization failed\n'
             with self.assertRaisesRegex(RuntimeError, 'did not complete SQLite schema initialization'):
                 update.migrate_schema(binary, self.root)
-
-    def test_migration_accepts_additions_but_checks_client_links(self):
-        with (
-            closing(sqlite3.connect(self.db)) as live,
-            closing(sqlite3.connect(self.root / 'before.db')) as old,
-        ):
-            live.backup(old)
-        with closing(sqlite3.connect(self.db.as_uri() + '?mode=rw', uri=True)) as live:
-            live.execute('ALTER TABLE clients ADD COLUMN target_only')
-            live.execute("INSERT INTO clients VALUES(2,'new',NULL)")
-            update.verify_migration(live, self.root / 'before.db')
-            live.commit()
-            live.execute('DETACH previous')
-            live.execute('DELETE FROM client_inbounds')
-            with self.assertRaisesRegex(ValueError, 'client_inbounds'):
-                update.verify_migration(live, self.root / 'before.db')
-
-    def test_migration_accepts_reserialized_inbound_settings_but_rejects_key_change(self):
-        before = self.root / 'before.db'
-        with closing(sqlite3.connect(self.db)) as live, closing(sqlite3.connect(before)) as old:
-            live.execute('CREATE TABLE inbounds(id INTEGER PRIMARY KEY, settings TEXT)')
-            live.execute('INSERT INTO inbounds VALUES(1,?)', ('{"encryption": "original", "clients": []}',))
-            live.commit()
-            live.backup(old)
-        with closing(update.connect(False)) as db:
-            db.execute('UPDATE inbounds SET settings=?', ('{"clients":[],"encryption":"original"}',))
-            update.verify_migration(db, before)
-            db.commit()
-            db.execute('DETACH previous')
-            db.execute('UPDATE inbounds SET settings=?', ('{"clients":[],"encryption":"replacement"}',))
-            with self.assertRaisesRegex(ValueError, 'inbounds'):
-                update.verify_migration(db, before)
-
-    def test_migration_accepts_empty_inbound_fields_but_rejects_changed_values(self):
-        before = self.root / 'before.db'
-        with closing(sqlite3.connect(self.db)) as live, closing(sqlite3.connect(before)) as old:
-            live.execute('CREATE TABLE inbounds(id INTEGER PRIMARY KEY, share_addr TEXT, origin_node_guid TEXT)')
-            live.executemany('INSERT INTO inbounds VALUES(?,?,?)',
-                             [(1, None, None), (2, 'custom.example', 'original-node')])
-            live.commit()
-            live.backup(old)
-        with closing(update.connect(False)) as db:
-            db.execute("UPDATE inbounds SET share_addr='',origin_node_guid='' WHERE id=1")
-            update.verify_migration(db, before)
-            db.commit()
-        for column in ('share_addr', 'origin_node_guid'):
-            with self.subTest(column=column), closing(update.connect(False)) as db:
-                db.execute(f"UPDATE inbounds SET {column}='' WHERE id=2")
-                with self.assertRaisesRegex(ValueError, 'inbounds'):
-                    update.verify_migration(db, before)
-
-    def test_migration_preserves_host_certificate_name(self):
-        before = self.root / 'before.db'
-        with closing(sqlite3.connect(self.db)) as live, closing(sqlite3.connect(before)) as old:
-            live.execute('CREATE TABLE hosts(id INTEGER PRIMARY KEY, verify_peer_cert_by_name TEXT)')
-            live.executemany('INSERT INTO hosts VALUES(?,?)', [(1, None), (2, 'cert.example')])
-            live.commit()
-            live.backup(old)
-        with closing(update.connect(False)) as db:
-            db.execute("UPDATE hosts SET verify_peer_cert_by_name='' WHERE id=1")
-            update.verify_migration(db, before)
-        with closing(update.connect(False)) as db:
-            db.execute("UPDATE hosts SET verify_peer_cert_by_name='' WHERE id=2")
-            with self.assertRaisesRegex(ValueError, 'hosts'):
-                update.verify_migration(db, before)
 
     def test_update_merges_owned_fields_without_replacing_client_data(self):
         clients = [{'id': 'original', 'flow': 'individual'}]

@@ -55,7 +55,10 @@ archive. A listed filename is not evidence of integrity or trusted provenance.
 Restore accepts a list number or absolute path, shows human-readable metadata
 from the existing `inspect` result, and asks
 for `YES` before replacing managed data. Restore keeps the existing Backup v3
-OS/version/architecture and recovery contracts.
+OS/version/architecture and recovery contracts. On a successful same-host
+Restore, the existing pre-replacement snapshot stays under
+`/var/backups/x-ui/.previous-*`. The manager prints its path and leaves older
+snapshots in place.
 
 Successful Installation, Change Domains and Restore finish at their result and
 exit to the shell. Installation ends with the credential-saving notice and,
@@ -146,7 +149,7 @@ Domains must remain distinct from each other and Vision.
 Neither new domain may take the other role's current name.
 Foreign/ambiguous lineages, certificate or SNI overrides, custom SQLite storage,
 unknown service/layout or contradictory manifest cause refusal before switching.
-Known local SQLite layouts are 3x-ui **v3.10.2/v3.11.0** on the supported OSes.
+Known local SQLite layouts are 3x-ui **v3.10.2/v3.11.0/v3.12.0** on the supported OSes.
 
 A consistent `/etc/x-ui/auto-nginx-managed.json` is checked against the real
 inbounds, Hosts, nginx, certificates and optional components. A missing manifest
@@ -197,6 +200,14 @@ Backup/Restore commands stop until manager recovery completes. No boot service
 or daemon is installed. A healthy `committed` state is retained on optional
 cleanup failure and is never rolled back for that reason. Prepared new lineages
 may remain after a failed operation; inspect dependencies before owner cleanup.
+
+An Update in `target_retained` can be closed from **7 Update** over SSH. Confirm
+with `YES`. The manager saves the current database and matching binaries with
+the earlier rollback files under `/var/lib/3x-ui-auto-nginx/retained-*` and
+removes the systemd gates. The Update remains `FAILED`. The normal Backup and
+Restore menu is available again. Use the verified pre-Update Backup v3 to
+restore the previous stack on the same host. An unresolved rollback in another
+phase still follows the existing recovery diagnostics.
 
 Private fixture fault/SIGKILL tests do not certify every power-loss/provider
 scenario. Existing Full Fresh additionally exercises P/R/Both on one installed

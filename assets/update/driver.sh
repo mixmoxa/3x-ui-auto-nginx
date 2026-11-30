@@ -10,7 +10,7 @@ shift
 update_lang=${UI_LANG:-en}
 source "$src/x-ui-latest.sh"
 case "$action" in
-    worker|recover|boot)
+    worker|recover|boot|close-retained)
         export UI_LANG=$update_lang
         if [[ $action == boot ]] && /usr/bin/python3 -I "$src/assets/update/managed.py" boot-ready >/dev/null; then exit 0; fi
         acquire_stack_lock 2>/dev/null || {

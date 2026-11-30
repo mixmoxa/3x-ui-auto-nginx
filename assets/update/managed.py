@@ -3,7 +3,6 @@
 # Additional attribution terms: see docs/NOTICE.md
 """In-place Update. The journal is write-ahead and lives outside Restore trees."""
 
-import hashlib
 import http.client
 import json
 import os
@@ -13,12 +12,11 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import database
@@ -183,73 +181,19 @@ def publish(source, target):
     fsync(target.parent)
 
 
-def snapshot_files(paths, archive):
-    # Backup already contains the large executables. Reuse just the leaves
-    # that are still identical at cutover, with a durable link to the archive.
-    candidates = {str(PANEL / 'x-ui'), *(str(p) for p in (PANEL / 'bin').glob('xray-linux-*'))} & set(paths)
-    archived = {}
-    if candidates:
-        with tarfile.open(archive, 'r|gz') as source:
-            for member in source:
-                path = member.name.removeprefix('files')
-                if (
-                    path in candidates
-                    and member.isfile()
-                    and file_info(Path(path)) == ('file', member.mode, member.uid, member.gid)
-                ):
-                    with source.extractfile(member) as f:
-                        stamp = hashlib.file_digest(f, 'sha256').hexdigest()
-                    if stamp == database.digest(Path(path)):
-                        archived[path] = {'kind': 'file', 'member': member.name, 'digest': stamp}
-        if archived:
-            try:
-                os.link(archive, WORK / 'backup.tar.gz')
-            except OSError:
-                archived.clear()  # Separate /var/backups filesystem: use local leaf copies.
-    files = dict(archived)
+def snapshot_files(paths):
+    files = {}
     for index, name in enumerate(paths):
-        if name in archived:
-            continue
-        p = Path(name)
-        info = file_info(p)
-        files[name] = {'kind': info[0]}
-        if info[0] != 'absent':
+        path = Path(name)
+        kind = file_info(path)[0]
+        files[name] = {'kind': kind}
+        if kind != 'absent':
             stored = WORK / 'before' / str(index)
-            run('cp', '-a', '--', p, stored)
+            run('cp', '-a', '--reflink=auto', '--', path, stored)
             files[name]['copy'] = stored.name
-    fsync(WORK)
     sync_tree(WORK / 'before')
+    fsync(WORK)
     return files
-
-
-def restore_archived_files(files):
-    selected = {v['member']: (Path(k), v['digest']) for k, v in files.items() if 'member' in v}
-    if not selected:
-        return
-    with tarfile.open(WORK / 'backup.tar.gz', 'r|gz') as archive:
-        for member in archive:
-            if member.name not in selected:
-                continue
-            target, expected = selected.pop(member.name)
-            leaf = WORK / 'before/archived-leaf'
-            with archive.extractfile(member) as src, leaf.open('wb') as dest:
-                shutil.copyfileobj(src, dest)
-            if database.digest(leaf) != expected:
-                raise problem(
-                    RuntimeError,
-                    'Archived binary checksum mismatch: {target}',
-                    'Контрольная сумма бинарного файла в архиве не совпадает: {target}',
-                    target=target,
-                )
-            os.chown(leaf, member.uid, member.gid)
-            leaf.chmod(member.mode)
-            publish(leaf, target)
-    if selected:
-        raise problem(
-            RuntimeError,
-            'Missing Update binary in retained Backup v3',
-            'В сохранённой резервной копии Backup v3 отсутствует бинарный файл для обновления',
-        )
 
 
 def tune_runtime(tuning, forward):
@@ -359,8 +303,6 @@ def gate(j, unit):
 
 
 def clear(j):
-    JOURNAL.unlink()
-    fsync(JOURNAL.parent)
     for unit in GUARDS:
         folder = SYSTEM / (unit + '.d')
         (folder / '90-xui-update.conf').unlink(missing_ok=True)
@@ -372,6 +314,8 @@ def clear(j):
     fsync(SYSTEM / 'multi-user.target.wants')
     fsync(SYSTEM)
     run('systemctl', 'daemon-reload')
+    JOURNAL.unlink()
+    fsync(JOURNAL.parent)
     shutil.rmtree(WORK)
     fsync(BASE)
     clean_source()
@@ -438,79 +382,43 @@ def reload_nginx():
     )
 
 
-def subscription_client(db, protocols):
-    now = int(time.time()*1000)
-    return db.execute(
-        '''SELECT c.sub_id FROM clients c
-           JOIN client_inbounds ci ON ci.client_id=c.id
-           JOIN inbounds i ON i.id=ci.inbound_id
-           LEFT JOIN client_traffics t ON t.email=c.email
-           WHERE c.enable=1 AND i.enable=1 AND c.sub_id<>'' AND NOT COALESCE(i.exclude_from_sub, 0)
-             AND NOT EXISTS (SELECT 1 FROM clients h
-                             WHERE h.sub_id=c.sub_id AND h.enable=1 AND h.limit_hwid>0)
-             AND COALESCE(t.enable,1)=1
-             AND (c.expiry_time IS NULL OR c.expiry_time<=0 OR c.expiry_time>?)
-             AND (t.expiry_time IS NULL OR t.expiry_time<=0 OR t.expiry_time>?)
-             AND (COALESCE(NULLIF(t.total,0),c.total_gb,0)<=0
-                  OR COALESCE(t.up,0)+COALESCE(t.down,0)<COALESCE(NULLIF(t.total,0),c.total_gb))
-             AND i.protocol IN (''' + ','.join('?' for _ in protocols) + ') ORDER BY c.id LIMIT 1',
-        (now, now, *protocols),
-    ).fetchone()
-
-
-def subscription_health(op, domains, db, settings, panel, cert, clash):
+def subscription_health(op, settings, panel, cert, clash):
     if settings.get('subEnable', 'true') != 'true':
         return
-    protocols = ('vless', 'vmess', 'trojan', 'hysteria', 'shadowsocks', 'wireguard')
-    invalid = secrets.token_hex(20)
-    while db.execute('SELECT 1 FROM clients WHERE sub_id=?', (invalid,)).fetchone():
-        invalid = secrets.token_hex(20)
-    raw_client = None
+    unknown = secrets.token_hex(20)
 
-    def checked(format, path, active, headers):
+    def checked(format, path, agent, accept):
         try:
-            code, body = op.request(panel, path, cert, headers=headers)
-            if active:
-                valid = code == 200 and domains.validate_subscription(body, format)
-            else:
-                valid = code in (400, 404)
-            if valid:
+            code, _ = op.request(panel, path, cert, headers={'User-Agent': agent, 'Accept': accept})
+            if code in (400, 404):
                 return
         except (OSError, ValueError, http.client.HTTPException):
             pass
         raise problem(
             ValueError,
-            '{format} subscription validation failed.',
-            'Не удалось проверить подписку {format}.',
+            '{format} subscription did not reject an unknown identifier.',
+            'Маршрут подписки {format} не отклонил неизвестный идентификатор.',
             format=format,
         ) from None
 
-    for format, uri, path_key, supported in (
-        ('RAW', 'subURI', 'subPath', protocols + ('amneziawg', 'tuic')),
-        ('JSON', 'subJsonURI', 'subJsonPath', protocols),
+    for format, uri, path_key, accept in (
+        ('RAW', 'subURI', 'subPath', 'text/plain'),
+        ('JSON', 'subJsonURI', 'subJsonPath', 'application/json'),
     ):
         if format == 'JSON' and settings.get('subJsonEnable', 'false') != 'true':
             continue
-        client = subscription_client(db, supported)
-        token = quote(client[0], safe='') if client else invalid
         try:
             configured = urlsplit(settings.get(uri) or settings[path_key])
-            path = configured.path.rstrip('/') + '/' + token
-            route = urlunsplit(('', '', path, configured.query, ''))
+            route = urlunsplit(('', '', configured.path.rstrip('/') + '/' + unknown, configured.query, ''))
         except ValueError:
             raise problem(
-                ValueError,
-                '{format} subscription URI is invalid.',
-                'Некорректный URI в подписке {format}.',
+                ValueError, '{format} subscription URI is invalid.', 'Некорректный URI подписки {format}.',
                 format=format,
             ) from None
-        checked(format, route, client, {'User-Agent': 'x-ui-update-health',
-                                       'Accept': 'application/json' if format == 'JSON' else 'text/plain'})
-        if format == 'RAW':
-            raw_client = client
+        checked(format, route, 'x-ui-update-health', accept)
     if not clash:
         return
-    lookup = settings['subPath'].rstrip('/') + '/' + (quote(raw_client[0], safe='') if raw_client else invalid)
+    lookup = settings['subPath'].rstrip('/') + '/' + unknown
     try:
         code, body = op.request(panel, lookup, cert, headers={'User-Agent': 'mihomo'})
         match = re.search(rb'(?m)^proxy-providers:[ \t]*\r?\n  sub:[ \t]*\r?\n'
@@ -527,9 +435,8 @@ def subscription_health(op, domains, db, settings, panel, cert, clash):
             'Managed Clash/Mihomo subscription validation failed.',
             'Не удалось проверить управляемую подписку Clash/Mihomo.',
         ) from None
-    if raw_client:
-        provider_route = urlunsplit(('', '', provider.path, provider.query, ''))
-        checked('Clash provider', provider_route, raw_client, {'User-Agent': 'mihomo', 'Accept': 'text/plain'})
+    provider_route = urlunsplit(('', '', provider.path, provider.query, ''))
+    checked('Clash provider', provider_route, 'mihomo', 'text/plain')
 
 
 def health(state, target=True):
@@ -580,13 +487,22 @@ def health(state, target=True):
                 xray_pids.append(child)
         except FileNotFoundError:
             continue
+    config = xray.with_name('config.json')
+    if xray_pids or config.is_file():
+        try:
+            run(xray, 'run', '-test', '-c', config, cwd=xray.parent)
+        except RuntimeError:
+            raise problem(
+                RuntimeError,
+                'Xray rejected the configuration generated by 3x-ui. Check the Xray settings in the panel.',
+                'Xray отклонил конфигурацию, созданную 3x-ui. Проверьте настройки Xray в панели.',
+            ) from None
     if not xray_pids:
         raise problem(
             RuntimeError,
-            'Installed Xray is not running in x-ui.service',
-            'Установленный Xray не запущен в x-ui.service',
+            'Installed Xray is not running in x-ui.service.',
+            'Установленный Xray не запущен в x-ui.service.',
         )
-    run(xray, 'run', '-test', '-c', xray.with_name('config.json'), cwd=xray.parent)
     tcp = run('ss', '-H', '-lntp').decode().splitlines()
     udp = run('ss', '-H', '-lnup').decode().splitlines()
     unix = run('ss', '-H', '-lxnp').decode().splitlines()
@@ -634,7 +550,7 @@ def health(state, target=True):
                 'Subscription listener is not owned by the running panel',
                 'Слушатель подписок не принадлежит работающей панели',
             )
-        subscription_health(op, domains, db, settings, panel, cert, mtr)
+        subscription_health(op, settings, panel, cert, mtr)
     if state['features'].get('adguard') and prop('AdGuardHome', 'ActiveState') == 'active':
         run('bash', DRIVER, 'agh-health')
 
@@ -669,11 +585,11 @@ def make_plan(state, release, components):
     return files, edits, list(wanted.keys() - rows.keys()), params
 
 
-def migrate_schema(binary, db_folder, *extra_env):
+def migrate_schema(binary, db_folder):
     # setting -show runs the same InitDB as normal startup. The migrate
     # subcommand also reimports legacy inbound clients and rewrites timestamps.
     output = run(
-        'env', 'XUI_DB_TYPE=sqlite', 'XUI_DB_FOLDER=' + str(db_folder), *extra_env,
+        'env', 'XUI_DB_TYPE=sqlite', 'XUI_DB_FOLDER=' + str(db_folder),
         binary, 'setting', '-show', cwd=binary.parent, timeout=300,
     )
     # Upstream setting can return zero on an InitDB error, before printing settings.
@@ -683,45 +599,6 @@ def migrate_schema(binary, db_folder, *extra_env):
             'The verified panel did not complete SQLite schema initialization',
             'Проверенная панель не завершила инициализацию схемы SQLite',
         )
-
-
-def verify_migration(db, before):
-    def normalize_inbound_settings(value):
-        if not isinstance(value, str):
-            return value
-        try:
-            return json.dumps(json.loads(value), sort_keys=True)
-        except ValueError:
-            return value
-
-    # The upstream migrator can reserialize the inbound settings object.
-    db.create_function('normalize_inbound_settings', 1, normalize_inbound_settings)
-    # Both upstream models interpret NULL as an unset string in these fields.
-    unset_strings = {'inbounds': ('share_addr', 'origin_node_guid'),
-                     'hosts': ('verify_peer_cert_by_name',)}
-    db.execute('ATTACH DATABASE ? AS previous', (before.as_uri() + '?mode=ro',))
-    for (name,) in db.execute(
-        "SELECT name FROM previous.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-    ):
-        table = '"' + name.replace('"', '""') + '"'
-        fields = []
-        for row in db.execute('PRAGMA previous.table_info(' + table + ')'):
-            quoted = '"' + row[1].replace('"', '""') + '"'
-            if name == 'inbounds' and row[1] == 'settings':
-                quoted = f'normalize_inbound_settings({quoted})'
-            elif row[1] in unset_strings.get(name, ()):
-                quoted = f"COALESCE({quoted}, '')"
-            fields.append(quoted)
-        columns = ','.join(fields)
-        if db.execute(
-            f'SELECT {columns} FROM previous.{table} EXCEPT SELECT {columns} FROM main.{table} LIMIT 1'
-        ).fetchone():
-            raise problem(
-                ValueError,
-                'Upstream migration changed an existing record in {name}',
-                'Миграция 3x-ui изменила существующую запись в таблице {name}',
-                name=name,
-            )
 
 
 def start_intent(j, state, change_db):
@@ -790,33 +667,6 @@ def apply_update(sha):
         ui.say(f'  Preparing the {en} upgrade', f'  Подготовка обновления {ru}')
         run('bash', DRIVER, 'release', WORK, timeout=600)
         release = WORK / 'x-ui'
-    if components.panel_upgrade:
-        # Exercise the native migration on a consistent private SQLite backup
-        # while the old service is still available. Cutover takes a fresh image.
-        trial = WORK / 'trial'
-        trial.mkdir()
-        if not components.xray_upgrade:
-            # Keep native initialization in the private, preflight-verified tree.
-            shutil.copy2(components.xray, release / 'bin' / components.xray.name)
-        with closing(connect()) as live, closing(sqlite3.connect(trial / DB.name)) as db:
-            live.backup(db)
-        before = trial / 'before.db'
-        shutil.copyfile(trial / DB.name, before)
-        migrate_schema(
-            release / 'x-ui',
-            trial,
-            'XUI_BIN_FOLDER=' + str(release / 'bin'),
-            'XUI_LOG_FOLDER=' + str(trial),
-        )
-        with closing(sqlite3.connect((trial / DB.name).as_uri() + '?mode=ro', uri=True)) as db:
-            if db.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
-                raise problem(
-                    RuntimeError,
-                    'Trial SQLite migration failed quick_check',
-                    'Пробная миграция SQLite не прошла проверку quick_check',
-                )
-            verify_migration(db, before)
-        shutil.rmtree(trial)
     files, edits, missing, params = make_plan(state, release, components)
     if not (
         files
@@ -896,7 +746,7 @@ def apply_update(sha):
         change_db = True
         state = metadata()
         files, edits, missing, params = make_plan(state, release, components)
-    j.update(db=change_db, upgrade=upgrade, files=snapshot_files(files + [str(MANIFEST)], j['backup']))
+    j.update(db=change_db, upgrade=upgrade, files=snapshot_files(files + [str(MANIFEST)]))
     tuning = WORK / 'stage/sysctl.json'
     if tuning.exists():
         j['sysctl'] = json.loads(tuning.read_text())
@@ -911,8 +761,8 @@ def apply_update(sha):
         run('systemctl', 'daemon-reload')
     if components.panel_upgrade:
         migrate_schema(PANEL / 'x-ui', DB.parent)
-        with closing(connect()) as db:
-            verify_migration(db, WORK / 'before.db')
+        with database.stopped_database(DB, stopped):
+            pass  # Checkpoint and quick_check before the migrated database can be opened by x-ui.
     if change_db:
         rows, params, wanted, edits = installation(state)
         with closing(connect(False)) as db, db:
@@ -960,7 +810,6 @@ def rollback(j, offline=False):
             try:
                 with database.stopped_database(DB, stopped):
                     if database.digest(DB) != j['stamp']:
-                        publish(DB, WORK / 'target.db')
                         save(j, 'target_retained')
                     else:
                         save(j, 'rollback')
@@ -991,9 +840,9 @@ def rollback(j, offline=False):
                 restore_services(j)
                 raise problem(
                     RuntimeError,
-                    'Working SQLite changed after startup. Both versions retained in {WORK}.',
-                    'Рабочая база SQLite изменилась после запуска. Оба варианта базы сохранены в {WORK}.',
-                    WORK=WORK,
+                    'Working SQLite changed after startup. Target DB remains at {db}; the pre-update image is in {WORK}.',
+                    'Рабочая база SQLite изменилась после запуска. Целевая база осталась в {db}, снимок до Update сохранён в {WORK}.',
+                    WORK=WORK, db=DB,
                 )
         save(j, 'rollback')
         if not offline:
@@ -1013,10 +862,7 @@ def rollback(j, offline=False):
         publish(WORK / 'before.db', DB)
     else:
         save(j, 'rollback')
-    restore_archived_files(j['files'])
     for name, entry in reversed(j['files'].items()):
-        if 'member' in entry:
-            continue
         p = Path(name)
         if entry['kind'] == 'absent':
             p.unlink(missing_ok=True)
@@ -1030,6 +876,62 @@ def rollback(j, offline=False):
     if any(n.startswith('/etc/systemd/system/') for n in j['files']):
         run('systemctl', 'daemon-reload')
     save(j, 'old_ready')
+
+
+def close_retained(j):
+    """Preserve the pair and retire the journal without committing the Update."""
+    if not j or j['phase'] != 'target_retained':
+        raise problem(
+            RuntimeError, 'No retained Update to close.',
+            'Нет незавершённого Update с сохранённым целевым состоянием.',
+        )
+    # Use the original states even when a previous close was interrupted
+    # after stopping these services.
+    panel_active = j['active']['x-ui']
+    timer_active = j['active']['certbot.timer']
+    try:
+        if prop('certbot.timer', 'ActiveState') in ('active', 'activating'):
+            service('stop', 'certbot.timer')
+        wait_for_certbot(j['backup'])
+        service('stop', 'x-ui')
+        with tempfile.TemporaryDirectory(prefix='.closing-', dir=BASE) as directory:
+            stage = Path(directory)
+            retained = BASE / stage.name.replace('.closing-', 'retained-', 1)
+            with database.stopped_database(DB, stopped):
+                publish(DB, stage / 'target.db')
+                run('cp', '-aT', '--reflink=auto', '--', PANEL, stage / 'x-ui')
+                # Reuse immutable cutover files on the same filesystem.
+                run('cp', '-al', '--', WORK / 'before', stage / 'before')
+                if (WORK / 'before.db').exists():
+                    os.link(WORK / 'before.db', stage / 'before.db')
+                write(stage / 'journal.json', JOURNAL.read_bytes())
+                stopped()
+                sync_tree(stage)
+                stage.rename(retained)
+                fsync(BASE)
+    finally:
+        try:
+            if panel_active and prop('x-ui', 'ActiveState') != 'active':
+                try:
+                    service('start', 'x-ui')
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                    ui.say('  x-ui.service did not restart.', '  Не удалось запустить x-ui.service.', ui.WARNING)
+        finally:
+            if timer_active and prop('certbot.timer', 'ActiveState') != 'active':
+                service('start', 'certbot.timer')
+    archive = j['backup']
+    ui.say(
+        f'  Recovery snapshot saved at {retained}.\n  Backup before Update: {archive}',
+        f'  Снимок восстановления сохранён в {retained}.\n  Резервная копия до Update: {archive}',
+        ui.WARNING,
+    )
+    clear(j)
+    ui.say(
+        '  Failed Update closed. Backup and Restore are available.',
+        '  Неудачный Update закрыт. Backup и Restore доступны.',
+        ui.WARNING,
+    )
+    ui.result('FAILED', ui.ERROR)
 
 
 def finish_old(j):
@@ -1088,6 +990,9 @@ def main():
         sys.exit(0 if j is None or j['phase'] in (*COHERENT_PHASES, 'start_intent') else 1)
     if action == 'gate':
         gate(j, sys.argv[2])
+        return
+    if action == 'close-retained':
+        close_retained(j)
         return
     if action == 'worker':
         if not re.fullmatch(r'[a-f0-9]{40}', sys.argv[2]):

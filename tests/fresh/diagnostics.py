@@ -59,6 +59,90 @@ def public_service_diagnostics(output):
             yield match[1]
 
 
+def agh_operation_failure(output):
+    match = re.search(
+        rb'^CI AGH operation failure: '
+        rb'(enable-stopped|enable-first|enable-repeat|restore-historical|enable-after-restore|signed-updated-health)'
+        rb' (-?[0-9]{1,3})\r?$', output, re.M,
+    )
+    if match:
+        return match[1].decode(), int(match[2])
+    return None
+
+
+def awg_transfer_failure(output):
+    match = re.search(
+        rb'^CI AWG transfer failure: curl=(-?[0-9]{1,3}) bytes=([0-9]{1,8})'
+        rb' expected=([0-9]{1,8}) client-alive=([01])\r?$', output, re.M,
+    )
+    if match:
+        status, received, expected, running = map(int, match.groups())
+        return dict(curl_exit=status, body_bytes=received, expected_bytes=expected, client_alive=bool(running))
+    return None
+
+
+def restore_failure(text):
+    stages = {
+        'Restore preflight': 'preflight',
+        'Установка нужных программ / Installing required packages': 'packages',
+        'Проверка архива / Checking the archive': 'archive',
+        'Stopping services and restoring managed state': 'replace',
+        'Restoring saved service states': 'startup',
+        'Final checks': 'health',
+    }
+    seen = re.findall(r'^==> (.+)$', text, re.M)
+    stage = stages.get(seen[-1], 'unknown') if seen else 'manager'
+    causes = (
+        ('retained-lineage', 'Target Certbot lineage has no project ownership:'),
+        ('live-hook', 'Unowned target project deploy-hook.'),
+        ('certbot-account', 'Invalid/conflicting managed Certbot account metadata.'),
+        ('certbot-renewal', 'Certbot renewal is running or its state is unknown.'),
+        ('staged-core', 'Staged core validation failed;'),
+        ('snapshot-copy', 'Cannot copy rollback state:'),
+        ('snapshot-sync', 'Cannot synchronize the snapshot of the current installation.'),
+        ('nginx-config', 'nginx -t failed; nginx was not started.'),
+        ('panel-listener', 'Restored localhost panel listener is missing or has an unexpected owner'),
+        ('service-health', 'Restore failed mandatory health checks;'),
+    )
+    reason = next((label for label, message in causes if message in text), 'unknown')
+    return stage, reason
+
+
+PANEL_RESTORE_EVENTS = {
+    'panel-start': 'Started x-ui.service',
+    'panel-stop': 'Stopping x-ui.service',
+    'panel-exit': 'x-ui.service: Main process exited',
+    'panel-start-limit': 'x-ui.service: Start request repeated too quickly',
+    'panel-web-listener': 'Web server running HTTP',
+    'sqlite-lock': 'database is locked',
+    'panel-db-error': 'Error initializing database:',
+    'panel-web-error': 'Error starting web server:',
+    'panel-sub-error': 'Error starting sub server:',
+    'certbot-start': 'Starting certbot.service',
+}
+
+
+def panel_restore_events(output):
+    events = []
+    first = None
+    for line in output.splitlines():
+        try:
+            entry = json.loads(line)
+            timestamp = int(entry['__MONOTONIC_TIMESTAMP'])
+            message = entry['MESSAGE']
+        except (ValueError, KeyError, TypeError):
+            continue
+        if not isinstance(message, str):
+            continue
+        for event, marker in PANEL_RESTORE_EVENTS.items():
+            if marker in message:
+                if first is None:
+                    first = timestamp
+                events.append((event, (timestamp - first) // 1000))
+                break
+    return events[-24:]
+
+
 def update_base_failure(output):
     """Classify known installer messages without publishing the private log."""
     lines = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output).splitlines()
