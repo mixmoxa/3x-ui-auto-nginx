@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -50,6 +51,9 @@ COHERENT_PHASES = ('prepared', 'old_ready', 'verified', 'committed', 'target_ret
 BOOT = 'xui-update-files.service'
 FINISH = 'xui-update-recover.service'
 GUARDS = ('x-ui.service', 'nginx.service', 'mtr-backend.service', 'certbot.service', 'certbot.timer')
+CERTBOT_IDLE = ('inactive', 'failed')
+CERTBOT_RUNNING = ('active', 'activating', 'deactivating', 'reloading', 'refreshing')
+CERTBOT_WAIT = 120
 
 
 def write(path, data, mode=0o600):
@@ -79,12 +83,58 @@ def record():
     return None
 
 
-def prop(unit, key):
-    return run('systemctl', 'show', unit, '-p', key, '--value').decode().strip()
+def prop(unit, key, *, timeout=120):
+    return run('systemctl', 'show', unit, '-p', key, '--value', timeout=timeout).decode().strip()
 
 
 def service(action, unit):
     run('systemctl', action, unit, timeout=150)
+
+
+def certbot_state(timeout=5):
+    try:
+        return prop('certbot.service', 'ActiveState', timeout=timeout) or 'unknown'
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return 'unknown'
+
+
+def certbot_not_ready(state, archive, *, expired=False, last=None):
+    en = 'Cannot confirm that certbot.service has stopped (state: {state}).'
+    ru = 'Не удалось подтвердить остановку certbot.service (состояние: {state}).'
+    if expired:
+        en = 'Wait for certbot.service exceeded {seconds} seconds (last state: {state}).'
+        ru = 'Время ожидания certbot.service превысило {seconds} с (последнее состояние: {state}).'
+    elif last:
+        en += ' Last known state: {last}.'
+        ru += ' Последнее известное состояние: {last}.'
+    return problem(
+        RuntimeError,
+        en + ' Retry Update after renewal finishes. Verified Backup: {archive}',
+        ru + ' Повторите обновление после завершения продления. Проверенная резервная копия: {archive}',
+        state=state, archive=archive, seconds=CERTBOT_WAIT, last=last,
+    )
+
+
+def wait_for_certbot(archive):
+    deadline = time.monotonic() + CERTBOT_WAIT
+    state = certbot_state()
+    if state in CERTBOT_IDLE:
+        return
+    if state not in CERTBOT_RUNNING:
+        raise certbot_not_ready(state, archive)
+    ui.say('  Waiting for certbot.service to finish renewal', '  Ожидание завершения продления в certbot.service')
+    while (remaining := deadline - time.monotonic()) > 0:
+        time.sleep(min(1, remaining))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        current = certbot_state(min(5, remaining))
+        if current in CERTBOT_IDLE:
+            return
+        if current not in CERTBOT_RUNNING:
+            raise certbot_not_ready(current, archive, last=state)
+        state = current
+    raise certbot_not_ready(state, archive, expired=True)
 
 
 def stopped():
@@ -504,12 +554,13 @@ def health(state, target=True):
             )
     if not workers():
         raise problem(RuntimeError, 'nginx has no active workers', 'У Nginx нет активных рабочих процессов')
-    outdated, xray = versions()
-    if target and outdated:
+    components = versions()
+    xray = components.xray
+    if target and (components.panel_upgrade or components.xray_upgrade):
         raise problem(
             ValueError,
-            'Working panel or Xray differs from the verified release',
-            'Работающая панель или Xray отличается от проверенного выпуска',
+            'Working panel or Xray is older than the verified release',
+            'Работающая панель или Xray старее проверенного выпуска',
         )
     pid = prop('x-ui', 'MainPID')
     if not os.path.samefile(f'/proc/{pid}/exe', PANEL / 'x-ui'):
@@ -532,8 +583,8 @@ def health(state, target=True):
     if not xray_pids:
         raise problem(
             RuntimeError,
-            'Bundled Xray is not running in x-ui.service',
-            'Встроенный Xray не запущен в x-ui.service',
+            'Installed Xray is not running in x-ui.service',
+            'Установленный Xray не запущен в x-ui.service',
         )
     run(xray, 'run', '-test', '-c', xray.with_name('config.json'), cwd=xray.parent)
     tcp = run('ss', '-H', '-lntp').decode().splitlines()
@@ -607,13 +658,13 @@ def verified_health(state, target=True):
             time.sleep(0.5)
 
 
-def make_plan(state, release):
+def make_plan(state, release, components):
     directory = WORK / 'stage'
     if directory.exists():
         shutil.rmtree(directory)
     directory.mkdir()
     rows, params, wanted, edits = installation(state)
-    files = render(directory, state, rows, params, release)
+    files = render(directory, state, rows, params, release, components)
     candidate_nginx(directory, files)
     return files, edits, list(wanted.keys() - rows.keys()), params
 
@@ -715,20 +766,38 @@ def apply_update(sha):
             'Сначала завершите восстановление незавершённой операции',
         )
     state = metadata()
-    upgrade, _ = versions()
+    components = versions()
+    upgrade = components.panel_upgrade or components.xray_upgrade
+    if components.newer_xray:
+        current, target = components.newer_xray
+        ui.say(
+            f'  Keeping installed Xray {current} (project-verified version {target})',
+            f'  Сохраняется установленный Xray {current} (проверенная проектом версия {target})',
+            ui.WARNING,
+        )
     if WORK.exists():
         # No journal: a prior preparation stopped before its first stack mutation.
         shutil.rmtree(WORK)
     WORK.mkdir(mode=0o700)
     release = None
     if upgrade:
-        ui.say('  Preparing the 3x-ui and Xray upgrade', '  Подготовка обновления 3x-ui и Xray')
+        if components.panel_upgrade and components.xray_upgrade:
+            en, ru = '3x-ui and Xray', '3x-ui и Xray'
+        elif components.panel_upgrade:
+            en = ru = '3x-ui'
+        else:
+            en = ru = 'Xray'
+        ui.say(f'  Preparing the {en} upgrade', f'  Подготовка обновления {ru}')
         run('bash', DRIVER, 'release', WORK, timeout=600)
         release = WORK / 'x-ui'
+    if components.panel_upgrade:
         # Exercise the native migration on a consistent private SQLite backup
         # while the old service is still available. Cutover takes a fresh image.
         trial = WORK / 'trial'
         trial.mkdir()
+        if not components.xray_upgrade:
+            # Keep native initialization in the private, preflight-verified tree.
+            shutil.copy2(components.xray, release / 'bin' / components.xray.name)
         with closing(connect()) as live, closing(sqlite3.connect(trial / DB.name)) as db:
             live.backup(db)
         before = trial / 'before.db'
@@ -748,7 +817,7 @@ def apply_update(sha):
                 )
             verify_migration(db, before)
         shutil.rmtree(trial)
-    files, edits, missing, params = make_plan(state, release)
+    files, edits, missing, params = make_plan(state, release, components)
     if not (
         files
         or edits
@@ -798,13 +867,18 @@ def apply_update(sha):
     create_units()
     save(j, 'prepared')
     j['backup'] = backup()
+    save(j, 'prepared')
     ui.checked('Backup created and verified', 'Резервная копия создана и проверена')
     ui.stage(4, 'APPLYING THE UPDATE', 'ПРИМЕНЕНИЕ ОБНОВЛЕНИЯ')
-    save(j, 'draining')
-    if j['active']['certbot.timer']:
+    if prop('certbot.timer', 'ActiveState') in ('active', 'activating'):
         service('stop', 'certbot.timer')
-    if prop('certbot.service', 'ActiveState') not in ('inactive', 'failed'):
-        raise problem(RuntimeError, 'Certificate renewal in progress', 'Выполняется продление сертификата')
+    # Keep the prepared gate open while an existing deploy hook can restart x-ui.
+    wait_for_certbot(j['backup'])
+    save(j, 'draining')
+    certbot = certbot_state()
+    if certbot not in CERTBOT_IDLE:
+        save(j, 'prepared')
+        raise certbot_not_ready(certbot, j['backup'])
     # Plan again after Backup, which restarted the panel and admitted writes.
     state = metadata()
     rows, _, wanted, edits = installation(state)
@@ -814,28 +888,28 @@ def apply_update(sha):
         service('stop', 'x-ui')
         j['before_sha'] = capture_db(WORK / 'before.db')
     state = metadata()
-    files, edits, missing, params = make_plan(state, release)
+    files, edits, missing, params = make_plan(state, release, components)
     restart_panel = bool(change_db or edits or missing or unit in files)
     if restart_panel and not change_db:
         service('stop', 'x-ui')
         j['before_sha'] = capture_db(WORK / 'before.db')
         change_db = True
         state = metadata()
-        files, edits, missing, params = make_plan(state, release)
+        files, edits, missing, params = make_plan(state, release, components)
     j.update(db=change_db, upgrade=upgrade, files=snapshot_files(files + [str(MANIFEST)], j['backup']))
     tuning = WORK / 'stage/sysctl.json'
     if tuning.exists():
         j['sysctl'] = json.loads(tuning.read_text())
     save(j, 'switching')
     if upgrade:
-        ui.say('  Updating 3x-ui and Xray', '  Обновление 3x-ui и Xray')
+        ui.say(f'  Updating {en}', f'  Обновление {ru}')
     if 'sysctl' in j:
         tune_runtime(j['sysctl'], True)
     for name in files:
         publish(WORK / 'stage/files' / name.lstrip('/'), Path(name))
     if any(name.startswith('/etc/systemd/system/') for name in files):
         run('systemctl', 'daemon-reload')
-    if upgrade:
+    if components.panel_upgrade:
         migrate_schema(PANEL / 'x-ui', DB.parent)
         with closing(connect()) as db:
             verify_migration(db, WORK / 'before.db')

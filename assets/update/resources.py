@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 from update_ui import problem
 
@@ -94,27 +95,35 @@ def version(binary, flag):
     return tuple(map(int, match.groups()))
 
 
+class ComponentVersions(NamedTuple):
+    panel_upgrade: bool
+    xray_upgrade: bool
+    xray: Path
+    newer_xray: tuple[str, str] | None = None
+
+
 def versions():
     baseline = json.loads(run('bash', DRIVER, 'baseline'))
     arch = run('bash', DRIVER, 'arch').decode().strip()
     xray = (
         PANEL / 'bin' / ('xray-linux-arm32' if arch in ('armv5', 'armv6', 'armv7') else 'xray-linux-' + arch)
     )
-    upgrade = False
-    for path, flag, key in ((PANEL / 'x-ui', '-v', 'version'), (xray, 'version', 'xray')):
-        current = version(path, flag)
-        target = tuple(map(int, baseline[key].lstrip('v').split('.')))
-        if current > target:
-            raise problem(
-                ValueError,
-                '{name} {current} is newer than verified {target}; automatic downgrade refused',
-                '{name} {current} новее проверенной версии {target}. Автоматическое понижение версии отклонено',
-                name=path.name,
-                current=current,
-                target=target,
-            )
-        upgrade |= current < target
-    return upgrade, xray
+    panel = version(PANEL / 'x-ui', '-v')
+    panel_target = tuple(map(int, baseline['version'].lstrip('v').split('.')))
+    if panel > panel_target:
+        raise problem(
+            ValueError,
+            'Installed 3x-ui {current} is not supported yet. The project supports {target}. '
+            'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
+            'Установленная версия 3x-ui {current} пока не поддерживается. Проект поддерживает версию {target}. '
+            'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
+            current='.'.join(map(str, panel)),
+            target=baseline['version'].lstrip('v'),
+        )
+    current = version(xray, 'version')
+    xray_target = tuple(map(int, baseline['xray'].split('.')))
+    newer = ('.'.join(map(str, current)), baseline['xray']) if current > xray_target else None
+    return ComponentVersions(panel < panel_target, current < xray_target, xray, newer)
 
 
 def ensure_parent(path):
@@ -166,7 +175,7 @@ def sync_tree(directory):
         fsync(parent)
 
 
-def render(directory, state, rows, params, release=None):
+def render(directory, state, rows, params, release, components):
     dest = directory / 'files'
     assets = ROOT / 'assets'
 
@@ -275,7 +284,7 @@ def render(directory, state, rows, params, release=None):
         for p in (covers / ('cover-' + role)).rglob('*'):
             if p.is_file():
                 copy(p, Path('/var/www/html') / p.relative_to(covers), 0o644)
-    distribution = release if release else PANEL
+    distribution = release if components.panel_upgrade else PANEL
     run('bash', DRIVER, 'unit', distribution, at('/etc/systemd/system/x-ui.service'))
     at('/etc/systemd/system/x-ui.service').chmod(0o644)
     copy(distribution / 'x-ui.sh', '/usr/bin/x-ui', 0o755)
@@ -286,6 +295,11 @@ def render(directory, state, rows, params, release=None):
             target = PANEL / p.relative_to(release)
             # Geo data may already have been independently updated by the panel.
             if target.name == 'config.json' or (p.suffix == '.dat' and target.exists()):
+                continue
+            if target == components.xray and not components.xray_upgrade:
+                continue
+            core_file = target == components.xray or (p.suffix == '.dat' and target.parent == components.xray.parent)
+            if not components.panel_upgrade and not core_file:
                 continue
             copy(p, target, stat.S_IMODE(p.stat().st_mode))
     conntrack = run('bash', DRIVER, 'conntrack').strip()

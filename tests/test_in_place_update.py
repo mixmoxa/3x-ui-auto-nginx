@@ -20,6 +20,7 @@ spec = importlib.util.spec_from_file_location('project_update', SOURCE)
 update = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(update)
 database = update.database
+resources = sys.modules['resources']
 
 
 class InPlaceUpdate(unittest.TestCase):
@@ -63,7 +64,7 @@ class InPlaceUpdate(unittest.TestCase):
                     patch.dict('os.environ', {'UI_LANG': lang}),
                     patch.object(update, 'WORK', self.root / 'work'),
                     patch.object(update, 'metadata', return_value=state),
-                    patch.object(update, 'versions', return_value=(False, None)),
+                    patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, self.root / 'xray')),
                     patch.object(update, 'make_plan', return_value=([], [], [], {})),
                     patch.object(update, 'verified_health', side_effect=verify) as health,
                     patch.object(update, 'backup') as backup,
@@ -79,6 +80,193 @@ class InPlaceUpdate(unittest.TestCase):
                 self.assertIn(result, rendered)
                 for omitted in ('[3/5]', '[4/5]', 'SUCCESS', '\x1b['):
                     self.assertNotIn(omitted, rendered)
+
+    def test_newer_xray_is_preserved_on_an_up_to_date_installation(self):
+        for arch, name, lang, warning in (
+            ('amd64', 'xray-linux-amd64', 'en', 'Keeping installed Xray 26.11.9'),
+            ('armv7', 'xray-linux-arm32', 'ru', 'Сохраняется установленный Xray 26.11.9'),
+        ):
+            with self.subTest(arch=arch, lang=lang):
+                def run(command, *args):
+                    if command == 'bash':
+                        if args[-1] == 'baseline':
+                            return b'{"version":"v3.11.0","xray":"26.10.21"}'
+                        return arch.encode()
+                    if command.name == 'x-ui':
+                        return b'3.11.0'
+                    self.assertEqual(command.name, name)
+                    return b'Xray 26.11.9'
+
+                output = StringIO()
+                state = {'source_ref': 'same'}
+                with (
+                    patch.dict(os.environ, {'UI_LANG': lang}),
+                    patch.object(resources, 'run', side_effect=run),
+                    patch.object(update, 'WORK', self.root / 'work'),
+                    patch.object(update, 'metadata', return_value=state),
+                    patch.object(update, 'make_plan', return_value=([], [], [], {})),
+                    patch.object(update, 'verified_health') as health,
+                    patch.object(update, 'backup') as backup,
+                    patch.object(update, 'service') as service,
+                    redirect_stdout(output),
+                ):
+                    update.apply_update('same')
+                health.assert_called_once_with(state)
+                backup.assert_not_called()
+                service.assert_not_called()
+                self.assertEqual(output.getvalue().count(warning), 1)
+                self.assertIn('26.10.21', output.getvalue())
+                self.assertIn('UP TO DATE', output.getvalue())
+
+    def test_newer_panel_refuses_update_before_preparation(self):
+        with (
+            patch.object(update, 'metadata', return_value={}),
+            patch.object(resources, 'run', side_effect=[
+                b'{"version":"v3.11.0","xray":"26.10.21"}', b'amd64', b'3.12.0',
+            ]),
+            patch.object(update, 'make_plan') as plan,
+            patch.object(update, 'service') as service,
+            patch.object(update, 'backup') as backup,
+        ):
+            with self.assertRaises(ValueError) as refusal:
+                update.apply_update('new')
+        for lang, message, status in (
+            ('en', 'Installed 3x-ui 3.12.0 is not supported yet. The project supports 3.11.0. '
+             'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
+             'Result: FAILED'),
+            ('ru', 'Установленная версия 3x-ui 3.12.0 пока не поддерживается. Проект поддерживает версию 3.11.0. '
+             'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
+             'Результат: FAILED'),
+        ):
+            with self.subTest(lang=lang):
+                output = StringIO()
+                with patch.dict(os.environ, {'UI_LANG': lang}), redirect_stdout(output):
+                    update.ui.failed(refusal.exception)
+                self.assertIn(message, output.getvalue())
+                self.assertIn(status, output.getvalue())
+        plan.assert_not_called()
+        service.assert_not_called()
+        backup.assert_not_called()
+        self.assertTrue(self.db.exists())
+
+    def test_certbot_started_after_backup_preserves_cutover_order_and_timer(self):
+        sha = 'a' * 40
+        archive = self.root / 'verified-backup.tar.gz'
+        state = {'source_ref': 'previous', 'features': {}}
+        leaf = self.root / 'managed.conf'
+        for scenario, initial_timer in (
+            ('renewal', True), ('timeout', True), ('unknown', True),
+            ('late-start', True), ('idle', False), ('timeout', False),
+        ):
+            with self.subTest(scenario=scenario, initial_timer=initial_timer):
+                timer_active = initial_timer
+                now = 0
+                reads = 0
+                calls = []
+                output = StringIO()
+                update.MANIFEST.write_text(json.dumps(state))
+                leaf.write_text('previous')
+
+                def backup():
+                    self.assertEqual(update.record()['phase'], 'prepared')
+                    archive.write_bytes(b'verified backup')
+                    calls.append('backup')
+                    return str(archive)
+
+                def prop(unit, key, **kwargs):
+                    nonlocal reads
+                    if unit == 'certbot.timer':
+                        return 'active' if timer_active else 'inactive'
+                    if unit == 'certbot.service':
+                        self.assertIn('backup', calls)
+                        self.assertFalse(timer_active)
+                        reads += 1
+                        return {
+                            'renewal': 'activating' if reads == 1 else 'inactive',
+                            'timeout': 'activating',
+                            'unknown': '',
+                            'late-start': 'inactive' if reads == 1 else 'activating',
+                            'idle': 'failed',
+                        }[scenario]
+                    return '123' if key == 'MainPID' else 'active'
+
+                def service(action, unit):
+                    nonlocal timer_active
+                    self.assertEqual(unit, 'certbot.timer')
+                    calls.append(action + ' timer')
+                    timer_active = action == 'start'
+
+                def sleep(seconds):
+                    nonlocal now
+                    now += seconds
+                    self.assertEqual(update.record()['phase'], 'prepared')
+                    self.assertEqual(update.record()['backup'], str(archive))
+                    if scenario == 'renewal':
+                        update.gate(update.record(), 'x-ui.service')
+                        calls.append('deploy hook completed')
+
+                def publish(_, dest):
+                    self.assertEqual(dest, leaf)
+                    self.assertEqual(update.record()['phase'], 'switching')
+                    self.assertGreaterEqual(reads, 2)
+                    calls.append('publish')
+                    leaf.write_text('updated')
+
+                with ExitStack() as fixtures:
+                    for fixture in (
+                        patch.dict(os.environ, {'UI_LANG': 'en'}),
+                        patch.object(sys, 'argv', ['managed.py', 'worker', sha]),
+                        patch.object(update.os, 'umask'),
+                        patch.object(update, 'BASE', self.root),
+                        patch.object(update, 'WORK', self.root / 'work'),
+                        patch.object(update, 'metadata', return_value=state),
+                        patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, self.root / 'xray')),
+                        patch.object(update, 'make_plan', return_value=([str(leaf)], [], [], {})),
+                        patch.object(update, 'installation', return_value=({}, None, {}, [])),
+                        patch.object(update.database, 'holds_database', return_value=True),
+                        patch.object(update, 'sync_tree'),
+                        patch.object(update, 'create_units'),
+                        patch.object(update, 'backup', side_effect=backup),
+                        patch.object(update, 'prop', side_effect=prop),
+                        patch.object(update, 'service', side_effect=service),
+                        patch.object(update.time, 'monotonic', side_effect=lambda: now),
+                        patch.object(update.time, 'sleep', side_effect=sleep),
+                        patch.object(update, 'publish', side_effect=publish),
+                        patch.object(update, 'snapshot_files', return_value={}),
+                        patch.object(update, 'run'),
+                        patch.object(update, 'SYSTEM', self.root),
+                        redirect_stdout(output),
+                    ):
+                        fixtures.enter_context(fixture)
+                    health = fixtures.enter_context(patch.object(update, 'verified_health'))
+                    (self.root / 'multi-user.target.wants').mkdir(exist_ok=True)
+                    if scenario in ('renewal', 'idle'):
+                        update.main()
+                        health.assert_called_once_with(state)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'certbot.service'):
+                            update.main()
+                        health.assert_called_once_with(state, False)
+                self.assertEqual(timer_active, initial_timer)
+                self.assertEqual(archive.read_bytes(), b'verified backup')
+                self.assertFalse(update.JOURNAL.exists())
+                if scenario in ('renewal', 'idle'):
+                    self.assertEqual(json.loads(update.MANIFEST.read_text())['source_ref'], sha)
+                    self.assertIn('SUCCESS', output.getvalue())
+                    self.assertEqual(leaf.read_text(), 'updated')
+                    if scenario == 'renewal':
+                        self.assertLess(calls.index('deploy hook completed'), calls.index('publish'))
+                        self.assertEqual(output.getvalue().count('Waiting for certbot.service'), 1)
+                    else:
+                        self.assertEqual(calls, ['backup', 'publish'])
+                else:
+                    self.assertNotIn('publish', calls)
+                    self.assertEqual(json.loads(update.MANIFEST.read_text()), state)
+                    self.assertEqual(leaf.read_text(), 'previous')
+                    self.assertIn('Retry Update after renewal finishes', output.getvalue())
+                    self.assertIn(str(archive), output.getvalue())
+                    self.assertIn('ROLLBACK VERIFIED', output.getvalue())
+                    self.assertEqual(now, 120 if scenario == 'timeout' else 0)
 
     def test_ui_success_reports_only_after_commit_and_includes_backup(self):
         output = StringIO()
@@ -437,17 +625,29 @@ os._exit(0)
             db.executescript('CREATE TABLE hosts(id INTEGER PRIMARY KEY, mihomo_x25519 INTEGER);'
                              'INSERT INTO hosts VALUES(1,1);')
         work = self.root/'work'
+        installed = self.root / 'xray-linux-amd64'
+        installed.write_bytes(b'independently installed Xray')
 
-        def native_migration(binary, folder, *_):
+        def stage_release(*args, **options):
+            bin_folder = work / 'x-ui/bin'
+            bin_folder.mkdir(parents=True)
+            (bin_folder / installed.name).write_bytes(b'bundled Xray')
+
+        def native_migration(binary, folder, bin_env, *_):
+            bin_folder = work / 'x-ui/bin'
+            self.assertEqual(bin_env, f'XUI_BIN_FOLDER={bin_folder}')
+            trial_xray = bin_folder / installed.name
+            self.assertEqual(trial_xray.read_bytes(), installed.read_bytes())
+            trial_xray.write_bytes(b'trial-only change')
             with closing(sqlite3.connect(folder/self.db.name)) as db, db:
                 db.execute('UPDATE hosts SET mihomo_x25519=0')
 
         with (
             patch.object(update, 'WORK', work),
             patch.object(update, 'metadata', return_value={}),
-            patch.object(update, 'versions', return_value=(True, None)),
+            patch.object(update, 'versions', return_value=resources.ComponentVersions(True, False, installed)),
             patch.object(update, 'migrate_schema', side_effect=native_migration),
-            patch.object(update, 'run'),
+            patch.object(update, 'run', side_effect=stage_release),
             patch.object(update, 'make_plan', side_effect=AssertionError('unexpected stack preparation')),
             patch.object(update, 'service') as service,
         ):
@@ -455,6 +655,7 @@ os._exit(0)
                 update.apply_update('revision')
             service.assert_not_called()
             self.assertFalse(update.JOURNAL.exists())
+            self.assertEqual(installed.read_bytes(), b'independently installed Xray')
 
     def test_audit_recovery_restarts_changed_mtr_before_health(self):
         for files, active, restart in (({'/usr/local/lib/3x-ui-pro/mtr-backend.py': {}}, True, True),
@@ -551,7 +752,7 @@ os._exit(0)
         with (
             patch.object(update, 'installation', return_value=({}, None, {}, [])),
             patch.object(update, 'workers', return_value={1}),
-            patch.object(update, 'versions', return_value=(False, self.root/'xray')),
+            patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, self.root / 'xray')),
             patch.object(update.database, 'holds_database', return_value=True),
             patch.object(update.os.path, 'samefile', return_value=True),
             patch.object(update.Path, 'read_text', return_value='2'),

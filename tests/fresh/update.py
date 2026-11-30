@@ -1,9 +1,11 @@
 """Faults run only in the existing disposable Full Fresh guest."""
 
+import hashlib
 import importlib.util
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import sqlite3
@@ -12,6 +14,7 @@ import sys
 import tempfile
 import time
 import traceback
+import zipfile
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -31,6 +34,13 @@ COVER = Path('/var/www/html/cover-panel/index.html')
 BACKEND = Path('/usr/local/lib/3x-ui-pro/mtr-backend.py')
 ROUTES = Path('/etc/nginx/snippets/includes.conf')
 FOREIGN = COVER.with_name('customer.txt')
+XRAY = Path('/usr/local/x-ui/bin/xray-linux-amd64')
+PANEL = XRAY.parents[1] / 'x-ui'
+GEO = tuple(XRAY.with_name(name) for name in ('geoip.dat', 'geosite.dat'))
+FRESH_XRAY_VERSION = '26.11.9'
+PANEL_CERT = Path('/etc/letsencrypt/live/panel.example.test/fullchain.pem')
+RENEWAL_STARTED = ROOT / 'update-renewal-started'
+RENEWAL_RELEASE = ROOT / 'update-renewal-release'
 ENV = json.loads((ROOT / 'environment.json').read_text())
 SHA = ENV['XUI_AUTO_REF']
 
@@ -94,15 +104,20 @@ def invoke_fault(fault, *, background=False):
     ]
     if not background:
         cmd.append('--wait')
+    if fault in ('certbot', 'incompatible-xray'):
+        cmd.append('--pipe')
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         if key in ENV:
             cmd.append('--setenv=' + key)
-    return subprocess.run(
+    result = subprocess.run(
         [*cmd, '/bin/bash', '-c', shell, 'bash', fault],
         env={**os.environ, **ENV},
         timeout=480,
         capture_output=True,
-    ).returncode
+    )
+    if fault in ('certbot', 'incompatible-xray'):
+        (ROOT / f'update-{fault}.private.log').write_bytes(result.stdout + result.stderr)
+    return result.returncode
 
 
 def migration_differences(db, before):
@@ -155,8 +170,14 @@ def worker(fault):
     sys.argv = [str(worker.__file__), 'worker', SHA]
     original = worker.publish
     touched = ROOT / ('hit-' + fault)
+    previous_invocation = previous_cert = None
 
     def publish(source, dest):
+        if fault == 'certbot' and not touched.exists():
+            assert dest == LIMIT and worker.record()['phase'] == 'switching'
+            assert certbot_property('ActiveState') == 'inactive' and certbot_property('Result') == 'success'
+            assert digest(PANEL_CERT) != previous_cert and invocation('x-ui') != previous_invocation
+            touched.touch()
         original(source, dest)
         if fault == 'nginx' or dest != LIMIT or touched.exists():
             return
@@ -218,6 +239,40 @@ def worker(fault):
             touched.touch()
         candidate(directory, files)
 
+    original_backup = worker.backup
+    original_prop = worker.prop
+    original_run = worker.run
+
+    def backup():
+        nonlocal previous_invocation, previous_cert
+        archive = original_backup()
+        if fault == 'certbot':
+            previous_invocation, previous_cert = invocation('x-ui'), digest(PANEL_CERT)
+            checks.run('systemctl', 'start', '--no-block', 'certbot.service')
+            until = time.monotonic() + 15
+            while not RENEWAL_STARTED.exists():
+                assert time.monotonic() < until, 'Certbot did not start after Backup'
+                time.sleep(0.1)
+        return archive
+
+    def prop(unit, key, **options):
+        state = original_prop(unit, key, **options)
+        if fault == 'certbot' and unit == 'certbot.service' and RENEWAL_STARTED.exists() and not RENEWAL_RELEASE.exists():
+            assert state == 'activating' and worker.record()['phase'] == 'prepared'
+            RENEWAL_RELEASE.touch()
+        return state
+
+    def run(*args, **options):
+        if (
+            fault == 'incompatible-xray' and args[:4] == (XRAY, 'run', '-test', '-c')
+            and worker.record()['phase'] == 'start_intent'
+        ):
+            touched.touch()
+            invalid = ROOT / 'update-incompatible-xray.json'
+            invalid.write_text('{"inbounds": [}')
+            return original_run(*args[:4], invalid, **options)
+        return original_run(*args, **options)
+
     with (
         patch.object(worker, 'publish', publish),
         patch.object(worker, 'reload_nginx', reload_nginx),
@@ -225,6 +280,9 @@ def worker(fault):
         patch.object(worker, 'verified_health', verify),
         patch.object(worker, 'refresh_mtr', restart_mtr),
         patch.object(worker, 'candidate_nginx', verify_candidate),
+        patch.object(worker, 'backup', backup),
+        patch.object(worker, 'prop', prop),
+        patch.object(worker, 'run', run),
     ):
         try:
             worker.main()
@@ -498,20 +556,139 @@ def save_transport_profiles(keys):
 
 
 def verify_mtr_recovery():
-    invocation = lambda: checks.run('systemctl', 'show', 'mtr-backend', '-p', 'InvocationID', '--value')
     before = BACKEND.read_bytes()
     BACKEND.write_bytes(before + b'\n# Test previous MTR process\n')
     checks.run('systemctl', 'restart', 'mtr-backend')
-    previous = invocation()
+    previous = invocation('mtr-backend')
     assert invoke_fault('mtr', background=True) == 0
     until = time.monotonic() + 180
     while not (ROOT / 'hit-mtr').exists() or JOURNAL.exists():
         if time.monotonic() > until:
             raise RuntimeError('MTR recovery did not complete')
         time.sleep(0.2)
-    assert invocation() != previous and BACKEND.read_bytes() == before
+    assert invocation('mtr-backend') != previous and BACKEND.read_bytes() == before
     checks.run('systemctl', 'is-active', '--quiet', 'mtr-backend')
     return dict(mtr_restarted_after_interrupt=True)
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def invocation(unit):
+    return checks.run('systemctl', 'show', unit, '-p', 'InvocationID', '--value').strip()
+
+
+def certbot_property(prop):
+    return checks.run('systemctl', 'show', 'certbot.service', '-p', prop, '--value').strip()
+
+
+def file_identity(path):
+    return digest(path), path.stat().st_ino
+
+
+def install_independent_xray(previous_xray):
+    # This upstream archive is a test input independent of the project baseline.
+    asset = 'Xray-linux-64.zip'
+    url = f'https://github.com/XTLS/Xray-core/releases/download/v{FRESH_XRAY_VERSION}/{asset}'
+    sha256 = 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82'
+    shutil.copy2(XRAY, previous_xray)
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        bundle = directory / asset
+        subprocess.run(['curl', '-qfsSL', '--max-time', '120', '-o', bundle, url],
+                       check=True, capture_output=True, timeout=125, env={**os.environ, **ENV})
+        assert digest(bundle) == sha256, 'Official Xray archive digest mismatch'
+        with zipfile.ZipFile(bundle) as archive:
+            names = ('xray', *(path.name for path in GEO))
+            for name in names:
+                (directory / name).write_bytes(archive.read(name))
+        checks.run('systemctl', 'stop', 'x-ui')
+        shutil.copyfile(directory / 'xray', XRAY)
+        for path in GEO:
+            shutil.copyfile(directory / path.name, path)
+        checks.run('systemctl', 'start', 'x-ui')
+    assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
+    return {path: file_identity(path) for path in (XRAY, *GEO)}
+
+
+def retry_with_current_panel(previous_ref, retained_xray, backups):
+    state = json.loads(STATE.read_bytes())
+    installed_panel = file_identity(PANEL)
+    previous = dict(state, source_ref=previous_ref)
+    STATE.write_text(json.dumps(previous))
+    desired = LIMIT.read_bytes()
+    drift = desired.replace(b'burst=80 ', b'burst=79 ')
+    assert drift != desired
+    LIMIT.write_bytes(drift)
+    existing = set(backups.glob('*.tar.gz'))
+
+    assert invoke_fault('incompatible-xray') != 0
+    output = (ROOT / 'update-incompatible-xray.private.log').read_text()
+    assert (ROOT / 'hit-incompatible-xray').exists()
+    assert 'xray-linux-amd64 run exited' in output and 'ROLLBACK VERIFIED' in output
+    assert 'Result: SUCCESS' not in output and not JOURNAL.exists()
+    assert json.loads(STATE.read_bytes()) == previous and LIMIT.read_bytes() == drift
+    assert {path: file_identity(path) for path in retained_xray} == retained_xray
+    assert len(set(backups.glob('*.tar.gz')) - existing) == 1
+
+    drop_in = Path('/etc/systemd/system/certbot.service.d/95-update-test.conf')
+    drop_in.parent.mkdir(exist_ok=True)
+    drop_in.write_text(
+        '[Service]\n'
+        f'ExecStartPre=/usr/bin/timeout 30 /bin/sh -c "touch {RENEWAL_STARTED}; '
+        f'until test -f {RENEWAL_RELEASE}; do sleep 1; done"\n'
+        'ExecStart=\n'
+        'ExecStart=/usr/bin/certbot -q renew --cert-name panel.example.test '
+        '--force-renewal --no-random-sleep-on-renew\n'
+    )
+    checks.run('systemctl', 'daemon-reload')
+    try:
+        assert invoke_fault('certbot') == 0
+    finally:
+        drop_in.unlink()
+        checks.run('systemctl', 'daemon-reload')
+    output = (ROOT / 'update-certbot.private.log').read_text()
+    assert output.count('Waiting for certbot.service') == 1 and 'Result: SUCCESS' in output
+    assert (ROOT / 'hit-certbot').exists() and not JOURNAL.exists()
+    assert json.loads(STATE.read_bytes()) == state and LIMIT.read_bytes() == desired
+    assert file_identity(PANEL) == installed_panel
+    assert {path: file_identity(path) for path in retained_xray} == retained_xray
+    assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
+    assert certbot_property('ActiveState') == 'inactive'
+    checks.run('systemctl', 'is-active', '--quiet', 'certbot.timer')
+    # Like the other Full Fresh consumer phases, exit before another Update.
+    # The consumer process must release its SQLite read handles before cutover.
+    with (ROOT / 'update-newer-xray-consumers.private.log').open('wb') as log:
+        subprocess.run(
+            [sys.executable, '-c',
+             'import checks; checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")'],
+            cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=300, check=True,
+        )
+
+
+def update_older_core(previous_xray, retained_xray):
+    panel = file_identity(PANEL)
+    baseline = json.loads((ROOT / 'baseline.json').read_text())
+    # The preceding migration, rollback and renewal share this guest.
+    checks.run('systemctl', 'is-active', '--quiet', 'x-ui')
+    checks.run('systemctl', 'reset-failed', 'x-ui')
+    checks.run('systemctl', 'stop', 'x-ui')
+    shutil.copy2(previous_xray, XRAY)
+    checks.run('systemctl', 'start', 'x-ui')
+    old = tuple(map(int, re.search(r'[0-9]+\.[0-9]+\.[0-9]+', checks.run(XRAY, 'version'))[0].split('.')))
+    assert old < tuple(map(int, baseline['xray'].split('.')))
+    checks.run('systemctl', 'stop', 'certbot.timer')
+    try:
+        output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'older-xray.private.log', 600)
+        assert b'  Updating Xray' in output and b'Result: SUCCESS' in output
+        assert checks.run('systemctl', 'show', 'certbot.timer', '-p', 'ActiveState', '--value').strip() == 'inactive'
+    finally:
+        checks.run('systemctl', 'start', 'certbot.timer')
+    assert baseline['xray'] in checks.run(XRAY, 'version')
+    assert file_identity(PANEL) == panel
+    assert all(file_identity(path) == retained_xray[path] for path in GEO)
 
 
 def project_update():
@@ -581,6 +758,8 @@ def project_update():
     checks.manager_tty(b'1\n7\nn\n0\n', ROOT / 'cancel.private.log', 90)
     assert json.loads(STATE.read_bytes()) == before
     save_transport_profiles(keys)
+    previous_xray = ROOT / 'update-previous-xray'
+    retained_xray = install_independent_xray(previous_xray)
     stages = set(WORK.parent.glob('source.*'))
     backups = Path('/var/backups/x-ui')
     existing = set(backups.glob('*.tar.gz'))
@@ -605,18 +784,25 @@ def project_update():
     output = re.sub(r'\x1b\[[0-9;]*m', '', rendered)
     steps = [
         *headings[:2],
-        'Подготовка обновления 3x-ui и Xray',
+        'Сохраняется установленный Xray',
+        'Подготовка обновления 3x-ui',
         *headings[2:4],
-        'Обновление 3x-ui и Xray',
+        'Обновление 3x-ui\r',
         *headings[4:],
         'Результат: SUCCESS',
     ]
     positions = [output.index(step) for step in steps]
     assert positions == sorted(positions) and '\x1b[' not in output
+    assert output.count(f'Сохраняется установленный Xray {FRESH_XRAY_VERSION}') == 1
+    assert 'Обновление 3x-ui и Xray' not in output
     created = set(backups.glob('*.tar.gz')) - existing
     assert len(created) == 1 and str(next(iter(created))) in output
     assert set(WORK.parent.glob('source.*')) == stages
     after = json.loads(STATE.read_bytes())
+    assert {path: file_identity(path) for path in retained_xray} == retained_xray
+    assert FRESH_XRAY_VERSION in checks.run(XRAY, 'version')
+    baseline = json.loads((ROOT / 'baseline.json').read_text())
+    assert baseline['version'].lstrip('v') in checks.run(PANEL, '-v')
     for key in before.keys() - {'source_ref', 'xhttp_cdn'}:
         assert after[key] == before[key]
     assert (
@@ -648,22 +834,24 @@ def project_update():
         assert db.execute("SELECT value FROM settings WHERE key='updateFixture'").fetchone() == ('preserve',)
 
     def starts():
-        return [
-            checks.run('systemctl', 'show', u, '-p', 'InvocationID', '--value')
-            for u in ('x-ui', 'nginx', 'mtr-backend')
-        ]
+        return [invocation(unit) for unit in ('x-ui', 'nginx', 'mtr-backend')]
 
     previous = starts()
     existing = set(backups.glob('*.tar.gz'))
     output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'repeat.private.log', 300, term='xterm-256color')
     assert b'UPDATE NOT REQUIRED' in output and b'Result: UP TO DATE' in output
     assert b'[5/5] FINAL VERIFICATION' in output
+    assert output.count(f'Keeping installed Xray {FRESH_XRAY_VERSION}'.encode()) == 1
     for absent in (b'[3/5]', b'[4/5]', b'Updating 3x-ui and Xray', b'\x1b['):
         assert absent not in output
     assert starts() == previous and set(backups.glob('*.tar.gz')) == existing
     assert json.loads(STATE.read_bytes()) == after
+    retry_with_current_panel(before['source_ref'], retained_xray, backups)
+    update_older_core(previous_xray, retained_xray)
+    previous_xray.unlink()
     return dict(pinned_update=True, user_data=True, individual_cover=True, no_op=True, migration=True,
-                vless_encryption_preserved=True, source_stage_cleaned=True)
+                vless_encryption_preserved=True, source_stage_cleaned=True, newer_xray_preserved=True,
+                incompatible_xray_rollback=True, older_xray_updated=True, certbot_completed_before_switch=True)
 
 
 def remove_customer_fixture():
