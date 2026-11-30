@@ -718,7 +718,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
              'mtr-start-intent-recovery','native-agh-update','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
              'restore-previous-release','update-self-upgraded-panel']
-        negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers']
+        negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
+                  'DoT-outage-in-place-update','DoT-outage-updated-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
                 events=[];calls=[];group_root=Path(directory)/group;group_root.mkdir()
@@ -775,7 +776,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
                     '__import__("update").restore_previous_release()','__import__("update").update_self_upgraded_panel()']
-                negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)']
+                negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)',
+                    '__import__("update").dot_outage_update()','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
                     'checks.debian_stack(restored=True)','checks.debian_stack(cold=True, restored=True)']
@@ -787,6 +789,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertEqual(calls.count('checks.native_agh_update()'),1)
                     self.assertEqual([phase for kind,phase in events if kind=='phase'].count('native-agh-update'),1)
                 self.assertEqual(sum(kind=='disk' for kind,_ in events),disks)
+                if group in ('all', 'negative'):
+                    start = events.index(('phase', 'DoT-outage-partial-install'))
+                    self.assertEqual(events[start:], [('phase', phase) for phase in negative[1:]] +
+                                     [('off', 'DoT-outage-updated-consumers')])
                 if group == 'debian':
                     self.assertEqual(installs,[('debian',('a'*40,),{})])
                     self.assertEqual([event for event in events if event[0] in ('disk','boot','off')],

@@ -397,6 +397,28 @@ update_action "$@"
         self.assertEqual(result.stdout.count('FAILED'), 1)
         self.assertNotIn('[3/5]', result.stdout)
 
+    def test_ui_installation_without_contract_refuses_update_in_both_languages(self):
+        manifest = self.root / 'compat.json'
+        manifest.write_text(json.dumps(dict(format=1, layout='nginx-stream-v1')))
+        action = INSTALLER.read_text().split('\nupdate_action() (\n', 1)[1].split('\n)\n', 1)[0]
+        action = action.replace('(( EUID == 0 ))', ':', 1)
+        action = action.replace('manifest=/etc/x-ui/auto-nginx-managed.json', 'manifest="$2"', 1)
+        action = action.replace('base=/var/lib/3x-ui-auto-nginx', 'base="$3"', 1)
+        script = 'source "$1"\nUI_LANG=$4\nupdate_action() (\n' + action + '\n)\nupdate_action "$@"'
+        for language, failed, restore in (
+            ('en', 'Result: FAILED', 'Restore clients and subscriptions'),
+            ('ru', 'Результат: FAILED', 'Восстановить клиентов и подписки'),
+        ):
+            with self.subTest(language=language):
+                result = subprocess.run(['bash', '-c', script, 'bash', INSTALLER, manifest, self.root, language],
+                                        input='y\n', text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 1)
+                output = result.stdout + result.stderr
+                for message in ('update_contract=1', 'Backup v3', failed, restore):
+                    self.assertIn(message, output)
+                for absent in ('2.x', '[1/5]', 'ROLLBACK'):
+                    self.assertNotIn(absent, output)
+
     def test_ui_failed_cutover_reports_actual_recovery_and_redacts_errors(self):
         for retained in (False, True):
             with self.subTest(retained=retained):

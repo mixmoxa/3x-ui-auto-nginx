@@ -89,9 +89,12 @@ def configure(panel, domain, port, path, flag, snippet):
     snippet = Path(snippet)
     if snippet.exists() or snippet.is_symlink():
         raise ValueError('Existing XHTTP CDN snippet; preserved')
-    validate_endpoint(port, path)
     tag = f'inbound-{port}'
-    previous = panel.request('panel/api/inbounds/list')['obj']
+    try:
+        validate_endpoint(port, path)
+        previous = panel.request('panel/api/inbounds/list')['obj']
+    except Exception:
+        return 'failed_unchanged'
     if any(r['tag'] == tag or r['port'] == port for r in previous):
         raise ValueError('Conflicting XHTTP CDN endpoint')
     iid = None
@@ -143,8 +146,12 @@ def main():
     username, password = sys.stdin.read().split('\0', 1)
     with tempfile.TemporaryDirectory(prefix='xui-cdn-') as directory:
         os.chmod(directory, 0o700)
-        panel = api.Panel(f'https://{domain}/{panel_path}/', username, password, directory,
-                          ['--resolve', f'{domain}:443:127.0.0.1'])
+        try:
+            panel = api.Panel(f'https://{domain}/{panel_path}/', username, password, directory,
+                              ['--resolve', f'{domain}:443:127.0.0.1'])
+        except Exception:
+            print('failed_unchanged')
+            return 1
         status = configure(panel, domain, int(port), path, flag,
                            '/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf')
         print(status)

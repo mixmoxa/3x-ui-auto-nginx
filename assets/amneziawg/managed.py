@@ -57,6 +57,12 @@ class PanelRejected(ValueError):
     """The panel returned a valid API response explicitly rejecting the request."""
 
 
+class ConfigureFailure(ValueError):
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
+
+
 class Panel:
     def __init__(self, base, username, password, directory, options=(), *, deadline=None, two_factor=None):
         self.base = base
@@ -109,12 +115,24 @@ class Panel:
     def create(self, domain, port=8443):
         # {} invokes defaultAmneziaWGServer / GenerateObfuscation31 in official 3x-ui.
         body = inbound_definition(domain, port, settings={})
-        inbound = self.request('panel/api/inbounds/add',body)['obj']
+        try:
+            inbound = self.request('panel/api/inbounds/add',body)['obj']
+        except PanelRejected:
+            # The explicit rejection completes the request. Check for a conflict
+            # before treating it as a clean failure of this fresh installation.
+            rows = self.request('panel/api/inbounds/list')['obj']
+            if isinstance(rows, list) and all(r['tag'] != body['tag'] and
+                    (r['protocol'], r['port']) != ('amneziawg', port) for r in rows):
+                raise ConfigureFailure('failed_unchanged') from None
+            raise
+        iid = inbound['id']
+        if type(iid) is not int or iid <= 0:
+            raise ValueError('Invalid AmneziaWG inbound ID')
         try:
             validate(inbound,domain,port)
         except Exception:
-            self.request('panel/api/inbounds/del/'+str(inbound['id']), {})
-            raise
+            self.request('panel/api/inbounds/del/'+str(iid), {})
+            raise ConfigureFailure('failed_rolled_back') from None
         return inbound
 
 
@@ -136,8 +154,11 @@ def main():
     # Cookie state and credentials never enter argv or persistent storage.
     with tempfile.TemporaryDirectory(prefix='xui-awg-') as directory:
         os.chmod(directory,0o700)
-        panel = Panel(f'https://{domain}/{path}/',username,password,directory,
-                      ['--resolve',f'{domain}:443:127.0.0.1'])
+        try:
+            panel = Panel(f'https://{domain}/{path}/',username,password,directory,
+                          ['--resolve',f'{domain}:443:127.0.0.1'])
+        except Exception:
+            raise ConfigureFailure('failed_unchanged') from None
         inbound = configure(panel, domain)
         print(inbound['id'])
 
@@ -145,7 +166,8 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except Exception:
+    except Exception as error:
         # Never print API bodies, keys, obfuscation parameters or credentials.
         print('AmneziaWG configuration failed. Check panel/UFW health; no success was reported.',file=sys.stderr)
+        print(error.status if isinstance(error, ConfigureFailure) else 'failed_unverified')
         sys.exit(1)

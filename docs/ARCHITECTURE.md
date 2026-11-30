@@ -57,7 +57,9 @@ For newly chosen cover roles, private `cover-sites.json` records the template, f
 
 ## Installation metadata
 
-The root-owned, atomically replaced 0600 file `/etc/x-ui/auto-nginx-managed.json` retains format 1 and layout `nginx-stream-v1`. After successful core and selected-component checks, fresh installation writes the integer `update_contract: 1`. A partial installation with a healthy core retains the existing metadata used by maintenance. A legacy adoption or a newly downloaded manager cannot confer compatibility.
+The root-owned, atomically replaced 0600 file `/etc/x-ui/auto-nginx-managed.json` uses format 1 and layout `nginx-stream-v1`. Installation returns a nonzero result when a requested action fails. The full Update contract is recorded separately after the mandatory checks, optional operations and final verification. A healthy fresh installation keeps Update available if a failed optional operation left the managed configuration intact or its rollback was verified. Failure to create the initial client is compatible when the core and its managed configuration pass verification.
+
+An unknown or conflicting managed state, a failed mandatory check or failure to publish the full metadata prevents the installer from reporting Update as available. A healthy core can still retain the metadata used by maintenance. Only a newly verified installation can write the contract. Existing partial and older installations keep the compatibility recorded in their own metadata.
 
 * `installed_by` records origin. `source_ref` identifies the applied configuration. Change Domains tracks its own source in `domain_change_source`.
 * `inbound_roles` identifies installed rows. `host_roles` records the assigned SQLite or API Host IDs, verified against the associated inbound. CDN retains its existing initial Host record in `xhttp_cdn.host`. AmneziaWG uses its share address.
@@ -102,7 +104,7 @@ Panel credentials, client UUIDs/passwords/keys, API sessions/tokens, subscriptio
 
 ## In-place Update
 
-The release manager pins one project SHA and stages its assets privately. Update requires format 1, nginx-stream-v1 and update_contract 1. It identifies managed inbounds and Hosts by their persisted IDs and renders the current definitions with saved installation parameters. A private mount namespace validates the effective nginx tree.
+The release manager pins one project SHA and stages its assets privately. Update requires format 1, nginx-stream-v1 and integer `update_contract=1`. It identifies managed inbounds and Hosts by their persisted IDs and renders the current definitions with saved installation parameters. A private mount namespace validates the effective nginx tree. The persisted contract makes in-place Update available. Each run still checks live compatibility. Update leaves host Security setup to Installation.
 
 Standard new installations use the verified panel and Xray versions. Update upgrades older components and preserves equal versions. A newer panel blocks Update. A newer Xray stays in place, including during a panel upgrade. Existing Xray geodata stays in place.
 

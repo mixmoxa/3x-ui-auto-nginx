@@ -346,4 +346,4 @@ recovery still runs before menu actions.
 
 ## 7. Update
 
-Open the current release manager on a compatible installation and select **7. Update**. Confirm once with **y**. The manager verifies a Backup v3 before applying changed resources. Client profiles may need refreshing. A retained recovery journal includes the location of the data needed to investigate an incomplete rollback. For 2.x, use Installation followed by Restore clients and subscriptions.
+Open the current release manager on a compatible installation and select **7. Update**. Confirm once with **y**. The manager verifies a Backup v3 before applying changed resources. Client profiles may need refreshing. A retained recovery journal includes the location of the data needed to investigate an incomplete rollback. If the manager reports that the installation has no confirmed Update contract, create a Backup v3 and save it off the VPS, then use Installation followed by **Restore clients and subscriptions**.

@@ -705,10 +705,14 @@ prepare_system_dns() {
     if ! output=$(python3 "$PANEL_STAGE/managed-security.py" --prepare-dns "$PANEL_STAGE/dns-checkpoint"); then
         status=$(printf '%s' "$output" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])') || status=failed_unverified
         printf '%s' "$output" | python3 -c 'import json,sys; [print("[!] DNS preparation: "+w,file=sys.stderr) for w in json.load(sys.stdin)["warnings"]]'
-        if [[ "$status" == failed_rolled_back ]]; then
+        if [[ "$status" == failed_rolled_back || "$status" == failed_unchanged ]]; then
             DNS_PREPARED=n
-            DOT_RESULT=failed_rolled_back
-            msg_warn "$(ui_text 'DoT unavailable; original DNS restored. Continuing core, Fail2ban and APT installation. Inspect the DNS failure above.' 'DoT недоступен; исходные настройки DNS восстановлены. Установка основного стека, Fail2ban и APT продолжается. Проверьте ошибку DNS выше.')"
+            DOT_RESULT=$status
+            if [[ "$status" == failed_rolled_back ]]; then
+                msg_warn "$(ui_text 'DoT unavailable; original DNS restored. Continuing core, Fail2ban and APT installation. Inspect the DNS failure above.' 'DoT недоступен; исходные настройки DNS восстановлены. Установка основного стека, Fail2ban и APT продолжается. Проверьте ошибку DNS выше.')"
+            else
+                msg_warn "$(ui_text 'DoT preparation failed; DNS is unchanged. Continuing core, Fail2ban and APT installation.' 'Подготовка DoT завершилась ошибкой. Настройки DNS сохранены, установка основного стека, Fail2ban и APT продолжается.')"
+            fi
             verify_base_os
             return $?
         fi
@@ -2598,8 +2602,12 @@ install_warp_ru() {
     check_xray_runtime || return 1
     local transaction output status=0 rollback_ok=n
     transaction=$(mktemp -d "${PANEL_STAGE:?Release preflight is required}/warp.XXXXXX") || return 1
+    WARP_RESULT=failed_unverified
     output=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "$PANEL_STAGE/managed-warp.py" \
         apply "$AWG_HELPER" "$domain" "$panel_path" "$transaction") || status=$?
+    case "$output" in
+        failed|conflict) if [[ ! -e "$transaction/save-attempted" ]]; then WARP_RESULT=$output; fi ;;
+    esac
     if [[ $status == 0 && "$output" == applied_pending_health ]]; then
         if check_installation; then WARP_RESULT=configured
         else output=failed_needs_rollback; fi
@@ -2689,7 +2697,10 @@ install_xhttp_cdn() {
     local output status=0
     output=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "$PANEL_STAGE/managed-xhttp-cdn.py" "$AWG_HELPER" \
         "$domain" "$panel_path" "$xhttp_cdn_port" "$xhttp_cdn_path" "$emoji_flag") || status=$?
-    case "$output" in configured|failed_rolled_back|failed_unverified) XHTTP_CDN_RESULT=$output ;; esac
+    case "$output" in
+        configured) if (( status == 0 )); then XHTTP_CDN_RESULT=configured; fi ;;
+        failed_unchanged|failed_rolled_back) XHTTP_CDN_RESULT=$output ;;
+    esac
     [[ $status == 0 && $XHTTP_CDN_RESULT == configured ]]
 }
 
@@ -2797,9 +2808,16 @@ preflight_amneziawg() {
 
 install_amneziawg() {
     [[ "${INSTALL_AWG:-n}" == y ]] || return 0
-    local inbound_id
-    inbound_id=$(printf '%s' "$config_password" | python3 "${AWG_HELPER:?AmneziaWG preflight is required}" "$domain" "$panel_path" "$config_username") || return 1
-    [[ "$inbound_id" =~ ^[1-9][0-9]*$ ]] || return 1
+    AWG_RESULT=failed_unverified
+    local output
+    if ! output=$(printf '%s' "$config_password" | python3 "${AWG_HELPER:?AmneziaWG preflight is required}" "$domain" "$panel_path" "$config_username"); then
+        case "$output" in
+            failed_unchanged) AWG_RESULT=$output ;;
+            failed_rolled_back) if awg_port_available; then AWG_RESULT=$output; fi ;;
+        esac
+        return 1
+    fi
+    [[ "$output" =~ ^[1-9][0-9]*$ ]] || return 1
     AWG_RESULT=configured
 }
 
@@ -2890,10 +2908,12 @@ configure_adguard_dot() {
     stream=$(managed_stream_block n); with_dot=$(managed_stream_block y)
     local fragment="$directory/adguard-dot.conf"
     if [[ $(grep -Fxc -- "$stream" "$nginx_conf") != 1 ]] || grep -Fq -- "$dot_include" "$nginx_conf"; then
+        AGH_STATE_UNVERIFIED=1
         msg_err 'Cannot insert the DoT include in /etc/nginx/nginx.conf: expected one managed stream block without a DoT include.'
         return 1
     fi
     if [[ -L $directory || -e $fragment || -L $fragment ]]; then
+        AGH_STATE_UNVERIFIED=1
         msg_err "Cannot install DoT: existing path conflicts with $fragment."
         return 1
     fi
@@ -2903,6 +2923,7 @@ configure_adguard_dot() {
         install -d -o root -g root -m 0755 "$directory" || return 1
         AGH_DOT_DIR_CREATED=1
     elif [[ $(stat -c '%u:%g:%a' "$directory") != 0:0:755 ]]; then
+        AGH_STATE_UNVERIFIED=1
         msg_err "Cannot install DoT: $directory must be root:root 0755."
         return 1
     fi
@@ -3048,6 +3069,7 @@ PY
     systemctl reload nginx && agh_health && adguard_admin_probe && check_installation || return 1
     if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
         setup_firewall adguard-dot || {
+            AGH_STATE_UNVERIFIED=1
             msg_err "$(ui_text 'UFW could not allow 853/tcp for DNS-over-TLS.' 'UFW не удалось открыть 853/tcp для DNS-over-TLS.')"
             return 1
         }
@@ -3057,13 +3079,16 @@ PY
 install_adguard() {
     local AGH_TEMP had_snippet=0 result=0 AGH_NGINX_RELOAD_ATTEMPTED=0
     local AGH_DOT_DIR_CREATED=0 AGH_DOT_FILE_ATTEMPTED=0 AGH_DOT_INCLUDE_ATTEMPTED=0
-    AGH_RESULT=failed_unverified
+    local AGH_STATE_UNVERIFIED=0
+    AGH_RESULT=failed_unchanged
     AGH_TEMP=$(mktemp -d) || return 1
     chmod 0700 "$AGH_TEMP" || { rm -rf "$AGH_TEMP"; return 1; }
     if [[ -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf ]]; then
+        AGH_RESULT=failed_unverified
         cp -a /etc/nginx/snippets/x-ui-auto-optional/adguard.conf "$AGH_TEMP/previous" || { rm -rf "$AGH_TEMP"; return 1; }
         had_snippet=1
     fi
+    AGH_RESULT=failed_unverified
     if ! adguard_stage; then
         msg_err "$(ui_text 'AdGuard Home stage failed.' 'Настройка AdGuard Home завершилась ошибкой.')"
         if (( AGH_DOT_INCLUDE_ATTEMPTED )); then
@@ -3083,7 +3108,7 @@ install_adguard() {
         if (( AGH_NGINX_RELOAD_ATTEMPTED )); then systemctl reload nginx || result=1; fi
         check_installation || result=1
         AGH_PASSWORD=''
-        if (( result == 0 )); then
+        if (( result == 0 && AGH_STATE_UNVERIFIED == 0 )); then
             AGH_RESULT=failed_rolled_back
             msg_warn "$(ui_text 'Core 3X-UI stack remains operational.' 'Основной стек 3X-UI продолжает работать.')"
         else
@@ -3092,8 +3117,8 @@ install_adguard() {
         rm -rf "$AGH_TEMP"
         return 1
     fi
-    rm -rf "$AGH_TEMP" || return 1
     AGH_RESULT=installed
+    rm -rf "$AGH_TEMP"
 }
 
 show_results() {
@@ -3104,7 +3129,6 @@ show_results() {
     if [[ ${UI_INTERACTIVE:-0} == 1 ]]; then
         if (( ${1:-0} )); then
             ui_title "$(ui_text 'INSTALLATION / PARTIAL' 'УСТАНОВКА / PARTIAL')"
-            msg_warn "$(ui_text 'Some requested actions failed. Review the warnings and component states.' 'Часть запрошенных действий не выполнена. Проверьте предупреждения и состояния компонентов.')"
         else
             ui_title "$(ui_text 'INSTALLATION COMPLETED' 'УСТАНОВКА ЗАВЕРШЕНА')"
         fi
@@ -3113,6 +3137,13 @@ show_results() {
         msg_inf '============================================================'
         msg_inf "$(ui_text '  3X-UI Auto Nginx — Installation Result' '  3X-UI Auto Nginx — Результат установки')"
         msg_inf '============================================================'
+    fi
+    if (( ${1:-0} )); then
+        if [[ ${2:-0} == 1 ]]; then
+            msg_warn "$(ui_text 'Installation completed with warnings.' 'Установка завершена с предупреждениями.')"
+        else
+            msg_warn "$(ui_text 'Some requested actions failed. Review the warnings and component states.' 'Часть запрошенных действий не выполнена. Проверьте предупреждения и состояния компонентов.')"
+        fi
     fi
     firewall=$(LC_ALL=C ufw status 2>/dev/null) || firewall=""
     # The initial core check passed, but the current state may be unverified after rollback.
@@ -3156,12 +3187,15 @@ show_results() {
     fi
     case "${XHTTP_CDN_RESULT:-not_requested}" in
         configured) server_details_row '[✓] XHTTP CDN' "$(ui_text 'Created disabled; edit Host, attach a client and enable in 3X-UI.' 'Создан выключенным; настройте Host, привяжите клиента и включите в 3X-UI.')" ok "$columns" ;;
+        failed_unchanged) server_details_row '[!] XHTTP CDN' "$(ui_text 'Failed without changes' 'Ошибка без изменений')" warn "$columns" ;;
         failed_rolled_back) server_details_row '[!] XHTTP CDN' "$(ui_text 'Not configured; rollback verified.' 'Не настроен; откат проверен.')" warn "$columns" ;;
         failed_unverified) server_details_row '[!] XHTTP CDN' "$(ui_text 'ROLLBACK_UNVERIFIED; inspect retained configuration.' 'ROLLBACK_UNVERIFIED; проверьте сохранённую конфигурацию.')" err "$columns" ;;
     esac
     case "${AWG_RESULT:-not_requested}" in
         configured) server_details_row '[✓] AmneziaWG' "$(ui_text 'Configured (UDP/8443)' 'Настроен (UDP/8443)')" ok "$columns" ;;
-        failed) server_details_row '[!] AmneziaWG' "$(ui_text 'Not configured' 'Не настроен')" warn "$columns" ;;
+        failed_unchanged) server_details_row '[!] AmneziaWG' "$(ui_text 'Not configured' 'Не настроен')" warn "$columns" ;;
+        failed_rolled_back) server_details_row '[!] AmneziaWG' "$(ui_text 'Failed — rolled back' 'Ошибка — выполнен откат')" warn "$columns" ;;
+        failed_unverified) server_details_row '[!] AmneziaWG' "$(ui_text 'Failed — rollback not verified' 'Ошибка — откат не подтверждён')" err "$columns" ;;
     esac
     local warp_core_note
     warp_core_note=$(ui_text 'The core stack works.' 'Основной стек работает.')
@@ -3177,6 +3211,7 @@ show_results() {
             fi
             ;;
         failed) server_details_row '[!] Cloudflare WARP' "$(ui_text 'Not configured; rules not enabled. %s' 'Не настроен, правила не включены. %s' "$warp_core_note")" warn "$columns" ;;
+        conflict) server_details_row '[!] Cloudflare WARP' "$(ui_text 'Conflicting Xray configuration preserved' 'Конфликтующая конфигурация Xray сохранена')" warn "$columns" ;;
         failed_rolled_back) server_details_row '[!] Cloudflare WARP' "$(ui_text 'Not configured; rules not enabled. %s Xray configuration restored and verified.' 'Не настроен, правила не включены. %s Конфигурация Xray возвращена и проверена.' "$warp_core_note")" warn "$columns" ;;
         failed_unverified) server_details_row '[!] Cloudflare WARP' "$(ui_text 'Configuration rollback not verified: check Xray in the panel.' 'Откат конфигурации не подтверждён: проверьте Xray в панели.')" err "$columns" ;;
     esac
@@ -3196,9 +3231,16 @@ show_results() {
     fi
     ui_section "$(ui_text 'COMPONENTS' 'КОМПОНЕНТЫ')"
     if (( core_unverified )); then
+        server_details_row "$(ui_text '[!] Core stack' '[!] Основной стек')" "$(ui_text 'Health not verified' 'Работа не подтверждена')" err "$columns"
         server_details_row '[!] 3X-UI / Xray' "$(ui_text 'Post-rollback health not verified' 'Работа после отката не подтверждена')" err "$columns"
     else
+        server_details_row "$(ui_text '[✓] Core stack' '[✓] Основной стек')" "$(ui_text 'Running' 'Работает')" ok "$columns"
         server_details_row '[✓] 3X-UI / Xray' "$(ui_text 'Running%s' 'Работает%s' "$version_label")" ok "$columns"
+    fi
+    if [[ ${2:-0} == 1 ]]; then
+        server_details_row "$(ui_text '[✓] Project Update' '[✓] Обновление проекта')" "$(ui_text 'Available' 'Доступно')" ok "$columns"
+    else
+        server_details_row "$(ui_text '[!] Project Update' '[!] Обновление проекта')" "$(ui_text 'Compatibility not confirmed' 'Совместимость не подтверждена')" warn "$columns"
     fi
     case "${CPU_SUPPORT_LEVEL:-info}" in
         ok)   server_details_row "$(ui_text '[✓] CPU support' '[✓] Поддержка CPU')" "$CPU_SUPPORT_TEXT" ok "$columns" ;;
@@ -3231,6 +3273,8 @@ show_results() {
         server_details_row '[!] Backup / Restore' "$(ui_text 'Backup utility unavailable' 'Утилита Backup недоступна')" warn "$columns"
     fi
     case "${AGH_RESULT:-not_requested}" in
+        failed_unchanged)
+            server_details_row '[!] AdGuard Home' "$(ui_text 'Failed without changes' 'Ошибка без изменений')" warn "$columns" ;;
         installed)
             server_details_row '[✓] AdGuard Home' "$(ui_text 'Running (v0.107.80)' 'Работает (v0.107.80)')" ok "$columns"
             server_details_row '[✓] DNS-over-HTTPS' "$(ui_text 'Ready' 'Готов')" ok "$columns" ;;
@@ -3252,13 +3296,17 @@ show_results() {
         server_details_row "$(ui_text 'Password:' 'Пароль:')" "$AGH_PASSWORD" value "$columns"
         server_details_row 'DoH:' "https://${domain}/${AGH_DOH_PATH:-dns-query}" value "$columns"
         if [[ ${INSTALL_AGH_DOT:-n} == y && -f /etc/nginx/stream-dot.d/adguard-dot.conf ]]; then
+            server_details_row '[✓] AdGuard Home DoT' "$(ui_text 'Ready' 'Готов')" ok "$columns"
             server_details_row 'DNS-over-TLS:' "$(ui_text '%s, port 853 (Android Private DNS)' '%s, порт 853 (Android «Частный DNS»)' "$domain")" value "$columns"
         fi
         AGH_PASSWORD=''
-    elif [[ "${AGH_RESULT:-not_requested}" == failed_rolled_back ]]; then
+    elif [[ "${AGH_RESULT:-not_requested}" == failed_rolled_back ]] && (( ! core_unverified )); then
         ui_wrap '1;33' "$(ui_text '    AdGuard Home was not installed. The core 3X-UI stack remains operational.' '    AdGuard Home не установлен. Основной стек 3X-UI продолжает работать.')" 76
     elif (( core_unverified )); then
         ui_wrap '1;31' "$(ui_text '    Post-rollback core health could not be verified. Inspect nginx and core services.' '    Работа основного стека после отката не подтверждена. Проверьте nginx и основные службы.')" 76
+    fi
+    if [[ ${INSTALL_AGH_DOT:-n} == y && "${AGH_RESULT:-not_requested}" != installed ]]; then
+        server_details_row '[!] AdGuard Home DoT' "$(ui_text 'Unavailable following the AdGuard Home error' 'Недоступен из-за ошибки AdGuard Home')" warn "$columns"
     fi
     ui_section "$(ui_text 'SECURITY' 'БЕЗОПАСНОСТЬ')"
     local component state
@@ -3267,6 +3315,7 @@ show_results() {
         case "$state" in
             configured) server_details_row "[✓] $component" "$(ui_text 'Configured' 'Настроен')" ok "$columns" ;;
             preserved) server_details_row "[✓] $component" "$(ui_text 'Existing protection preserved' 'Существующая защита сохранена')" ok "$columns" ;;
+            failed_unchanged) server_details_row "[!] $component" "$(ui_text 'Failed without changes' 'Ошибка без изменений')" warn "$columns" ;;
             failed_rolled_back) server_details_row "[!] $component" "$(ui_text 'Failed, rolled back / unchanged' 'Ошибка, выполнен откат / без изменений')" warn "$columns" ;;
             failed_unverified) server_details_row "[!] $component" "$(ui_text 'Failed, rollback not verified' 'Ошибка, откат не подтверждён')" err "$columns" ;;
         esac
@@ -3573,7 +3622,7 @@ install_vision() {
         # Failure before API changes; only newly owned webroot/hook artifacts exist.
         VISION_RESULT=failed_rolled_back
     fi
-    if [[ "$VISION_RESULT" == failed_rolled_back ]]; then
+    if [[ "$VISION_RESULT" == failed_rolled_back || "$VISION_RESULT" == conflict ]]; then
         python3 -I "$PANEL_STAGE/cover-source/managed.py" rollback-vision "$PANEL_STAGE/cover-prepared" || result=1
         rm -f "$hook" || result=1
         rm -f /etc/nginx/sites-enabled/vision-acme.conf /etc/nginx/sites-available/vision-acme.conf || result=1
@@ -3584,7 +3633,7 @@ install_vision() {
         msg_warn "$(ui_text 'Vision rollback is unverified; retained certificate and managed renewal artifacts for inspection.' 'Откат Vision не подтверждён; сертификат и управляемые файлы продления сохранены для проверки.')"
     fi
     nginx -t && systemctl reload nginx && check_installation || result=1
-    if (( result != 0 )); then VISION_RESULT=failed_unverified; fi
+    if (( result != 0 )) || [[ "$VISION_RESULT" == conflict ]]; then VISION_RESULT=failed_unverified; fi
     msg_warn "Vision failed during $vision_stage (exit $vision_exit): rollback=$VISION_RESULT"
     return 1
 }
@@ -3595,6 +3644,8 @@ install_security() {
     output=$(python3 "$PANEL_STAGE/managed-security.py")
     values=$(printf '%s' "$output" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["fail2ban"],r["apt"])') || return 1
     read -r F2BAN_RESULT APT_RESULT <<< "$values"
+    case "$F2BAN_RESULT" in configured|preserved|failed_rolled_back) ;; *) F2BAN_RESULT=failed_unverified ;; esac
+    case "$APT_RESULT" in configured|failed_rolled_back) ;; *) APT_RESULT=failed_unverified ;; esac
     printf '%s' "$output" | python3 -c 'import json,sys; [print("[!] "+w) for w in json.load(sys.stdin)["warnings"]]'
     [[ ( "$F2BAN_RESULT" == configured || "$F2BAN_RESULT" == preserved ) &&
        "$APT_RESULT" == configured && "${DOT_RESULT:-not_requested}" == configured ]]
@@ -3736,7 +3787,7 @@ main() {
     DNS_FINALIZED=y  # Core is ready; later optional failures must not undo working DNS.
 
     [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_section "$(ui_text '[7] OPTIONAL COMPONENTS' '[7] ДОПОЛНИТЕЛЬНЫЕ КОМПОНЕНТЫ')"
-    local install_result=0
+    local install_result=0 update_available=0
     VISION_RESULT=not_requested
     CLIENT_RESULT=not_requested
     if [[ "${INSTALL_VISION:-n}" == y ]]; then
@@ -3744,7 +3795,6 @@ main() {
     fi
     AWG_RESULT=not_requested
     if [[ "${INSTALL_AWG:-n}" == y ]]; then
-        AWG_RESULT=failed
         install_amneziawg || install_result=1
     fi
     AGH_RESULT=not_requested
@@ -3778,26 +3828,41 @@ main() {
         if ! check_installation; then CORE_RESULT=failed_unverified; install_result=1; fi
     fi
     if [[ "$CORE_RESULT" == configured ]]; then
-        write_managed_state "$install_result" || { msg_err "$(ui_text 'Managed-state could not be recorded; core data retained.' 'Не удалось записать сведения об управляемой установке; данные основного стека сохранены.')"; install_result=1; }
+        local compatible=1 outcome
+        for outcome in "${DOT_RESULT:-not_requested}" "${F2BAN_RESULT:-not_requested}" "${APT_RESULT:-not_requested}" \
+            "$VISION_RESULT" "$AWG_RESULT" "$AGH_RESULT" "$XHTTP_CDN_RESULT"; do
+            case "$outcome" in
+                not_requested|configured|preserved|installed|failed_unchanged|failed_rolled_back) ;;
+                *) compatible=0 ;;
+            esac
+        done
+        # WARP's plain failed is confined to the path before a template save.
+        case "$WARP_RESULT" in not_requested|configured|failed|failed_rolled_back) ;; *) compatible=0 ;; esac
+        if write_managed_state "$compatible"; then
+            update_available=$compatible
+        else
+            msg_err "$(ui_text 'Managed-state could not be recorded; core data retained.' 'Не удалось записать сведения об управляемой установке; данные основного стека сохранены.')"
+            install_result=1
+        fi
         # The Backup helper is already installed from PROJECT_REF. Keep its shell state private.
         ( . /usr/local/bin/x-ui-backup && tune_conntrack ) ||
             msg_warn 'Conntrack: shared tuning helper could not run.'
     fi
-    show_results "$install_result"
+    show_results "$install_result" "$update_available"
     finish_initial_reboot "$install_result" || install_result=1
     return "$install_result"
 }
 
 
-# Describe only this health-checked fresh install; no legacy adoption.
+# The flag requests a full Update contract for this health-checked fresh install.
 write_managed_state() {
     [[ ${CORE_RESULT:-} == configured && ${PROJECT_SOURCE_SHA:-} =~ ^[0-9a-f]{40}$ ]] || return 1
     python3 - "$XUIDB" "$PROJECT_SOURCE_SHA" "$domain" "$reality_domain" \
-        "${1:-1}" "${PANEL_STAGE:-}" "${INSTALL_AGH_DOT:-n}" "${INSTALL_SECURITY:-n}" \
+        "${1:-0}" "${PANEL_STAGE:-}" "${INSTALL_AGH_DOT:-n}" "${INSTALL_SECURITY:-n}" \
         "${VISION_RESULT:-not_requested}" "${AWG_RESULT:-not_requested}" "${AGH_RESULT:-not_requested}" "${XHTTP_CDN_RESULT:-not_requested}" \
         3< <(printf '%s\0' "${diag_path:-}" "${diag_token:-}" "${mtr_backend_port:-}") <<'PYSTATE'
 import json, os, pathlib, sqlite3, tempfile, sys
-path,revision,panel,reality,result,stage,dot,security,vision_result,awg_result,agh_result,cdn_result=sys.argv[1:]
+path,revision,panel,reality,compatible,stage,dot,security,vision_result,awg_result,agh_result,cdn_result=sys.argv[1:]
 roles={}; vision=None; cdn=None
 with sqlite3.connect('file:'+path+'?mode=ro',uri=True) as db:
     settings=dict(db.execute('SELECT key,value FROM settings'))
@@ -3836,7 +3901,7 @@ with sqlite3.connect('file:'+path+'?mode=ro',uri=True) as db:
     for role,iid in roles.items():
         if role!='amneziawg' and not db.execute('SELECT 1 FROM hosts WHERE inbound_id=? AND address=? AND port=443',
                 (iid,vision if role=='vision' else reality if role=='hysteria2' else panel)).fetchone(): raise ValueError('Missing Host relationship: '+role)
-    if result == '0':
+    if compatible == '1':
         identities = json.loads((pathlib.Path(stage)/'core-roles.json').read_text())
         if vision_result == 'configured':
             identities['vision'] = json.loads((pathlib.Path(stage)/'vision-role.json').read_text())
@@ -3853,7 +3918,7 @@ if agh_result=='installed':
 state=dict(format=1,layout='nginx-stream-v1',installed_by='source@'+revision,source_ref=revision,
            domains=dict(panel=panel,reality=reality,vision=vision),inbound_roles=roles,
            features=dict(adguard=agh_result=='installed',vision=vision_result=='configured',amneziawg=awg_result=='configured'))
-if result == '0':
+if compatible == '1':
     with os.fdopen(3, 'rb') as params:
         diag_path, token, port, _ = params.read().decode().split('\0')
     state.update(update_contract=1, host_roles=host_roles,
@@ -5155,7 +5220,7 @@ except (ValueError, OSError):
 sys.exit(0 if ok else 1)
 PYCOMPAT
     then
-        update_fail "$(ui_text 'In-place Update requires update_contract 1 (3.0+). For 2.x use Backup, Installation and Restore clients and subscriptions.' 'Обновление на месте доступно при update_contract 1 (3.0+). Для 2.x создайте резервную копию, выполните установку и выберите «Восстановить клиентов и подписки».')"
+        update_fail "$(ui_text 'In-place Update compatibility is not confirmed (update_contract=1). Create a Backup v3, save it off the VPS, run Installation, then choose Restore clients and subscriptions.' 'Совместимость с обновлением на месте не подтверждена (update_contract=1). Создайте резервную копию Backup v3, сохраните её вне VPS, выполните установку и выберите «Восстановить клиентов и подписки».')"
         exit 1
     fi
     ui_title "$(ui_text 'PROJECT UPDATE' 'ОБНОВЛЕНИЕ ПРОЕКТА')"

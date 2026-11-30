@@ -378,7 +378,8 @@ def rollback_cases():
             checks.manager_tty(b'2\n7\n', log, 45)
         except AssertionError:
             refused = log.read_text()
-            assert 'update_contract 1' in refused and 'Результат: FAILED' in refused
+            assert 'update_contract=1' in refused and 'Результат: FAILED' in refused
+            assert 'Восстановить клиентов и подписки' in refused and '2.x' not in refused
             assert 'ROLLBACK' not in refused and refused.count('FAILED') == 1
         else:
             raise AssertionError('Legacy manager operation accepted')
@@ -878,6 +879,62 @@ def update_older_core(previous_xray, retained_xray):
     assert baseline['xray'] in checks.run(XRAY, 'version')
     assert file_identity(PANEL) == panel
     assert all(file_identity(path) == retained_xray[path] for path in GEO)
+
+
+def dot_outage_update():
+    """Apply a managed nginx change using ordinary Update on the partial install."""
+    before = json.loads(STATE.read_bytes())
+    assert before['source_ref'] == SHA and before['update_contract'] == 1
+    initial_client = STATE.with_name('initial-client.json')
+    client_identity = initial_client.read_bytes()
+    database = backup_database_state()
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        reality = db.execute('SELECT stream_settings FROM inbounds WHERE id=?',
+                             (before['inbound_roles']['reality'],)).fetchone()
+    keys = json.loads(reality[0])['realitySettings']
+    resolv = Path('/etc/resolv.conf')
+    network = Path('/etc/systemd/network/10-pilot.network')
+    drop_in = Path('/etc/systemd/resolved.conf.d/90-3x-ui-auto-nginx.conf')
+    def dns_state():
+        info = resolv.lstat()
+        return info.st_ino, info.st_ctime_ns, resolv.readlink(), resolv.read_bytes(), network.read_bytes()
+
+    dns = dns_state()
+    resolver = checks.run('systemctl', 'show', 'systemd-resolved.service',
+                          '-p', 'InvocationID', '-p', 'InactiveEnterTimestampMonotonic')
+    assert not drop_in.exists() and not drop_in.is_symlink()
+
+    original = LIMIT.read_bytes()
+    assert original.count(b'burst=80 ') == 1
+    LIMIT.write_bytes(original.replace(b'burst=80 ', b'burst=79 '))
+    backup_dir = Path('/var/backups/x-ui')
+    backups = set(backup_dir.glob('*.tar.gz'))
+    output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'partial-update.private.log', 600)
+    assert b'Result: SUCCESS' in output and b'UP TO DATE' not in output
+    created = set(backup_dir.glob('*.tar.gz')) - backups
+    assert len(created) == 1 and str(next(iter(created))).encode() in output
+    assert LIMIT.read_bytes() == original and not JOURNAL.exists()
+    assert json.loads(STATE.read_bytes()) == before
+    assert initial_client.read_bytes() == client_identity
+    assert backup_database_state() == database
+    with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
+        reality = db.execute('SELECT stream_settings FROM inbounds WHERE id=?',
+                             (before['inbound_roles']['reality'],)).fetchone()
+    assert json.loads(reality[0])['realitySettings'] == keys
+    identity = json.loads(client_identity)['identity']
+    with tempfile.TemporaryDirectory() as directory:
+        panel = fixture_panel(Path(directory))
+        client = checks.load('client')
+        client.subscription(panel, identity['subId'], client.active_inbounds(panel), identity['email'])
+    assert dns_state() == dns
+    assert not drop_in.exists() and not drop_in.is_symlink()
+    assert checks.run('systemctl', 'show', 'systemd-resolved.service',
+                      '-p', 'InvocationID', '-p', 'InactiveEnterTimestampMonotonic') == resolver
+    checks.run('getent', 'ahosts', 'debian.org')
+    checks.run('fail2ban-client', 'status', 'sshd')
+    for unit in ('apt-daily.timer', 'apt-daily-upgrade.timer'):
+        checks.run('systemctl', 'is-active', '--quiet', unit)
+    return dict(applied=True, backup=True, client_data=True, dns_preserved=True)
 
 
 def project_update():

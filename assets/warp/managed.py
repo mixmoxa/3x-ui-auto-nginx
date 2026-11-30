@@ -102,7 +102,9 @@ def apply(panel, directory):
     try:
         original = read_template(panel)
         template, test_url = original['xraySetting'], original['outboundTestUrl']
+        step = 'validating template'
         validate(template)
+        step = 'snapshot'
         private_json(directory/'original.json', dict(xraySetting=template, outboundTestUrl=test_url))
         step = 'registration'
         registration = json.loads(panel.request('panel/api/xray/warp/regMasque', method='POST', timeout=40)['obj'])
@@ -130,6 +132,8 @@ def apply(panel, directory):
         return 'applied_pending_health'
     except Exception:
         failed(step)
+        if step == 'validating template':
+            return 'conflict'
         return 'failed_needs_rollback' if (directory/'save-attempted').exists() else 'failed'
 
 

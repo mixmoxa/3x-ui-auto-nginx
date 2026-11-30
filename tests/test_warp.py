@@ -165,7 +165,7 @@ class Warp(unittest.TestCase):
         for template in bad:
             with tempfile.TemporaryDirectory() as d:
                 panel = FakePanel(); panel.template = copy.deepcopy(template)
-                self.assertEqual(warp.apply(panel, Path(d)), 'failed')
+                self.assertEqual(warp.apply(panel, Path(d)), 'conflict')
                 self.assertEqual(panel.template, template); self.assertEqual(panel.registrations, 0)
 
     def test_success_form_requests_routes_and_snapshot_contains_no_warp_key(self):
@@ -265,6 +265,7 @@ class Warp(unittest.TestCase):
 
     def test_shell_transaction_all_health_and_rollback_combinations(self):
         cases = [('failed', '1', 'restored_pending_health', 'failed', 1, ['apply']),
+                 ('conflict', '1', 'restored_pending_health', 'conflict', 1, ['apply']),
                  ('applied_pending_health', '1', 'restored_pending_health', 'configured', 0, ['apply'])]
         for apply in ('applied_pending_health', 'failed_needs_rollback'):
             for restored in (True, False):
@@ -285,7 +286,7 @@ assert not any('fixture-password' in a for a in sys.argv)
 mode=sys.argv[1]
 with open(os.environ['CALLS'],'a') as f: f.write(mode+'\\n')
 status=os.environ['APPLY'] if mode=='apply' else os.environ['ROLLBACK']
-if mode=='apply' and status!='failed': (Path(sys.argv[-1])/'save-attempted').touch()
+if mode=='apply' and status not in ('failed', 'conflict'): (Path(sys.argv[-1])/'save-attempted').touch()
 print(status)
 sys.exit(0 if status in ('applied_pending_health','restored_pending_health') else 1)
 ''')
@@ -506,4 +507,3 @@ msg_warn() { :; }
         self.assertLess(main.index('select_warp_ru ||'),main.index('select_adguard ||'))
         self.assertLess(main.index('install_xhttp_cdn ||'),main.index('install_warp_ru ||'))
         self.assertLess(main.index('install_warp_ru ||'),main.index('install_initial_client ||'))
-        self.assertNotIn('rollback',main)

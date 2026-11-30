@@ -1339,7 +1339,7 @@ manager_menu
         ctx = fixture.operation.discover()
         created = {role:[ctx['inbound_roles'][role], host['id']] for role,host in ctx['hosts'].items()}
         (fixture.root/'core-roles.json').write_text(json.dumps(created))
-        command = function('write_managed_state') + '\nwrite_managed_state 0'
+        command = function('write_managed_state') + '\nwrite_managed_state 1'
         env = dict(os.environ, CORE_RESULT='configured', PROJECT_SOURCE_SHA='a'*40, PANEL_STAGE=str(fixture.root),
                    XUIDB=str(fixture.p(fixture.module.DB)), domain=fixture.panel,reality_domain=fixture.reality,
                    diag_path='/fixture/', diag_token='fixture-private-token', mtr_backend_port='18081')

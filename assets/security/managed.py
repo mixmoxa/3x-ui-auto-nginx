@@ -299,9 +299,12 @@ def verify_dns():
 
 def prepare_dns(root=Path('/'), state=None):
     # Capture DNS and service state BEFORE package maintainer scripts can change it.
-    preflight(root, files=FILES[-1:], services=SERVICES[-1:])
-    command('getent', 'ahosts', 'debian.org')
-    txn = Transaction(root, services=('systemd-resolved.service',), files=FILES[-1:])
+    try:
+        preflight(root, files=FILES[-1:], services=SERVICES[-1:])
+        command('getent', 'ahosts', 'debian.org')
+        txn = Transaction(root, services=('systemd-resolved.service',), files=FILES[-1:])
+    except Exception as error:
+        return {'status':'failed_unchanged', 'dot':'not_configured', 'warnings':[str(error)]}
     try:
         stage='saving DNS checkpoint'
         if state is not None: txn.save_dns(state)
@@ -606,7 +609,7 @@ if __name__ == '__main__':
         else:
             result = configure()
     except Exception as error:
-        result = {'status': 'failed_rolled_back', 'dot': 'not_configured', 'warnings': [str(error)]}
+        result = {'status': 'failed_unverified', 'dot': 'not_configured', 'warnings': [str(error)]}
     print(json.dumps(result))
     restored = len(sys.argv)==3 and sys.argv[1]=='--rollback-dns' and result['status']=='failed_rolled_back'
     sys.exit(0 if result['status'] in ('configured', 'compatible', 'preserved') or restored else 1)

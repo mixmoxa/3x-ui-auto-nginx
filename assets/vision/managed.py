@@ -206,13 +206,18 @@ def configure(panel, domain, port, fallback, stream, site, enabled, cert, key, f
         stage = 'checking Vision artifacts and stream'
         stream, site, enabled = map(Path, (stream, site, enabled))
         if stream.is_symlink() or site.exists() or site.is_symlink() or enabled.exists() or enabled.is_symlink():
-            raise ValueError('Refusing existing/symlinked Vision artifacts')
+            raise Failure('conflict', stage, 'Refusing existing/symlinked Vision artifacts')
         original = stream.read_bytes()
-        patched = stream_config(original.decode(), domain, port)
+        try:
+            patched = stream_config(original.decode(), domain, port)
+        except ValueError as error:
+            raise Failure('conflict', stage, safe_reason(error)) from None
         expected = inbound(domain, port, fallback, cert, key, flag)
         stage = 'listing existing 3X-UI inbounds'
         if any(row.get('tag') == expected['tag'] for row in panel.request('panel/api/inbounds/list')['obj']):
-            raise ValueError('Vision tag already owned by another inbound')
+            raise Failure('conflict', stage, 'Vision tag already owned by another inbound')
+    except Failure:
+        raise
     except Exception as error:
         raise Failure('failed_rolled_back', stage, safe_reason(error)) from None
     try:
@@ -291,8 +296,11 @@ def main():
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory(prefix='xui-vision-') as directory:
         os.chmod(directory, 0o700)
-        panel = module.Panel(f'https://{domain}/{path}/', username, sys.stdin.read(), directory,
-                             ['--resolve', f'{domain}:443:127.0.0.1'])
+        try:
+            panel = module.Panel(f'https://{domain}/{path}/', username, sys.stdin.read(), directory,
+                                 ['--resolve', f'{domain}:443:127.0.0.1'])
+        except Exception as error:
+            raise Failure('failed_rolled_back', 'local API initialization', safe_reason(error)) from None
         identity = []
         iid = configure(panel, vision, int(port), int(fallback), '/etc/nginx/stream-enabled/stream.conf',
                         '/etc/nginx/sites-available/vision.conf', '/etc/nginx/sites-enabled/vision.conf',

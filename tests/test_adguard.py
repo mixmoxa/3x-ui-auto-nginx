@@ -665,6 +665,7 @@ main
                 self.assertIn('UFW could not allow 853/tcp for DNS-over-TLS.', result.stdout + result.stderr)
                 self.assert_core_credentials(result)
                 self.assert_no_agh_credentials_or_success(result)
+                self.assertRegex(result.stdout, r'AdGuard Home +Failed — rollback not verified')
                 self.assertNotIn('DNS-over-TLS:', result.stdout)
 
     def test_agh_listeners_requires_tcp_dns_only_with_dot_file(self):

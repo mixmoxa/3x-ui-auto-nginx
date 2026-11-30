@@ -153,7 +153,8 @@ curl() { echo DOWNLOAD >> "$CALLS"; printf 'pass\n' > "${@: -1}"; }
             root = Path(tmp)
             target = root/'managed-state'
             target.write_bytes(b'previous healthy installation')
-            mock = '\n'.join(f'{n}() {{ :; }}' for n in set(names) if n not in ('main','local','if','else','return','fi','exit'))
+            syntax = {'main', 'local', 'if', 'else', 'return', 'fi', 'exit', 'for', 'done', 'case', 'esac'}
+            mock = '\n'.join(f'{n}() {{ :; }}' for n in set(names) - syntax)
             mock += r'''
 msg_err() { echo "$*" >&2; }
 preflight_panel_release() { echo verification-failed >> "$LOG"; return 1; }

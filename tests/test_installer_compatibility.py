@@ -2,6 +2,7 @@
 import errno
 import http.client
 from http.server import ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import re
@@ -9,6 +10,7 @@ import shutil
 import socket
 import socketserver
 import ssl
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -17,7 +19,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from test_personal_xhttp import SOURCE, cover_rate_snippets, function, render
+from test_personal_xhttp import SOURCE, cover_rate_snippets, function, inbounds, render
 from test_integrated_features import helper
 
 
@@ -158,6 +160,158 @@ install() { local -a args=(); while (($#)); do case \"$1\" in -o|-g) shift 2;; *
 
 
 class InstallerCompatibility(unittest.TestCase):
+    def test_safe_dot_failure_publishes_full_update_contract(self):
+        self.assert_installation_contract({'INSTALL_SECURITY': 'y', 'FIXTURE_DOT': 'failed_rolled_back'}, 1, True)
+
+    def test_installation_contract_uses_verified_component_results(self):
+        rollback, unknown = 'failed_rolled_back', 'failed_unverified'
+        for feature, flag in (
+            ('vision', 'INSTALL_VISION'), ('amneziawg', 'INSTALL_AWG'), ('xhttp_cdn', 'INSTALL_XHTTP_CDN'),
+            ('adguard', 'INSTALL_AGH'), ('warp_ru', 'INSTALL_WARP_RU'), ('initial_client', 'CREATE_CLIENT'),
+        ):
+            for outcome in (rollback, unknown):
+                if feature == 'initial_client' and outcome == rollback:
+                    continue
+                with self.subTest(feature=feature, outcome=outcome):
+                    self.assert_installation_contract({
+                        flag: 'y', 'INSTALL_AGH_DOT': 'y' if feature == 'adguard' else 'n',
+                        'FIXTURE_FEATURE': feature, 'FEATURE_RESULT': outcome,
+                    }, 1, outcome == rollback or feature == 'initial_client')
+        for feature, flag, outcome, compatible in (
+            ('warp_ru', 'INSTALL_WARP_RU', 'failed', True),
+            ('warp_ru', 'INSTALL_WARP_RU', 'conflict', False),
+            ('amneziawg', 'INSTALL_AWG', 'failed_unchanged', True),
+            ('xhttp_cdn', 'INSTALL_XHTTP_CDN', 'failed_unchanged', True),
+        ):
+            with self.subTest(feature=feature, outcome=outcome):
+                self.assert_installation_contract({flag: 'y', 'FIXTURE_FEATURE': feature, 'FEATURE_RESULT': outcome},
+                                                  1, compatible)
+        for component in ('FIXTURE_FAIL2BAN', 'FIXTURE_APT'):
+            for outcome in (rollback, unknown, 'unexpected'):
+                with self.subTest(component=component, outcome=outcome):
+                    self.assert_installation_contract({'INSTALL_SECURITY': 'y', component: outcome},
+                                                      1, outcome == rollback)
+        self.assert_installation_contract({'INSTALL_SECURITY': 'y', 'FIXTURE_FAIL2BAN': 'preserved'}, 0, True)
+        self.assert_installation_contract({'INSTALL_SECURITY': 'y', 'FIXTURE_DOT': 'failed_unchanged'}, 1, True)
+        self.assert_installation_contract({}, 0, True)
+
+    def test_installation_withholds_contract_when_validation_or_write_fails(self):
+        cases = (
+            {'INSTALL_SECURITY': 'y', 'FIXTURE_DOT': 'failed_unverified'},
+            {'INSTALL_SECURITY': 'y', 'FINAL_CHECK_FAILURE': 'y'},
+            {'BAD_HOST': 'y'},
+            {'WRITE_FAILURE': 'y'},
+        )
+        for case in cases:
+            with self.subTest(case=case):
+                self.assert_installation_contract(case, 1, False, manifest_expected=False)
+
+    def assert_installation_contract(self, options, code, compatible, *, manifest_expected=True):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / 'x-ui.db'
+            panel, reality = 'panel.example.test', 'reality.example.test'
+            identities = {}
+            with sqlite3.connect(database) as db:
+                db.executescript("""
+                    CREATE TABLE settings(key, value);
+                    CREATE TABLE inbounds(id INTEGER PRIMARY KEY, protocol, listen, port, stream_settings);
+                    CREATE TABLE hosts(id INTEGER PRIMARY KEY, inbound_id, address, port);
+                """)
+                for key, filename in (('CertFile', 'fullchain.pem'), ('KeyFile', 'privkey.pem')):
+                    db.executemany('INSERT INTO settings VALUES (?, ?)',
+                                   [(kind + key, f'/root/cert/{panel}/{filename}') for kind in ('web', 'sub')])
+                transports = inbounds(domain=panel, reality_domain=reality, INSTALL_WS_GRPC='n')
+                for iid, (role, row) in enumerate(transports.items(), 11):
+                    hid = iid + 100
+                    identities[role] = [iid, hid]
+                    db.execute('INSERT INTO inbounds VALUES (?, ?, ?, ?, ?)',
+                               (iid, row['protocol'], row['listen'], int(row['port']), row['stream_settings']))
+                    db.execute('INSERT INTO hosts VALUES (?, ?, ?, 443)',
+                               (hid, iid, reality if role == 'hysteria2' else panel))
+                if options.get('BAD_HOST') == 'y':
+                    # A matching host still exists, but the originally assigned row no longer belongs.
+                    iid, hid = identities['xhttp']
+                    db.execute('UPDATE hosts SET id=? WHERE id=?', (hid + 100, hid))
+            (root / 'core-roles.json').write_text(json.dumps(identities))
+            backup = root / 'x-ui-backup'
+            backup.write_text('tune_conntrack() { :; }\n')
+            (root / 'managed-security.py').write_text("""
+import json, os, sys
+if sys.argv[1:]:
+    status = os.environ.get('FIXTURE_DOT', 'configured')
+    print(json.dumps(dict(status=status, dot=status, warnings=[])))
+    sys.exit(status != 'configured')
+print(json.dumps(dict(fail2ban=os.environ.get('FIXTURE_FAIL2BAN', 'configured'),
+                      apt=os.environ.get('FIXTURE_APT', 'configured'), warnings=[])))
+""")
+            # Relocate the writer's ownership boundary for the canonical nonroot suite.
+            writer = function('write_managed_state').replace('st_uid!=0', 'st_uid!=os.geteuid()').replace(
+                'os.fchown(out.fileno(),0,0)', 'os.fchown(out.fileno(),os.geteuid(),os.getegid())')
+            steps = """
+                validate_domains select_security select_additional_connections confirm_destructive_reinstall
+                select_warp_ru select_adguard select_client preflight_base_os preflight_panel_release
+                make_port preflight_cover_sites preflight_amneziawg preflight_integrated_features
+                prepare_install_acme_account preflight_xhttp_cdn setup_swap prepare_base_os verify_base_os
+                cleanup_adguard clean_previous_install install_packages setup_firewall get_server_ip
+                setup_acme_http get_ssl_certs install_panel install_fake_site configure_nginx configure_xui_db
+                install_clash_sub install_diagnostics tune_system install_backup_tool setup_certificate_renewal
+                systemctl x-ui finish_initial_reboot
+            """.split()
+            stubs = '\n'.join(step + '() { :; }' for step in steps)
+            stubs += '''
+msg_warn() { :; }
+msg_err() { echo "$*" >&2; }
+select_dot() { INSTALL_AGH_DOT=$FIXTURE_AGH_DOT; }
+show_results() { echo "RESULT:$1:$2:$CORE_RESULT"; }
+health_checks=0
+check_installation() {
+    health_checks=$((health_checks + 1))
+    [[ ${FINAL_CHECK_FAILURE:-n} != y || $health_checks -eq 1 ]]
+}
+'''
+            if feature := options.get('FIXTURE_FEATURE'):
+                state = {'vision': 'VISION', 'amneziawg': 'AWG', 'xhttp_cdn': 'XHTTP_CDN',
+                         'adguard': 'AGH', 'warp_ru': 'WARP', 'initial_client': 'CLIENT'}[feature]
+                stubs += '\ninstall_' + feature + '() { ' + state + '_RESULT=$FEATURE_RESULT; return 1; }'
+            main = function('main').replace('/usr/local/bin/x-ui-backup', str(backup))
+            script = '\n'.join((function('ui_text'), function('prepare_system_dns'), function('install_security'),
+                                writer, main, stubs, 'main'))
+            diagnostics = dict(diag_path='fixture-path', diag_token='fixture-token', mtr_backend_port=12345)
+            try:
+                if options.get('WRITE_FAILURE') == 'y':
+                    root.chmod(0o500)
+                result = subprocess.run(
+                    ['bash', '-eu', '-c', script], capture_output=True, text=True, timeout=15,
+                    env={**os.environ, 'XUIDB': str(database), 'PANEL_STAGE': str(root), 'domain': panel,
+                         'reality_domain': reality, 'PROJECT_SOURCE_SHA': 'a' * 40, 'INSTALL_SECURITY': 'n',
+                         'INSTALL_AGH': 'n', 'FIXTURE_AGH_DOT': options.get('INSTALL_AGH_DOT', 'n'),
+                         **{k: str(v) for k, v in diagnostics.items()}, **options},
+                )
+            finally:
+                root.chmod(0o700)
+            self.assertEqual(result.returncode, code, result.stderr)
+            manifest = root / 'auto-nginx-managed.json'
+            self.assertEqual(manifest.exists(), manifest_expected, result.stderr)
+            if options.get('FIXTURE_DOT') != 'failed_unverified':
+                self.assertIn(f'RESULT:{code}:{int(compatible)}:', result.stdout)
+            if not manifest_expected:
+                return
+            state = json.loads(manifest.read_text())
+            self.assertEqual(state['inbound_roles'], {role: ids[0] for role, ids in identities.items()})
+            self.assertEqual(manifest.stat().st_mode & 0o777, 0o600)
+            if compatible:
+                self.assertEqual(state.get('update_contract'), 1)
+                self.assertEqual(state['host_roles'], {role: ids[1] for role, ids in identities.items()})
+                self.assertEqual(state['diagnostics'], diagnostics)
+                self.assertEqual(state['install_options'], {
+                    'adguard_dot': options.get('INSTALL_AGH_DOT') == 'y',
+                    'security': options.get('INSTALL_SECURITY') == 'y',
+                })
+            else:
+                for key in ('update_contract', 'host_roles', 'diagnostics', 'install_options'):
+                    self.assertNotIn(key, state)
+
     def test_clash_profile_preserves_reality_and_grpc_overrides(self):
         template = (Path(__file__).resolve().parents[1] / 'assets/clash/clash.yaml').read_text()
         expressions = re.findall(r"^        - '(.+)'$", template, re.M)

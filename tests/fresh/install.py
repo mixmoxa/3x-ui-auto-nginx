@@ -211,6 +211,7 @@ def install(scenario, ref, upstream=None):
             assert 'nginx-full' in private and 'no installation candidate' in private.lower()
             assert 'Installation Result' not in private, 'Mandatory failure displayed success summary'
             assert not Path('/usr/local/x-ui/x-ui').exists()
+            assert not Path('/etc/x-ui/auto-nginx-managed.json').exists()
         elif scenario in ('restore-source', 'dot-restore-source'):
             assert result.returncode == 0, 'Minimal source installation failed'
             for unit in ('ssh','nginx','x-ui','mtr-backend','certbot.timer'):
@@ -247,6 +248,9 @@ def install(scenario, ref, upstream=None):
                     assert re.search(re.escape(component) + r' +Configured', private)
             else:
                 assert result.returncode != 0, 'Requested DoT outage reported full success'
+                assert 'Installation completed with warnings.' in private
+                assert re.search(r'\[✓\]\s+Core stack\s+Running', private)
+                assert re.search(r'\[✓\]\s+Project Update\s+Available', private)
                 assert 'DoT unavailable; original DNS restored.' in private
                 assert re.search(r'Global DoT +Failed, rolled back / unchanged', private)
                 assert report['components']['fail2ban_configured'] and report['components']['apt_configured']
@@ -261,15 +265,24 @@ def install(scenario, ref, upstream=None):
             marker = Path('/etc/x-ui/auto-nginx-managed.json')
             state = json.loads(marker.read_bytes())
             assert marker.stat().st_mode & 0o777 == 0o600 and marker.stat().st_uid == 0
-            if result.returncode:
-                assert 'update_contract' not in state
-            else:
-                assert state['update_contract'] == 1 and state['source_ref'] == ref
-                assert set(state['host_roles']) == set(state['inbound_roles']) - {'amneziawg','xhttp_cdn'}
-                with sqlite3.connect('/etc/x-ui/x-ui.db') as db:
-                    for role, hid in state['host_roles'].items():
-                        assert db.execute('SELECT inbound_id FROM hosts WHERE id=?',(hid,)).fetchone() == (state['inbound_roles'][role],)
-                assert state['diagnostics']['mtr_backend_port'] > 0 and state['diagnostics']['diag_token']
+            assert type(state['update_contract']) is int and state['update_contract'] == 1
+            assert state['source_ref'] == ref
+            assert set(state['host_roles']) == set(state['inbound_roles']) - {'amneziawg','xhttp_cdn'}
+            with sqlite3.connect('/etc/x-ui/x-ui.db') as db:
+                for role, hid in state['host_roles'].items():
+                    assert db.execute('SELECT inbound_id FROM hosts WHERE id=?',(hid,)).fetchone() == (state['inbound_roles'][role],)
+            assert state['diagnostics']['mtr_backend_port'] > 0 and state['diagnostics']['diag_token']
+            if scenario == 'dot-outage':
+                assert state['install_options'] == {'adguard_dot': False, 'security': True}
+                assert set(state['inbound_roles']) == {'reality', 'xhttp', 'hysteria2'}
+                assert not any(state['features'].values())
+                diag = state['diagnostics']
+                assert type(diag['mtr_backend_port']) is int
+                assert re.fullmatch(r'/net-[A-Za-z0-9]{16}/', diag['diag_path'])
+                assert re.fullmatch(r'[A-Za-z0-9]{16}', diag['diag_token'])
+                assert f'--port {diag["mtr_backend_port"]}' in Path('/etc/systemd/system/mtr-backend.service').read_text()
+                panel_nginx = Path('/etc/nginx/sites-available/panel.example.test').read_text()
+                assert f'diag_key={diag["diag_token"]}; Path={diag["diag_path"]};' in panel_nginx
         report['passed'] = True
     finally:
         (ROOT/'install-result.json').write_text(json.dumps(report))

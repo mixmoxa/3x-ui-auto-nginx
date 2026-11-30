@@ -183,7 +183,9 @@ else: sys.exit(1)
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         panel=object.__new__(module.Panel)
         with patch.object(panel,'request',side_effect=[{'obj':{'id':42,'protocol':'invalid'}},{'success':True}]) as request:
-            with self.assertRaises(ValueError):panel.create('panel.example.com')
+            with self.assertRaises(module.ConfigureFailure) as failure:
+                panel.create('panel.example.com')
+            self.assertEqual(failure.exception.status, 'failed_rolled_back')
             self.assertEqual(request.call_args.args,('panel/api/inbounds/del/42',{}))
             body=request.call_args_list[0].args[1]
             self.assertEqual((body['port'],body['tag'],body['settings']),(8443,'inbound-8443-udp',{}))
@@ -193,6 +195,36 @@ else: sys.exit(1)
             request.assert_called_once_with('panel/api/inbounds/del/42',{})
             self.assertEqual(run.call_args.args[0],['ufw','allow','8443/udp'])
             self.assertEqual(run.call_count,1)
+
+    def test_api_rejection_and_uncertain_create_are_distinct(self):
+        from test_integrated_features import helper
+        from unittest.mock import patch
+
+        awg = helper('amneziawg')
+        panel = object.__new__(awg.Panel)
+        for reply in ([], [{'tag': 'inbound-8443-udp', 'protocol': 'amneziawg', 'port': 8443}]):
+            with patch.object(panel, 'request', side_effect=[awg.PanelRejected('rejected'), {'obj': reply}]) as api:
+                expected = awg.PanelRejected if reply else awg.ConfigureFailure
+                with self.assertRaises(expected) as failure:
+                    panel.create('panel.example.com')
+                if not reply:
+                    self.assertEqual(failure.exception.status, 'failed_unchanged')
+                self.assertEqual([call.args[0] for call in api.call_args_list],
+                                 ['panel/api/inbounds/add', 'panel/api/inbounds/list'])
+        # The server may have saved the inbound before losing the response.
+        # An uncertain request does not authorize deleting a matching row.
+        persisted = []
+
+        def lose_response(path, data):
+            self.assertEqual(path, 'panel/api/inbounds/add')
+            persisted.append(dict(data, id=42))
+            raise TimeoutError('lost response')
+
+        with patch.object(panel, 'request', side_effect=lose_response) as api:
+            with self.assertRaises(TimeoutError):
+                panel.create('panel.example.com')
+            self.assertEqual([call.args[0] for call in api.call_args_list], ['panel/api/inbounds/add'])
+            self.assertEqual([row['id'] for row in persisted], [42])
 
     def test_decline_does_not_configure_or_show_warning(self):
         main=function('main')
@@ -229,8 +261,8 @@ else: sys.exit(1)
 
     def test_summary_describes_configuration_without_claiming_listener(self):
         helpers='\n'.join(function(n) if n == 'show_results' else '' for n in ('show_results',))
-        messages='msg_ok() { printf "\\033[32m%s\\033[0m\\n" "$*"; }; msg_warn() { printf "\\033[33m%s\\033[0m\\n" "$*"; }; msg_inf() { echo "$*"; }; ufw() { echo "Status: active"; };'
-        for state in ('configured','failed','not_requested'):
+        messages='msg_ok() { printf "\\033[32m%s\\033[0m\\n" "$*"; }; msg_warn() { printf "\\033[33m%s\\033[0m\\n" "$*"; }; msg_err() { echo "$*"; }; msg_inf() { echo "$*"; }; ufw() { echo "Status: active"; };'
+        for state in ('configured','failed_unchanged','failed_rolled_back','failed_unverified','not_requested'):
             result=subprocess.run(['bash','-c',messages+helpers+'; show_results'],text=True,capture_output=True,
                 env={**os.environ,'AWG_RESULT':state,'domain':'panel.example.com','reality_domain':'reality.example.com',
                      'panel_path':'fixture','config_username':'user','config_password':'password'})
@@ -240,7 +272,13 @@ else: sys.exit(1)
             elif state == 'configured':
                 self.assertIn('Configured (UDP/8443)',lines[0]);self.assertIn('\x1b[32m',lines[0])
             else:
-                self.assertIn('Not configured',lines[0]);self.assertIn('\x1b[33m',lines[0])
+                status = {
+                    'failed_unchanged': 'Not configured',
+                    'failed_rolled_back': 'Failed — rolled back',
+                    'failed_unverified': 'Failed — rollback not verified',
+                }
+                self.assertIn(status[state], lines[0])
+                self.assertNotIn('[✓]', lines[0])
             self.assertRegex(result.stdout, r'Password: +password')
 
     def test_api_credentials_use_stdin_and_private_temporary_state(self):

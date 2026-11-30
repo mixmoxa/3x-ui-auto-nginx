@@ -545,6 +545,10 @@ def fresh_acceptance(ref, group='all'):
         install('dot-outage', ref)
         phase = 'DoT-outage-core-consumers'
         invoke('checks.transports(vision=False, ws_grpc=False)', 'partial-transports', 240)
+        phase = 'DoT-outage-in-place-update'
+        invoke('__import__("update").dot_outage_update()', 'partial-update', 690, tty=True)
+        phase = 'DoT-outage-updated-consumers'
+        invoke('checks.transports(vision=False, ws_grpc=False)', 'updated-partial-transports', 240)
         poweroff()
 
 
