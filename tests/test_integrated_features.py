@@ -1046,13 +1046,15 @@ sysctl() {
 
     def test_dns_routes_preserve_interface_policy_and_warn(self):
         security = helper('security')
-        dns='Global: 1.1.1.1#one.one.one.one 1.0.0.1#one.one.one.one 8.8.8.8#dns.google 8.8.4.4#dns.google\nLink 2 (eth0): 10.0.0.1'
+        dns=json.dumps([{'Server': address, 'Type': 'system'} for address in (
+            '1.1.1.1#one.one.one.one','1.0.0.1#one.one.one.one','8.8.8.8#dns.google','8.8.4.4#dns.google')]
+            + [{'Server': '10.0.0.1', 'Type': 'link', 'Interface': 'eth0', 'InterfaceIndex': 2}])
         for domains in ('Link 2 (eth0): tech0.ru', 'Link 3 (vpn): ~corp.example', 'Link 3 (vpn): ~.'):
             with self.subTest(domains=domains):
                 calls=[]
                 def command(*args,**kwargs):
                     calls.append(args)
-                    if args==('resolvectl','dns'): return dns
+                    if args==('resolvectl','--json=short','show-server-state'): return dns
                     if args==('resolvectl','domain'): return domains
                     if args==('resolvectl','status'): return 'DefaultRoute setting: yes'
                     if args[0]=='busctl': return 's "yes"'
@@ -1176,10 +1178,43 @@ show_results() { echo "FINAL:$DOT_RESULT:$F2BAN_RESULT:$APT_RESULT:$config_usern
         with patch.object(security,'command',side_effect=command), self.assertRaisesRegex(ValueError,'Invalid SSH configuration'):
             security.verify_fail2ban([22])
 
-    def test_effective_dot_native_dns_output_wraps_long_server_list(self):
+    def test_effective_dot_distinguishes_system_dns_from_link_and_fallback(self):
         security = helper('security')
-        output = 'Global: 1.1.1.1#one.one.one.one 1.0.0.1#one.one.one.one 8.8.8.8#dns.google\n        8.8.4.4#dns.google\nLink 2 (eth0): 10.0.0.1'
-        self.assertEqual(security.global_servers(output), ['1.1.1.1#one.one.one.one','1.0.0.1#one.one.one.one','8.8.8.8#dns.google','8.8.4.4#dns.google'])
+        expected = ['1.1.1.1#one.one.one.one','1.0.0.1#one.one.one.one',
+                    '8.8.8.8#dns.google','8.8.4.4#dns.google']
+        system = [{'Server': address, 'Type': 'system'} for address in expected]
+        local_link = {'Server': '127.0.0.1', 'Type': 'link', 'Interface': 'eth0', 'InterfaceIndex': 2}
+        local_v6 = {'Server': '[::1]:5353', 'Type': 'link', 'Interface': 'vpn', 'InterfaceIndex': 3}
+        fallback = {'Server': '9.9.9.9', 'Type': 'fallback'}
+        cases = (
+            ('normal', system, True),
+            ('loopback link', system + [local_link], True),
+            ('multiple foreign servers', system + [local_link, local_v6, fallback], True),
+            ('extra global loopback', system + [local_link, {'Server': '127.0.0.1', 'Type': 'system'}], False),
+            ('extra global server', system + [{'Server': '9.9.9.9', 'Type': 'system'}], False),
+            ('wrong TLS name', [{'Server': '1.1.1.1#wrong.example', 'Type': 'system'}] + system[1:], False),
+            ('wrong port', [{'Server': '1.1.1.1:53#one.one.one.one', 'Type': 'system'}] + system[1:], False),
+            ('missing global', system[1:] + [local_link], False),
+            ('link cannot replace global', system[1:] + [dict(local_link, Server=expected[0])], False),
+            ('fallback cannot replace global', system[1:] + [dict(fallback, Server=expected[0])], False),
+        )
+        for name, state, valid in cases:
+            with self.subTest(name=name):
+                def command(*args, **kwargs):
+                    if args[0] == 'busctl': return 's "yes"'
+                    if args == ('resolvectl', '--json=short', 'show-server-state'):
+                        return json.dumps(state)
+                    # Original resolvectl output for the reported VPS, to reproduce
+                    # the false rejection by the old global-list comparison.
+                    if args == ('resolvectl', 'dns'):
+                        return 'Global: ' + ' '.join(expected) + ' 127.0.0.1\nLink 2 (eth0): 127.0.0.1'
+                    return ''
+                with patch.object(security, 'command', side_effect=command):
+                    if valid:
+                        security.verify_dns()
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'Effective TLS names/DNS servers differ'):
+                            security.verify_dns()
 
     def test_vision_domain_stream_and_plaintext_fallback(self):
         vision = helper('vision')

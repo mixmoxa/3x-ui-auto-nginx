@@ -973,6 +973,13 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
                     self.assertIn('yes',run('resolvectl','default-route','xui-test'))
                     self.assertIsNone(agh.poll())
                     self.assertEqual({p:p.read_bytes() for p in before},before)
+                # A provider's loopback DNS is a link server, not a global DNS.
+                run('resolvectl','dns','xui-test','127.0.0.1')
+                before_tls=len(seen)
+                security.verify_dns()
+                self.assertGreater(len(seen),before_tls,'No actual TLS DNS query with retained loopback link DNS')
+                self.assertIn('127.0.0.1',run('resolvectl','dns','xui-test'))
+                self.assertIsNone(agh.poll())
                 run('resolvectl','revert','xui-test')
                 print('REAL AdGuard Home HTTPS upstream + global DoT / provider search / VPN route preservation: PASS',flush=True)
                 # A controlled failure of the real Fail2ban restart must

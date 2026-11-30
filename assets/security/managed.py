@@ -19,9 +19,11 @@ import tempfile
 import time
 
 MARKER = '# Managed by 3x-ui Auto Nginx: VPS Security\n'
-DOT = MARKER + '''[Resolve]
+DOT_SERVERS = ('1.1.1.1#one.one.one.one', '1.0.0.1#one.one.one.one',
+               '8.8.8.8#dns.google', '8.8.4.4#dns.google')
+DOT = MARKER + f'''[Resolve]
 DNS=
-DNS=1.1.1.1#one.one.one.one 1.0.0.1#one.one.one.one 8.8.8.8#dns.google 8.8.4.4#dns.google
+DNS={' '.join(DOT_SERVERS)}
 FallbackDNS=
 Domains=
 Domains=~.
@@ -108,9 +110,9 @@ def apt_origins(dump):
 
 
 def global_servers(dns):
-    # resolvectl wraps its global server list on narrow/noninteractive consoles.
-    global_block = re.search(r'^Global:\s*(.*?)(?=^Link |\Z)', dns, re.M | re.S)
-    return global_block[1].split() if global_block else []
+    # resolvectl dns merges loopback link servers into Global. The JSON server
+    # state preserves the actual system/link/fallback classification (systemd 255+).
+    return tuple(server['Server'] for server in json.loads(dns) if server['Type'] == 'system')
 
 
 def preflight(root=Path('/'), files=FILES, services=SERVICES):
@@ -284,9 +286,8 @@ def verify_dns():
                    '/org/freedesktop/resolve1', 'org.freedesktop.resolve1.Manager', 'DNSOverTLS')
     if mode != 's "yes"':
         raise ValueError('Effective global DNSOverTLS is not strict')
-    dns = command('resolvectl', 'dns')
-    global_dns = global_servers(dns)
-    if global_dns != ['1.1.1.1#one.one.one.one', '1.0.0.1#one.one.one.one', '8.8.8.8#dns.google', '8.8.4.4#dns.google']:
+    dns = command('resolvectl', '--json=short', 'show-server-state')
+    if global_servers(dns) != DOT_SERVERS:
         raise ValueError('Effective TLS names/DNS servers differ')
     command('resolvectl', 'flush-caches')
     # Check resolver functionality without removing provider/VPN DNS policy.
