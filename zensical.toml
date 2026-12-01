@@ -18,6 +18,7 @@ nav = [
     # Остальные пункты в русском алфавитном порядке.
     { "Балансировщик и резервный VPS" = "guides/balancer.md" },
     { "Безопасность VPS" = "guides/security.md" },
+    { "Добавляем второй VPS в качестве узла" = "guides/nodes.md" },
     { "Добавляем исходящий сервер" = "guides/import-reality.md" },
     { "Каскад из двух VPS" = "guides/cascade.md" },
     { "Ключи SSH" = "guides/ssh-keys.md" },
