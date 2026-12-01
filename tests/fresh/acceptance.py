@@ -1,10 +1,12 @@
 """Disk-based Ubuntu and Debian acceptance with native services and consumers."""
 import ast
+from contextlib import nullcontext, suppress
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import socket
 import subprocess
 import threading
@@ -17,7 +19,7 @@ from kvm import preflight
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
 from diagnostics import (
     PANEL_RESTORE_EVENTS, agh_operation_failure, awg_transfer_failure, dot_restore_package_report,
-    public_service_diagnostics, restore_failure, update_base_failure,
+    domain_failure_log, public_service_diagnostics, restore_failure, update_base_failure, update_recovery_evidence,
 )
 
 ROOT = Path('/pilot')
@@ -27,6 +29,7 @@ processes = []
 vm = None
 phase = 'prepare'
 report = {}
+GUEST_EVIDENCE_READY = 'CI Fresh evidence reset'
 
 
 def launch(args, name, env=None):
@@ -54,25 +57,52 @@ def failure_location(output):
         report['failure_location'] = name.decode()+'.py:'+line.decode()
 
 
+def record_failure(error):
+    report['result'] = 'FAIL'
+    report.setdefault('failure_phase', phase)
+    report.setdefault('error_class', type(error).__name__)
+    with suppress(Exception):
+        if 'failure_location' not in report:
+            for frame in reversed(traceback.extract_tb(error.__traceback__)):
+                if frame.filename == __file__:
+                    report['failure_location'] = f'acceptance.py:{frame.lineno}'
+                    break
+        (ROOT/'failure.private.log').write_text(''.join(traceback.format_exception(error)))
+
+
+def guest_call(operation, code, timeout, tty=False):
+    # A phase can issue several invocations. Its result belongs to the last one.
+    for suffix in ('', '_seconds', '_dns_probes'):
+        report.pop(phase+suffix, None)
+    try:
+        result = ssh('python3 -c '+shlex.quote(code), timeout, tty=tty)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        category = 'timeout' if isinstance(error, subprocess.TimeoutExpired) else 'launch-error'
+        report.update(failure_phase=phase, failure_operation=operation, failure_category=category)
+        raise
+    if result.returncode:
+        report.update(failure_phase=phase, failure_operation=operation,
+                      failure_category='guest-exit', failure_exit=result.returncode)
+        failure_location(result.stdout+result.stderr)
+    with suppress(OSError) if result.returncode else nullcontext():
+        (ROOT/(phase+'.private.log')).write_bytes(result.stdout+result.stderr)
+    return result, GUEST_EVIDENCE_READY.encode() in result.stdout.splitlines()
+
+
+def read_guest_diagnostics(path):
+    with suppress(Exception):
+        evidence = ssh('cat /root/pilot/'+path, 15)
+        if evidence.returncode == 0:
+            return evidence.stdout.decode(errors='replace')
+    return None
+
+
 def update_recovery_results(output):
     results = dict.fromkeys(('candidate', 'nginx', 'start', 'kill'), 'NOT RUN')
     pattern = rb'^CI Update recovery (candidate|nginx|start|kill): (PASS|FAIL)\r?$'
     for name, status in re.findall(pattern, output, re.M):
         results[name.decode()] = status.decode()
     return results
-
-
-def update_recovery_evidence(output):
-    faults = rb'(candidate|nginx|start|kill|certbot)'
-    phases = rb'prepared|draining|switching|start_intent|compare_target|rollback|target_retained|old_ready|verified|committed'
-    frame = rb'(?:managed|database|resources|update)\.py:[0-9]+'
-    evidence = {}
-    for kind, pattern in ((b'journal', rb'(?:'+phases+rb')'),
-                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}')):
-        prefix = rb'^CI Update '+kind+b' '+faults+rb': ('+pattern+rb')\r?$'
-        for fault, value in re.findall(prefix, output, re.M):
-            evidence.setdefault(fault.decode(), {})[kind.decode()] = value.decode()
-    return evidence
 
 
 def boot():
@@ -121,11 +151,11 @@ def invoke(expression, result_name, timeout=180, tty=False):
     # No credentials are passed in argv or printed; all guest stdout stays private.
     code = ('import sys,json;from pathlib import Path;sys.path.insert(0,"/root/pilot");'
             'Path("/root/pilot/dns-diagnostics.jsonl").unlink(missing_ok=True);'
+            f'Path("/root/pilot/{result_name}.json").unlink(missing_ok=True);'
+            f'print({GUEST_EVIDENCE_READY!r},flush=True);'
             'import checks,install;result='+expression+';'
             'Path("/root/pilot/'+result_name+'.json").write_text(json.dumps(result))')
-    import shlex
-    result = ssh('python3 -c '+shlex.quote(code), timeout, tty=tty)
-    (ROOT/(phase+'.private.log')).write_bytes(result.stdout+result.stderr)
+    result, ready = guest_call(result_name, code, timeout, tty)
     if phase == 'debian-restore':
         for message in (
                 'Debian Restore: clean amd64 guest, gpgv absent',
@@ -145,7 +175,7 @@ def invoke(expression, result_name, timeout=180, tty=False):
             report['update_recovery_evidence'] = evidence
         for name, status in cases.items():
             print(f'Update recovery {name}: {status}', flush=True)
-    if phase == 'project-update':
+    if result_name == 'update':
         status = re.search(rb'^CI Update saved profile HTTP: ([1-5][0-9]{2})\r?$', result.stdout, re.M)
         if status:
             report['update_saved_profile_http'] = int(status[1])
@@ -153,27 +183,29 @@ def invoke(expression, result_name, timeout=180, tty=False):
         if 'certbot' in evidence:
             report['update_certbot_failure'] = evidence['certbot']
             print('Update Certbot failure:', evidence['certbot'], flush=True)
-    diagnostics = ssh('cat /root/pilot/dns-diagnostics.jsonl', 15)
-    if diagnostics.returncode == 0:
-        probes = [json.loads(line) for line in diagnostics.stdout.splitlines()]
-        allowed = {'probe','rcode','transaction_id_match','answer_records','expected_a',
-                   'response_length','elapsed_seconds','parse_valid','transport_error'}
-        for probe in probes:
-            assert set(probe) <= allowed and probe['probe'] in ('native_udp','doh_get','doh_post')
-            assert probe['rcode'] is None or type(probe['rcode']) is int and 0 <= probe['rcode'] <= 15
-            for key in ('transaction_id_match','expected_a','parse_valid'):
-                assert type(probe[key]) is bool
-            for key in ('answer_records','response_length','elapsed_seconds'):
-                assert type(probe[key]) in (int, float) and probe[key] >= 0
-            if 'transport_error' in probe: assert type(probe['transport_error']) is bool
-        report[phase+'_dns_probes'] = probes
+    if ready:
+        # Keep the existing validation on success, without masking a guest failure.
+        with suppress(Exception) if result.returncode else nullcontext():
+            diagnostics = ssh('cat /root/pilot/dns-diagnostics.jsonl', 15)
+            if diagnostics.returncode == 0:
+                probes = [json.loads(line) for line in diagnostics.stdout.splitlines()]
+                allowed = {'probe','rcode','transaction_id_match','answer_records','expected_a',
+                           'response_length','elapsed_seconds','parse_valid','transport_error'}
+                for probe in probes:
+                    assert set(probe) <= allowed and probe['probe'] in ('native_udp','doh_get','doh_post')
+                    assert probe['rcode'] is None or type(probe['rcode']) is int and 0 <= probe['rcode'] <= 15
+                    for key in ('transaction_id_match','expected_a','parse_valid'):
+                        assert type(probe[key]) is bool
+                    for key in ('answer_records','response_length','elapsed_seconds'):
+                        assert type(probe[key]) in (int, float) and probe[key] >= 0
+                    if 'transport_error' in probe: assert type(probe['transport_error']) is bool
+                report[phase+'_dns_probes'] = probes
     if result.returncode:
-        failure_location(result.stdout+result.stderr)
-        if (phase in ('restore-before-domains', 'native-agh-update')
+        if (ready and phase in ('restore-before-domains', 'native-agh-update')
                 and b'CI Pre-Change Domains Restore failed' in result.stdout.splitlines()):
-            private = ssh('cat /root/pilot/restore-before-domains.private.log', 15)
-            if private.returncode == 0:
-                stage, reason = restore_failure(private.stdout.decode(errors='replace'))
+            private = read_guest_diagnostics('restore-before-domains.private.log')
+            if private is not None:
+                stage, reason = restore_failure(private)
                 report['restore_before_domains_failure'] = dict(stage=stage, reason=reason)
                 print(f'Pre-Change Domains Restore failure: {stage} / {reason}', flush=True)
             for event, milliseconds in re.findall(rb'^CI Restore service event: ([a-z-]+) ([0-9]{1,7})\r?$',
@@ -183,13 +215,17 @@ def invoke(expression, result_name, timeout=180, tty=False):
         if phase == 'native-agh-update':
             failed_operation = agh_operation_failure(result.stdout)
             if failed_operation:
-                name, code = failed_operation
-                report['agh_operation_failure'] = dict(name=name, exit_code=code)
-                print(f'AGH operation failed: {name} exit={code}', flush=True)
-                if name == 'restore-historical':
-                    historical = ssh('cat /root/pilot/agh-update-acceptance/restore-historical.private.log', 15)
-                    if historical.returncode == 0:
-                        stage, reason = restore_failure(historical.stdout.decode(errors='replace'))
+                name, exit_code = failed_operation
+                if exit_code is None:
+                    report['agh_operation_failure'] = dict(name=name, category='timeout')
+                    print(f'AGH operation timed out: {name}', flush=True)
+                else:
+                    report['agh_operation_failure'] = dict(name=name, exit_code=exit_code)
+                    print(f'AGH operation failed: {name} exit={exit_code}', flush=True)
+                if ready and name == 'restore-historical':
+                    historical = read_guest_diagnostics('agh-update-acceptance/restore-historical.private.log')
+                    if historical is not None:
+                        stage, reason = restore_failure(historical)
                         print(f'AGH historical Restore failure: {stage} / {reason}', flush=True)
             for detail in public_service_diagnostics(result.stdout+result.stderr):
                 print(phase+' '+detail, flush=True)
@@ -197,7 +233,12 @@ def invoke(expression, result_name, timeout=180, tty=False):
             awg = awg_transfer_failure(result.stdout)
             if awg:
                 report['awg_transfer_failure'] = awg
-                print('AWG transfer failure:', awg, flush=True)
+                print('::notice title=Full Fresh AWG::'+json.dumps(awg), flush=True)
+        if result_name == 'target-retained-idle':
+            evidence = update_recovery_evidence(result.stdout+b'\n'+result.stderr)
+            if idle := evidence.get('idle-after-start'):
+                report['update_idle_failure'] = idle
+                print('::notice title=Full Fresh idle-after-start::'+json.dumps(idle), flush=True)
         if phase == 'dot-clean-target':
             failure = re.search(rb'^DoT Restore failure stage: (manager|preflight|packages|archive|replace|startup|health|unknown)\r?$', result.stdout, re.M)
             if failure:
@@ -206,59 +247,87 @@ def invoke(expression, result_name, timeout=180, tty=False):
                     packages = dot_restore_package_report(result.stdout)
                     if packages is not None:
                         report['dot_restore_package_diagnostics'] = packages
-        if phase in ('change-domains', 'dot-change-panel', 'native-agh-update'):
-            private = ssh('cat /root/pilot/domains-[123].private.log', 15)
-            if private.returncode == 0:
-                failure = domain_failure(private.stdout.decode(errors='replace'), (REPO/'assets/domains/managed.py').read_text())
-                if failure is not None: report[phase+'_failure'] = failure
+        if ready and phase in ('change-domains', 'dot-change-panel', 'native-agh-update'):
+            log = domain_failure_log(result.stdout+b'\n'+result.stderr)
+            if log and (private := read_guest_diagnostics(log)) is not None:
+                with suppress(Exception):
+                    failure = domain_failure(private, (REPO/'assets/domains/managed.py').read_text())
+                    if failure is not None:
+                        report[phase+'_failure'] = failure
         raise AssertionError('Guest phase failed; private output is not published')
-    data = ssh('cat /root/pilot/'+result_name+'.json', 15)
-    if data.returncode:
-        raise AssertionError('Guest result unavailable')
-    values = json.loads(data.stdout)
-    assert isinstance(values, dict) and values and all(v is True for v in values.values())
-    if phase == 'update-failure-and-recovery':
-        assert all(status == 'PASS' for status in cases.values()), 'Update recovery case results incomplete'
+    try:
+        assert ready, 'Guest evidence reset was not confirmed'
+        data = ssh('cat /root/pilot/'+result_name+'.json', 15)
+        assert data.returncode == 0, 'Guest result unavailable'
+        values = json.loads(data.stdout)
+        assert isinstance(values, dict) and values and all(v is True for v in values.values())
+        if phase == 'update-failure-and-recovery':
+            assert all(status == 'PASS' for status in cases.values()), 'Update recovery case results incomplete'
+    except (OSError, subprocess.SubprocessError, ValueError, AssertionError):
+        report.update(failure_operation=result_name, failure_category='invalid-result')
+        raise
     report[phase] = 'PASS'
     report[phase+'_seconds'] = round(time.monotonic()-started, 2)
     print(phase+': PASS', flush=True)
 
 
 def install(scenario, ref, *, update_base=False):
-    import shlex
-    code = 'import sys;sys.path.insert(0,"/root/pilot");import install;install.install('+repr(scenario)+','+repr(ref)+')'
-    result = ssh('python3 -c '+shlex.quote(code), 1320)
-    (ROOT/(phase+'.private.log')).write_bytes(result.stdout+result.stderr)
+    code = ('import sys;from pathlib import Path;sys.path.insert(0,"/root/pilot");'
+            'Path("/root/pilot/install-result.json").unlink(missing_ok=True);'
+            'Path("/root/pilot/installer.raw.log").unlink(missing_ok=True);'
+            'Path("/root/pilot/api-restarts.metrics").unlink(missing_ok=True);'
+            f'print({GUEST_EVIDENCE_READY!r},flush=True);'
+            'import install;install.install('+repr(scenario)+','+repr(ref)+')')
+    operation = 'install-'+scenario
+    result, ready = guest_call(operation, code, 1320)
+    if result.returncode and scenario == 'dot-outage':
+        for detail in public_service_diagnostics(result.stderr):
+            print(phase+' '+detail, flush=True)
+    if ready:
+        with suppress(Exception):
+            if result.returncode:
+                private = ssh('cat /root/pilot/installer.raw.log', 20)
+                if private.returncode == 0:
+                    output = private.stdout.decode(errors='replace')
+                    if phase == 'install-update-base':
+                        report['update_base_failure'] = update_base_failure(output)
+                    detail = vision_detail(output, (REPO/'assets/vision/managed.py').read_text())
+                    if detail is not None: report[phase+'_vision_detail'] = detail
+                nginx = ssh('tail -n 100 /var/log/nginx/error.log', 20)
+                if nginx.returncode == 0:
+                    report[phase+'_api_nginx_errors'] = api_restart_nginx_errors(nginx.stdout.decode(errors='replace'))
+            metrics = ssh('cat /root/pilot/api-restarts.metrics', 20)
+            if metrics.returncode == 0:
+                report[phase+'_api_restarts'] = api_restart_metrics(metrics.stdout.decode(errors='replace'))
     if result.returncode:
-        failure_location(result.stderr)
-        if scenario == 'dot-outage':
-            for detail in public_service_diagnostics(result.stderr):
-                print(phase+' '+detail, flush=True)
+        if ready:
+            with suppress(Exception):
+                install_result(scenario)
+        raise AssertionError('Unexpected real-main result')
     try:
-        if result.returncode:
-            private = ssh('cat /root/pilot/installer.raw.log', 20)
-            if private.returncode == 0:
-                output = private.stdout.decode(errors='replace')
-                if phase == 'install-update-base':
-                    report['update_base_failure'] = update_base_failure(output)
-                detail = vision_detail(output, (REPO/'assets/vision/managed.py').read_text())
-                if detail is not None: report[phase+'_vision_detail'] = detail
-            nginx = ssh('tail -n 100 /var/log/nginx/error.log', 20)
-            if nginx.returncode == 0:
-                report[phase+'_api_nginx_errors'] = api_restart_nginx_errors(nginx.stdout.decode(errors='replace'))
-        metrics = ssh('cat /root/pilot/api-restarts.metrics', 20)
-        if metrics.returncode == 0:
-            report[phase+'_api_restarts'] = api_restart_metrics(metrics.stdout.decode(errors='replace'))
-    except (OSError, ValueError, SyntaxError, subprocess.TimeoutExpired):
-        pass  # Optional diagnostics must not replace the acceptance result.
+        assert ready, 'Install evidence reset was not confirmed'
+        values = install_result(scenario)
+        assert values['passed'] is True, 'Unexpected real-main result'
+        main_exit, main_seconds = values['main_exit'], values['main_seconds']
+        installer = ROOT/'base-installer' if update_base else REPO/'x-ui-latest.sh'
+        assert values['installer_sha256'] == hashlib.sha256(installer.read_bytes()).hexdigest()
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, AssertionError):
+        report.update(failure_operation=operation, failure_category='invalid-result')
+        raise
+    report[phase] = 'PASS'
+    print(f'{phase}: PASS (main exit {main_exit}, {main_seconds}s)', flush=True)
+
+
+def install_result(scenario):
     data = ssh('cat /root/pilot/install-result.json', 20)
     if data.returncode:
         raise AssertionError('Install result unavailable')
     values = json.loads(data.stdout)
+    assert isinstance(values, dict), 'Invalid install result'
     (ROOT/(phase+'-result.json')).write_bytes(data.stdout)
     vision = values.get('vision_failure')
     if vision is not None:
-        assert set(vision) == {'stage','exit_code','rollback'}
+        assert isinstance(vision, dict) and set(vision) == {'stage','exit_code','rollback'}
         assert vision['stage'] in set(VISION_STAGES.values()) | {'unknown'}
         assert type(vision['exit_code']) is int and 0 <= vision['exit_code'] <= 999
         assert vision['rollback'] in ('failed_rolled_back','failed_unverified','unknown')
@@ -281,11 +350,7 @@ def install(scenario, ref, *, update_base=False):
         assert all(type(v) is bool for v in evidence.values())
         report[phase+'_dependencies'] = evidence
         print(phase+' dependencies: '+json.dumps(evidence, sort_keys=True), flush=True)
-    assert result.returncode == 0 and values['passed'] is True, 'Unexpected real-main result'
-    installer = ROOT/'base-installer' if update_base else REPO/'x-ui-latest.sh'
-    assert values['installer_sha256'] == hashlib.sha256(installer.read_bytes()).hexdigest()
-    report[phase] = 'PASS'
-    print(phase+': PASS (main exit '+str(values['main_exit'])+', '+str(values['main_seconds'])+'s)', flush=True)
+    return values
 
 
 def fresh_disk():
@@ -585,36 +650,37 @@ if __name__ == '__main__':
             fresh_acceptance(ref, group)
         report['result'] = 'PASS'
     except Exception as error:
-        (ROOT/'failure.private.log').write_text(traceback.format_exc())
-        report['result'] = 'FAIL'
-        report['error_class'] = type(error).__name__
+        record_failure(error)
         print(phase+': FAIL; private logs/images are never uploaded', flush=True)
         raise SystemExit(1)
     finally:
         sampling.set()
         sampler.join(timeout=2)
         for process in reversed(processes):
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
-        peak = Path('/sys/fs/cgroup/memory.peak')
-        if peak.exists():
-            report['container_peak_bytes'] = int(peak.read_text())
-        events = Path('/sys/fs/cgroup/memory.events')
-        if events.exists():
-            counters = dict(line.split() for line in events.read_text().splitlines())
-            report['container_oom_events'] = {key:int(counters[key]) for key in ('oom','oom_kill') if key in counters}
-        for filename in ('cpu.max', 'memory.max'):
-            path = Path('/sys/fs/cgroup')/filename
-            if path.exists(): report['container_'+filename.replace('.', '_')] = path.read_text().strip()
-        cpu = Path('/sys/fs/cgroup/cpu.stat')
-        if cpu.exists():
-            counters = dict(line.split() for line in cpu.read_text().splitlines())
-            report['container_cpu_throttling'] = {k:int(counters[k]) for k in ('nr_periods','nr_throttled','throttled_usec') if k in counters}
-        report['total_seconds'] = round(time.time()-float((ROOT/'started').read_text()), 2)
-        (ROOT/'summary.json').write_text(json.dumps(report))
+            with suppress(OSError, subprocess.SubprocessError) if report.get('result') == 'FAIL' else nullcontext():
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+        with suppress(OSError, ValueError, KeyError):
+            peak = Path('/sys/fs/cgroup/memory.peak')
+            if peak.exists():
+                report['container_peak_bytes'] = int(peak.read_text())
+            events = Path('/sys/fs/cgroup/memory.events')
+            if events.exists():
+                counters = dict(line.split() for line in events.read_text().splitlines())
+                report['container_oom_events'] = {key:int(counters[key]) for key in ('oom','oom_kill') if key in counters}
+            for filename in ('cpu.max', 'memory.max'):
+                path = Path('/sys/fs/cgroup')/filename
+                if path.exists(): report['container_'+filename.replace('.', '_')] = path.read_text().strip()
+            cpu = Path('/sys/fs/cgroup/cpu.stat')
+            if cpu.exists():
+                counters = dict(line.split() for line in cpu.read_text().splitlines())
+                report['container_cpu_throttling'] = {k:int(counters[k]) for k in ('nr_periods','nr_throttled','throttled_usec') if k in counters}
+            report['total_seconds'] = round(time.time()-float((ROOT/'started').read_text()), 2)
+        with suppress(OSError) if report.get('result') == 'FAIL' else nullcontext():
+            (ROOT/'summary.json').write_text(json.dumps(report))
         print(json.dumps(report, sort_keys=True), flush=True)

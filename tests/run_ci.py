@@ -162,9 +162,18 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--check-completeness', action='store_true')
     mode.add_argument('--suite', choices=SUITES)
+    parser.add_argument('--test', action='append', metavar='ID',
+                        help='exact module.Class or module.Class.method (repeatable)')
     parser.add_argument('--root-shard', type=int, choices=range(1, 6))
     parser.add_argument('--integration-shard', type=int, choices=range(1, 4))
     args = parser.parse_args()
+    if args.test:
+        if args.suite is None:
+            parser.error('--test requires --suite')
+        if args.root_shard is not None or args.integration_shard is not None:
+            parser.error('--test cannot be combined with a shard')
+        if any(not identifier.strip() for identifier in args.test):
+            parser.error('Empty test ID')
     if args.root_shard is not None and args.suite != 'root':
         parser.error('--root-shard requires --suite root')
     if args.integration_shard is not None and args.suite != 'integration':
@@ -181,6 +190,19 @@ def main():
     if args.check_completeness:
         return 0
     tests = suites[args.suite]
+    if args.test:
+        requested = set(args.test)
+        matched = set()
+        selected = []
+        for test in tests:
+            identifier = test.id()
+            selectors = requested & {identifier, identifier.rsplit('.', 1)[0]}
+            if selectors:
+                matched.update(selectors)
+                selected.append(test)
+        if unmatched := requested - matched:
+            parser.error(f'Unknown test ID in suite {args.suite}: {", ".join(sorted(unmatched))}')
+        tests = selected
     if args.root_shard is not None:
         tests = root_shards(tests)[args.root_shard - 1]
         print(f'ROOT SHARD {args.root_shard}/5: {len(tests)} tests', flush=True)

@@ -63,10 +63,10 @@ def agh_operation_failure(output):
     match = re.search(
         rb'^CI AGH operation failure: '
         rb'(enable-stopped|enable-first|enable-repeat|restore-historical|enable-after-restore|signed-updated-health)'
-        rb' (-?[0-9]{1,3})\r?$', output, re.M,
+        rb' (-?[0-9]{1,3}|timeout)\r?$', output, re.M,
     )
     if match:
-        return match[1].decode(), int(match[2])
+        return match[1].decode(), None if match[2] == b'timeout' else int(match[2])
     return None
 
 
@@ -77,8 +77,34 @@ def awg_transfer_failure(output):
     )
     if match:
         status, received, expected, running = map(int, match.groups())
-        return dict(curl_exit=status, body_bytes=received, expected_bytes=expected, client_alive=bool(running))
+        evidence = dict(curl_exit=status, body_bytes=received, expected_bytes=expected, client_alive=bool(running))
+        context = re.search(
+            rb'^CI AWG context: (standalone|before-domains|historical-agh|enabled-agh|signed-agh)'
+            rb' socks=(connected|incomplete|unknown) http=(000|[1-5][0-9]{2})'
+            rb' origin=(ok|failed) owner=(ok|failed|unknown) client-xray=(running|missing|unknown)\r?$',
+            output, re.M,
+        )
+        if context:
+            restore, socks, http, origin, owner, client = (part.decode() for part in context.groups())
+            evidence.update(restore=restore, socks=socks, http_status=int(http), origin=origin,
+                            owner=owner, client_xray=client)
+        return evidence
     return None
+
+
+def update_recovery_evidence(output):
+    faults = rb'(candidate|nginx|start|kill|certbot|idle-after-start)'
+    phases = rb'before-journal|prepared|draining|switching|start_intent|compare_target|rollback|target_retained|old_ready|verified|committed'
+    frame = rb'(?:managed|database|resources|update)\.py:[0-9]{1,6}'
+    evidence = {}
+    for kind, pattern in ((b'journal', rb'(?:'+phases+rb')'),
+                          (b'trace', frame+rb'(?:,'+frame+rb'){0,5}'),
+                          (b'exit', rb'-?[0-9]{1,3}'),
+                          (b'reason', rb'(?:xray-rejected|sqlite-not-open|other)')):
+        prefix = rb'^CI Update '+kind+b' '+faults+rb': ('+pattern+rb')\r?$'
+        for fault, value in re.findall(prefix, output, re.M):
+            evidence.setdefault(fault.decode(), {})[kind.decode()] = value.decode()
+    return evidence
 
 
 def restore_failure(text):
@@ -245,6 +271,11 @@ def vision_detail(log, source):
             r'(?:(?:curl|nginx|systemctl|command) exited with -?[0-9]{1,3}(?: \((?:connection refused/unavailable|HTTP error response|request timed out|TLS handshake failed|empty response|connection receive failed|certificate verification failed)\))?|command timed out|OS error \(errno (?:[0-9]{1,3}|None)\))',reason))
         return dict(stage=stage,reason=reason if safe else 'unknown',rollback=rollback)
     return None
+
+
+def domain_failure_log(output):
+    match = re.search(rb'^CI Change Domains failure log: (domains-[123]\.private\.log)\r?$', output, re.M)
+    return match[1].decode() if match else None
 
 
 def domain_failure(log, source):

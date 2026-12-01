@@ -4,6 +4,8 @@
 # Material added by xPROMSx contributors is licensed GPL-3.0-only; inherited material keeps its authors' rights (see THIRD_PARTY_NOTICES.md).
 # Additional attribution terms (GPL-3.0 section 7) apply to material added by xPROMSx contributors: see docs/NOTICE.md
 
+MANAGER_VERSION='(dev)'
+
 # ─── Output helpers ──────────────────────────────────────────────────────────
 # Per invocation only: CLI and sourced helpers always start in English.
 UI_LANG=en
@@ -83,7 +85,17 @@ ui_refuse() {
 }
 ui_title() {
     printf '\n%s\n' '============================================================'
-    msg_inf "  $1"
+    if [[ ${3:-} == centered ]]; then
+        local title=$1 line centered
+        while [[ -n $title ]]; do
+            line=${title:0:60}
+            printf -v centered '%*s%s' "$(((60 - ${#line}) / 2))" '' "$line"
+            msg_inf "$centered"
+            title=${title:60}
+        done
+    else
+        msg_inf "  $1"
+    fi
     if [[ ${2:-0} == 1 ]]; then ui_back '      © xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx'; fi
     printf '%s\n\n' '============================================================'
 }
@@ -91,7 +103,7 @@ ui_section() {
     printf '\n'; msg_inf "  $1"; ui_rule
 }
 ui_header() {
-    ui_title '                   3X-UI AUTO NGINX' "${2:-0}"
+    ui_title "3X-UI AUTO NGINX $MANAGER_VERSION" "${2:-0}" centered
     msg_inf "  $1"; ui_rule
 }
 ui_prompt() {
@@ -204,9 +216,10 @@ check_cpu() {
 # ─── Constants ───────────────────────────────────────────────────────────────
 XUIDB="/etc/x-ui/x-ui.db"
 PROJECT_REF="${XUI_AUTO_REF:-main}"
+PROJECT_STABLE_TAG_PATTERN='v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
 configure_project_source() {
     if [[ "$PROJECT_REF" != main && ! "$PROJECT_REF" =~ ^[a-fA-F0-9]{40}$ &&
-          ! "$PROJECT_REF" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          ! "$PROJECT_REF" =~ ^$PROJECT_STABLE_TAG_PATTERN$ ]]; then
         msg_err 'Invalid XUI_AUTO_REF: use main, an exact 40-hex commit SHA, or a stable vMAJOR.MINOR.PATCH tag.'
         return 1
     fi
@@ -3944,7 +3957,7 @@ PYSTATE
 }
 
 # Resolve mutable sources once and compare this script before fetching code.
-# A release asset differs from source only in its PROJECT_REF default.
+# A release asset differs from source only in the two stamped metadata values.
 pin_project_source() {
     local revision=$PROJECT_REF temporary response mode=${1:-}
     if [[ ! "$revision" =~ ^[a-fA-F0-9]{40}$ ]]; then
@@ -3972,9 +3985,11 @@ pin_project_source() {
         [[ $mode != update ]] || update_fail "$(ui_text 'Cannot fetch x-ui-latest.sh for SHA %s.' 'Не удалось загрузить x-ui-latest.sh для SHA %s.' "$revision")" 2>&3
         return 69
     fi
-    if ! sed '/^PROJECT_REF=/c\PROJECT_REF=normalized' "$temporary/source" > "$temporary/expected" ||
-       ! sed '/^PROJECT_REF=/c\PROJECT_REF=normalized' "${BASH_SOURCE[0]}" > "$temporary/actual" ||
-       ! cmp -s "$temporary/expected" "$temporary/actual"; then
+    if ! LC_ALL=C sed -E \
+        -e 's/^(PROJECT_REF="\$\{XUI_AUTO_REF:-)[0-9a-f]{40}(\}")$/\1main\2/' \
+        -e "s/^(MANAGER_VERSION=')$PROJECT_STABLE_TAG_PATTERN'$/\1(dev)'/" \
+        "${BASH_SOURCE[0]}" > "$temporary/actual" ||
+       ! cmp -s "$temporary/source" "$temporary/actual"; then
         rm -rf -- "$temporary"
         if [[ $mode == update ]]; then
             update_fail "$(ui_text 'Installer differs from SHA %s. Download the matching installer and retry.' 'Скрипт установки отличается от версии с SHA %s. Загрузите соответствующую версию и повторите обновление.' "$revision")" 2>&3

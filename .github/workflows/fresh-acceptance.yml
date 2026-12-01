@@ -26,6 +26,37 @@ jobs:
       - name: Classify diff and validate documentation scope
         id: scope
         run: python3 tests/ci_scope.py
+      - name: Check shell and Fresh Python syntax
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          mapfile -d '' -t scripts < <(git ls-files -z -- '*.sh')
+          (( ${#scripts[@]} > 0 ))
+          for script in "${scripts[@]}"; do
+            bash -n "$script"
+          done
+          python3 -m compileall -q tests/fresh
+      - name: Install test dependencies for the fast check
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          . tests/ci_retry.sh
+          ci_apt_install ci_host_apt python3-configobj python3-cryptography
+      - name: Run Fresh infrastructure and generated helper checks
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          python3 tests/run_ci.py --suite nonroot \
+            --test test_ci_scope.CIScope.test_fresh_scenario_groups_preserve_all_phases_and_native_agh_update \
+            --test test_ci_scope.CIScope.test_fresh_final_check_fails_closed_for_all_job_results \
+            --test test_ci_scope.CIScope.test_fresh_workflow_wires_independent_groups_and_kvm_budgets \
+            --test test_ci_scope.CIScope.test_update_recovery_reports_each_case_and_only_public_locations \
+            --test test_ci_scope.CIScope.test_native_agh_failure_reports_only_the_current_operation \
+            --test test_ci_scope.CIScope.test_retained_recovery_requires_a_current_completed_onfailure_unit \
+            --test test_ci_scope.CIScope.test_agh_native_update_waits_for_listeners_before_health \
+            --test test_integrated_features.IntegratedFeatures.test_current_adguard_helper_builds_valid_domain_checks
+      - name: Verify Restore preserves both cutover snapshots
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          sudo python3 tests/run_ci.py --suite root \
+            --test test_personal_backup.PersonalBackup.test_same_host_restore_keeps_existing_cutover_snapshots
 
   positive:
     name: Fresh positive scenarios (ubuntu-26.04)

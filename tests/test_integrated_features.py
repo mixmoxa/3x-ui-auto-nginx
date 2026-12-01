@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from release_contract import baseline
 from test_personal_xhttp import ROOT, function
 
 
@@ -19,6 +20,30 @@ def helper(name):
 
 
 class IntegratedFeatures(unittest.TestCase):
+    def test_current_adguard_helper_builds_valid_domain_checks(self):
+        # Exercise the real generator: standalone bash -n on each download
+        # cannot detect a missing separator between concatenated shell files.
+        with tempfile.TemporaryDirectory(prefix='domains-tools-') as directory:
+            source = function('prepare_domains_tools').replace('/run/xui-domains.XXXXXXXX', directory+'/tools.XXXXXXXX')
+            body = '''
+set -eu
+PROJECT_REF=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+PROJECT_SOURCE_SHA=$PROJECT_REF
+GITHUB_RAW=https://fixture
+LEGACY_CERTBOT_CRON=fixture
+backup_helper_compatible() { return 0; }
+curl() {
+    local url=${@: -3:1} target=${@: -1}
+    cp "$REPOSITORY/${url#https://fixture/}" "$target"
+}
+'''
+            body = 'source "$REPOSITORY/x-ui-latest.sh"\n' + body
+            body += source + '\nprepare_domains_tools\nbash "$DOMAINS_STAGE/checks.sh" baseline\n'
+            result = subprocess.run(['bash', '-c', body], capture_output=True, text=True,
+                                    env={**os.environ, 'REPOSITORY': str(ROOT)})
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertEqual(json.loads(result.stdout), baseline())
+
     def test_xhttp_cdn_prompt_defaults_languages_and_exact_parameters(self):
         cdn = helper('xhttp-cdn')
         for lang, prompt in (('en', 'Add an additional CDN-compatible XHTTP connection?'),

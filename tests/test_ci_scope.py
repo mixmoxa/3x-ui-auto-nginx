@@ -267,6 +267,25 @@ class CIScope(unittest.TestCase):
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         return module
 
+    def acceptance(self, phase, ssh):
+        import ast
+        from contextlib import nullcontext, suppress
+        import hashlib
+        import shlex
+        import time
+        import traceback
+
+        source = ROOT/'tests/fresh/acceptance.py'
+        tree = ast.parse(source.read_text())
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name != 'ssh']
+        env = {**vars(self.diagnostics()), '__file__': str(source), 'ROOT': self.repo,
+               'REPO': ROOT, 'phase': phase, 'report': {}, 'ssh': ssh,
+               'time': time, 'traceback': traceback, 'shlex': shlex, 'hashlib': hashlib,
+               'nullcontext': nullcontext, 'suppress': suppress,
+               'GUEST_EVIDENCE_READY': 'CI Fresh evidence reset'}
+        exec(compile(ast.Module(body=functions, type_ignores=[]), str(source), 'exec'), env)
+        return env
+
     def test_ubuntu_image_apt_uses_one_bounded_fallback(self):
         sources = self.repo/'ubuntu.sources'
         original = ('Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\n'
@@ -460,17 +479,25 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         for reason in ('Managed health check failed (exit 1).','command failed (exit 1)',
                        'Required local component is missing/inaccessible (errno 1).'):
             self.assertEqual(d.domain_failure('Change Domains failed during preflight: '+reason,source)['reason'],reason)
-        import ast,re,time
-        tree=ast.parse((ROOT/'tests/fresh/acceptance.py').read_text())
-        functions=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in ('invoke','failure_location')]
-        frame=b'  File "\x1b[35m/root/pilot/checks.py\x1b[0m", line \x1b[35m527\x1b[0m, in change_domains\n'+secret.encode()
-        def ssh(command,*args,**kwargs):return subprocess.CompletedProcess([],1,frame if command.startswith('python3 -c') else b'',b'')
-        with tempfile.TemporaryDirectory() as directory:
-            env=dict(ROOT=Path(directory),REPO=ROOT,phase='change-domains',report={},ssh=ssh,re=re,time=time,json=json,domain_failure=d.domain_failure)
-            exec(compile(ast.Module(body=functions,type_ignores=[]),'acceptance.py','exec'),env)
-            with self.assertRaises(AssertionError):env['invoke']('checks.change_domains()','domains',tty=True)
-            self.assertEqual(env['report'].get('failure_location'),'checks.py:527')
-            self.assertNotIn(secret,json.dumps(env['report']))
+        frame = b'  File "\x1b[35m/root/pilot/checks.py\x1b[0m", line \x1b[35m527\x1b[0m, in change_domains\n'
+        reads = []
+
+        def ssh(command, *args, **kwargs):
+            if command.startswith('python3 -c'):
+                return subprocess.CompletedProcess([], 1, b'CI Fresh evidence reset\n'+frame+secret.encode(),
+                    b'CI Change Domains failure log: domains-2.private.log\r\n')
+            reads.append(command)
+            return subprocess.CompletedProcess([], 0,
+                ('Change Domains failed during preflight: ' + message + '\n' + secret).encode(), b'')
+
+        env = self.acceptance('change-domains', ssh)
+        with self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
+            env['invoke']('checks.change_domains()', 'domains', tty=True)
+        self.assertEqual(reads, ['cat /root/pilot/dns-diagnostics.jsonl', 'cat /root/pilot/domains-2.private.log'])
+        self.assertEqual(env['report']['failure_location'], 'checks.py:527')
+        self.assertEqual(env['report']['change-domains_failure'], dict(stage='preflight', reason=message))
+        self.assertNotIn(secret, json.dumps(env['report']))
+        self.assertIsNone(d.domain_failure_log(b'CI Change Domains failure log: ../../private.log\n'))
 
     def test_update_base_diagnostics_do_not_publish_installer_output(self):
         d = self.diagnostics()
@@ -483,14 +510,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertEqual(d.update_base_failure(private + 'Unexpected installer error\n'), 'unknown')
 
     def test_update_recovery_reports_each_case_and_only_public_locations(self):
-        import ast
         import contextlib
         import io
-        import time
 
-        tree = ast.parse((ROOT/'tests/fresh/acceptance.py').read_text())
-        names = {'invoke','failure_location','update_recovery_results','update_recovery_evidence'}
-        functions = [node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in names]
         secret = 'PRIVATE-SESSION-https://secret.invalid/token'
         guest = (
             'CI Update recovery candidate: PASS\n'
@@ -507,13 +529,13 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         ).encode()
         def ssh(command,*args,**kwargs):
             return subprocess.CompletedProcess([],1,guest if command.startswith('python3 -c') else b'',b'')
-        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as output:
-            env = dict(ROOT=Path(directory),phase='update-failure-and-recovery',report={},ssh=ssh,re=re,time=time)
-            exec(compile(ast.Module(body=functions,type_ignores=[]),'acceptance.py','exec'),env)
-            with self.assertRaises(AssertionError):
-                env['invoke']('update.rollback_cases()','update-rollback')
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            env = self.acceptance('update-failure-and-recovery', ssh)
+            with self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
+                env['invoke']('update.rollback_cases()', 'update-rollback')
         self.assertEqual(env['report'],{
-            'failure_location':'update.py:198',
+            'failure_phase':'update-failure-and-recovery', 'failure_operation':'update-rollback',
+            'failure_category':'guest-exit', 'failure_exit':1, 'failure_location':'update.py:198',
             'update_recovery':{'candidate':'PASS','nginx':'FAIL','start':'NOT RUN','kill':'NOT RUN'},
             'update_recovery_evidence':{'nginx':{'journal':'old_ready',
                                               'trace':'managed.py:423,managed.py:392,resources.py:40'}},
@@ -573,6 +595,88 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         with self.assertRaisesRegex(AssertionError, '75'):
             env['wait_for_retained_recovery'](42)
 
+    def test_retained_update_cannot_start_from_a_stale_xray_config(self):
+        import ast
+        from contextlib import closing
+        import shutil
+        import sqlite3
+        from types import SimpleNamespace
+        import uuid
+
+        tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                     and node.name == 'retained_without_user_write']
+        xray = self.repo/'xray'
+        config = xray.with_name('config.json')
+        db = self.repo/'x-ui.db'
+        state = self.repo/'state.json'
+        state.write_text('{}')
+        with sqlite3.connect(db) as connection:
+            connection.execute('CREATE TABLE settings(key,value)')
+        (self.repo/'update-previous-xray').write_text('historical')
+        template = {'outbounds': []}
+        config.write_text('{"outbounds":[]}')
+        ready = []
+
+        def verify(state, *, target):
+            self.assertFalse(target)
+            self.assertFalse(config.exists(), 'Previous Xray config survived the stop/start fixture')
+            self.assertEqual(xray.read_text(), 'historical')
+            with sqlite3.connect(db) as connection:
+                saved, = connection.execute('SELECT value FROM settings').fetchone()
+            self.assertEqual(json.loads(saved), template)
+            config.write_text(saved)
+            ready.append('verified')
+
+        class WorkerReached(Exception):
+            pass
+
+        def invoke(fault):
+            self.assertEqual(fault, 'idle-after-start')
+            self.assertEqual(ready, ['verified'], 'Worker started while only the stale config passed -test')
+            raise WorkerReached()
+
+        env = dict(ROOT=self.repo, DB=db, XRAY=xray, STATE=state, uuid=uuid, tempfile=tempfile,
+                   Path=Path, closing=closing, sqlite3=sqlite3, shutil=shutil, json=json,
+                   time=__import__('time'), checks=SimpleNamespace(run=lambda *args: None),
+                   subprocess=SimpleNamespace(run=lambda *args, **kwargs: SimpleNamespace(returncode=0)),
+                   fixture_panel=lambda _: None, effective_template=lambda _: template,
+                   prepare_target_restart=lambda: None, invoke_fault=invoke,
+                   update_worker=lambda: SimpleNamespace(verified_health=verify))
+        exec(compile(ast.Module(body=functions, type_ignores=[]), 'update.py', 'exec'), env)
+        with self.assertRaises(WorkerReached):
+            env['retained_without_user_write']()
+
+    def test_agh_failure_evidence_adds_only_allowlisted_restore_and_update_context(self):
+        from contextlib import redirect_stdout
+        import io
+
+        d = self.diagnostics()
+        awg = b'CI AWG transfer failure: curl=56 bytes=0 expected=35 client-alive=1\n'
+        context = b'CI AWG context: enabled-agh socks=connected http=000 origin=ok owner=ok client-xray=missing\n'
+        self.assertEqual(d.awg_transfer_failure(awg + context),
+            dict(curl_exit=56, body_bytes=0, expected_bytes=35, client_alive=True,
+                 restore='enabled-agh', socks='connected', http_status=0, origin='ok',
+                 owner='ok', client_xray='missing'))
+        self.assertNotIn('restore', d.awg_transfer_failure(awg + context.replace(b'enabled-agh', b'private-url')))
+        self.assertNotIn('origin', d.awg_transfer_failure(awg + context.replace(b'origin=ok', b'origin=private-url')))
+        env = self.acceptance('post-start-failure-without-user-write',
+            lambda command, *args, **kwargs: subprocess.CompletedProcess([], 1, (
+                b'CI Update exit idle-after-start: 1\n'
+                b'CI Update journal idle-after-start: before-journal\n'
+                b'CI Update trace idle-after-start: managed.py:707,database.py:35\n'
+                b'CI Update reason idle-after-start: sqlite-not-open\n'
+                b'CI Update trace idle-after-start: private-url\n'
+                b'CI Update reason idle-after-start: private-url\n'), b''))
+        with redirect_stdout(io.StringIO()) as output, self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
+            env['invoke']('update.retained_without_user_write()', 'target-retained-idle')
+        self.assertEqual(env['report']['update_idle_failure'],
+            dict(exit='1', journal='before-journal', trace='managed.py:707,database.py:35',
+                 reason='sqlite-not-open'))
+        self.assertNotIn('private-url', json.dumps(env['report']))
+        self.assertIn('::notice title=Full Fresh idle-after-start::', output.getvalue())
+        self.assertNotIn('private-url', output.getvalue())
+
     def test_agh_native_update_waits_for_listeners_before_health(self):
         import ast
 
@@ -596,50 +700,150 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             self.assertEqual(result.stdout.splitlines(), ['listener', 'listener', 'health', 'dns'])
 
     def test_native_agh_failure_reports_only_the_current_operation(self):
-        import ast
         import contextlib
         import io
-        import time
 
-        tree = ast.parse((ROOT/'tests/fresh/acceptance.py').read_text())
-        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-                     and node.name in ('invoke', 'failure_location')]
-        code = compile(ast.Module(body=functions, type_ignores=[]), 'acceptance.py', 'exec')
         diagnostics = self.diagnostics()
-        restored = '/root/pilot/agh-update-acceptance/restore-historical.private.log'
-        stale = '/root/pilot/restore-before-domains.private.log'
-        with tempfile.TemporaryDirectory() as directory:
-            for name, expected in (('enable-repeat', []), ('restore-historical', [restored])):
-                with self.subTest(operation=name), contextlib.redirect_stdout(io.StringIO()) as output:
-                    read_logs = []
+        restored = 'cat /root/pilot/agh-update-acceptance/restore-historical.private.log'
+        dns = 'cat /root/pilot/dns-diagnostics.jsonl'
+        secret = 'PRIVATE-SESSION-https://secret.invalid/token'
+        frame = b'  File "/root/pilot/checks.py", line 1145, in _native_agh_update\n'
+        (self.repo/'failure.private.log').mkdir()
+        for name, status, ready, reads in (
+                ('enable-repeat', '7', False, []),
+                ('enable-repeat', '7', True, [dns]),
+                ('enable-repeat', 'timeout', True, [dns]),
+                ('restore-historical', '7', True, [dns, restored])):
+            commands = []
 
-                    def ssh(command, *args, **kwargs):
-                        if command.startswith('python3 -c'):
-                            return subprocess.CompletedProcess([], 1,
-                                f'CI AGH operation failure: {name} 7\r\n'.encode(), b'')
-                        if command in ('cat ' + stale, 'cat ' + restored):
-                            read_logs.append(command.removeprefix('cat '))
-                            return subprocess.CompletedProcess([], 0,
-                                b'==> Final checks\n[FAIL] private log contents\n', b'')
-                        return subprocess.CompletedProcess([], 1, b'', b'')
+            def ssh(command, *args, **kwargs):
+                if command.startswith('python3 -c'):
+                    reset = 'CI Fresh evidence reset\r\n' if ready else ''
+                    marker = f'CI AGH operation failure: {name} {status}\r\n'
+                    return subprocess.CompletedProcess([], 1, (reset+marker).encode(), frame+secret.encode())
+                commands.append(command)
+                if command == restored:
+                    raise RuntimeError(secret)
+                if command == dns and status == '7':
+                    raise subprocess.TimeoutExpired(secret, 3)
+                return subprocess.CompletedProcess([], 0, secret.encode(), b'')
 
-                    env = dict(ROOT=Path(directory), phase='native-agh-update', report={}, ssh=ssh,
-                               re=re, time=time, REPO=ROOT,
-                               agh_operation_failure=diagnostics.agh_operation_failure,
-                               public_service_diagnostics=diagnostics.public_service_diagnostics,
-                               restore_failure=diagnostics.restore_failure)
-                    exec(code, env)
-                    with self.assertRaisesRegex(AssertionError, 'Guest phase failed'):
-                        env['invoke']('checks.native_agh_update()', 'native-agh-update')
-                    self.assertEqual(read_logs, expected)
-                    self.assertEqual(env['report']['agh_operation_failure'], dict(name=name, exit_code=7))
-                    self.assertIn(f'AGH operation failed: {name} exit=7', output.getvalue())
-                    self.assertNotIn('private log contents', output.getvalue())
+            with self.subTest(operation=name, status=status, ready=ready), \
+                    contextlib.redirect_stdout(io.StringIO()) as output, \
+                    contextlib.redirect_stderr(io.StringIO()) as errors:
+                env = self.acceptance('native-agh-update', ssh)
+                env['report']['native-agh-update'] = 'PASS'
+                env['report']['native-agh-update_dns_probes'] = ['stale']
+                with self.assertRaisesRegex(AssertionError, 'Guest phase failed') as failure:
+                    env['invoke']('checks.native_agh_update()', 'native-agh-update')
+                env['record_failure'](failure.exception)
+                self.assertEqual(commands, reads)
+                report = env['report']
+                self.assertEqual(report['failure_location'], 'checks.py:1145')
+                self.assertEqual(report['failure_operation'], 'native-agh-update')
+                self.assertEqual(report['failure_exit'], 1)
+                self.assertEqual(report['failure_category'], 'guest-exit')
+                self.assertNotIn('native-agh-update', report)
+                self.assertNotIn('native-agh-update_dns_probes', report)
+                detail = dict(name=name, category='timeout') if status == 'timeout' else dict(name=name, exit_code=7)
+                self.assertEqual(report['agh_operation_failure'], detail)
+                self.assertNotIn(secret, output.getvalue()+errors.getvalue()+json.dumps(report))
         self.assertIsNone(diagnostics.agh_operation_failure(b'CI AGH operation failure: unknown-command 11\n'))
         awg = b'CI AWG transfer failure: curl=52 bytes=0 expected=35 client-alive=1'
         self.assertEqual(diagnostics.awg_transfer_failure(awg + b'\r\n'),
                          dict(curl_exit=52, body_bytes=0, expected_bytes=35, client_alive=True))
         self.assertIsNone(diagnostics.awg_transfer_failure(awg + b' private payload\n'))
+
+    def test_fresh_guest_result_must_belong_to_current_successful_call(self):
+        for ready, body, expected in ((False, b'{"ok": true}', False),
+                                      (True, b'', False), (True, b'{}', False),
+                                      (True, b'{"ok": false}', False), (True, b'{"ok": true}', True)):
+            reads = []
+
+            def ssh(command, *args, **kwargs):
+                if command.startswith('python3 -c'):
+                    reset = b'CI Fresh evidence reset\n' if ready else b''
+                    return subprocess.CompletedProcess([], 0, reset, b'')
+                reads.append(command)
+                return subprocess.CompletedProcess([], int('dns-diagnostics' in command), body, b'')
+
+            with self.subTest(ready=ready, body=body):
+                env = self.acceptance('project-update', ssh)
+                if expected:
+                    env['invoke']('checks.installed()', 'installed')
+                    self.assertEqual(env['report']['project-update'], 'PASS')
+                else:
+                    with self.assertRaises((AssertionError, ValueError)):
+                        env['invoke']('checks.installed()', 'installed')
+                    self.assertNotIn('project-update', env['report'])
+                if not ready:
+                    self.assertEqual(reads, [])
+
+    def test_install_failure_keeps_first_result_when_ssh_diagnostics_fail(self):
+        frame = b'  File "/root/pilot/install.py", line 137, in install\n'
+        for ready in (False, True):
+            reads = []
+
+            def ssh(command, *args, **kwargs):
+                if command.startswith('python3 -c'):
+                    reset = b'CI Fresh evidence reset\n' if ready else b''
+                    return subprocess.CompletedProcess([], 41, reset, frame)
+                reads.append(command)
+                raise subprocess.TimeoutExpired('fixture', 5)
+
+            with self.subTest(ready=ready):
+                env = self.acceptance('install-update-base', ssh)
+                with self.assertRaisesRegex(AssertionError, 'Unexpected real-main result'):
+                    env['install']('positive', 'a'*40, update_base=True)
+                self.assertEqual(env['report'], dict(failure_phase='install-update-base',
+                    failure_operation='install-positive', failure_category='guest-exit',
+                    failure_exit=41, failure_location='install.py:137'))
+                self.assertEqual(reads, ['cat /root/pilot/installer.raw.log',
+                                         'cat /root/pilot/install-result.json'] if ready else [])
+
+        def ssh_timeout(*args, **kwargs):
+            raise subprocess.TimeoutExpired('fixture', 5)
+
+        env = self.acceptance('project-update', ssh_timeout)
+        try:
+            env['invoke']('checks.installed()', 'installed')
+        except subprocess.TimeoutExpired as error:
+            env['record_failure'](error)
+        self.assertEqual(env['report']['error_class'], 'TimeoutExpired')
+        self.assertEqual(env['report']['failure_category'], 'timeout')
+        self.assertEqual(env['report']['failure_operation'], 'installed')
+        self.assertNotIn('failure_exit', env['report'])
+        self.assertRegex(env['report']['failure_location'], r'^acceptance\.py:[0-9]+$')
+
+    def test_install_success_requires_current_result_and_matching_installer(self):
+        import hashlib
+
+        digest = hashlib.sha256((ROOT/'x-ui-latest.sh').read_bytes()).hexdigest()
+        for ready, passed, sha, expected in ((False, True, digest, False),
+                (True, False, digest, False), (True, True, '0'*64, False), (True, True, digest, True)):
+            reads = []
+            report = dict(passed=passed, installer_sha256=sha, main_exit=0, main_seconds=1.0)
+
+            def ssh(command, *args, **kwargs):
+                if command.startswith('python3 -c'):
+                    reset = b'CI Fresh evidence reset\n' if ready else b''
+                    return subprocess.CompletedProcess([], 0, reset, b'')
+                reads.append(command)
+                if command.endswith('/install-result.json'):
+                    return subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b'')
+                return subprocess.CompletedProcess([], 1, b'', b'')
+
+            with self.subTest(ready=ready, passed=passed, correct_sha=sha==digest):
+                env = self.acceptance('maximum-install', ssh)
+                if expected:
+                    env['install']('positive', 'a'*40)
+                    self.assertEqual(env['report']['maximum-install'], 'PASS')
+                else:
+                    with self.assertRaises(AssertionError):
+                        env['install']('positive', 'a'*40)
+                    self.assertNotIn('maximum-install', env['report'])
+                if not ready:
+                    self.assertEqual(reads, [])
 
     def test_service_diagnostics_publish_only_unit_states_and_ports(self):
         from unittest.mock import patch
@@ -878,6 +1082,8 @@ exit 0
                 ('false','success','success','success','success','success',True),
                 ('true','success','skipped','skipped','skipped','skipped',True),
                 ('true','failure','skipped','skipped','skipped','skipped',False),
+                ('false','failure','skipped','skipped','skipped','skipped',False),
+                ('false','cancelled','skipped','skipped','skipped','skipped',False),
                 ('false','success','skipped','success','success','success',False),
                 ('false','success','success','success','success','cancelled',False),
                 ('false','success','success','success','success','failure',False),
@@ -895,6 +1101,53 @@ exit 0
                 if docs=='true' and passed:
                     self.assertIn('Full Fresh E2E not executed',result.stdout)
                     self.assertNotIn('Full Fresh E2E: PASS',result.stdout)
+
+    def test_addressed_runner_selects_exact_ids_once(self):
+        prefix = 'test_ci_auto_rerun.CIAutoRerun'
+        selected = prefix + '.test_second_attempt_skips'
+        command = ['python3', 'tests/run_ci.py', '--suite', 'nonroot', '--test']
+        method = subprocess.run(command + [selected, '--test', selected], cwd=ROOT,
+                                text=True, capture_output=True)
+        self.assertEqual(method.returncode, 0, method.stdout + method.stderr)
+        self.assertIn('COMPLETENESS: PASS', method.stdout)
+        self.assertIn('Ran 1 test', method.stderr)
+        self.assertIn(selected, method.stderr)
+        overlap = subprocess.run(command + [prefix, '--test', selected], cwd=ROOT,
+                                 text=True, capture_output=True)
+        self.assertEqual(overlap.returncode, 0, overlap.stdout + overlap.stderr)
+        self.assertEqual(overlap.stderr.count(selected), 1)
+        self.assertIn(prefix + '.test_push_only_on_main', overlap.stderr)
+
+    def test_addressed_runner_rejects_bad_options_and_privileges(self):
+        import contextlib
+        import io
+        import sys
+        from unittest.mock import patch
+        import run_ci
+
+        valid = 'test_ci_auto_rerun.CIAutoRerun.test_second_attempt_skips'
+        for args, message in (
+                (['--suite', 'nonroot', '--test', ''], 'Empty test ID'),
+                (['--suite', 'nonroot', '--test', valid, '--test', 'missing.*'], 'Unknown test ID'),
+                (['--suite', 'nonroot', '--test', 'test_domains.Domains'], 'Unknown test ID'),
+                (['--check-completeness', '--test', valid], '--test requires --suite'),
+                (['--suite', 'root', '--root-shard', '1', '--test', valid], '--test cannot'),
+                (['--suite', 'integration', '--integration-shard', '1', '--test', valid], '--test cannot')):
+            with self.subTest(args=args):
+                result = subprocess.run(['python3', 'tests/run_ci.py', *args], cwd=ROOT,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn('Ran ', result.stderr)
+        for suite, wrong_euid in (('root', 1000), ('systemd', 1000),
+                                  ('nonroot', 0), ('integration', 0), ('services', 0)):
+            argv = ['run_ci.py', '--suite', suite, '--test', valid]
+            with self.subTest(suite=suite), patch.object(sys, 'argv', argv), \
+                    patch.object(run_ci.os, 'geteuid', return_value=wrong_euid), \
+                    patch.object(run_ci, 'collect') as collect, contextlib.redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(run_ci.main(), 1)
+                self.assertIn('PRIVILEGE: FAIL', error.getvalue())
+                collect.assert_not_called()
 
     def test_root_shards_cover_canonical_suite_once(self):
         from run_ci import collect, root_shards
@@ -967,6 +1220,13 @@ exit 0
 
     def test_fresh_workflow_wires_independent_groups_and_kvm_budgets(self):
         workflow=(ROOT/'.github/workflows/fresh-acceptance.yml').read_text()
+        scope=workflow.split('  scope:',1)[1].split('  positive:',1)[0]
+        self.assertEqual(scope.count("if: steps.scope.outputs.docs_only != 'true'"),4)
+        self.assertIn('python3 -m compileall -q tests/fresh',scope)
+        self.assertIn('python3 tests/run_ci.py --suite nonroot',scope)
+        self.assertIn('--test test_integrated_features.IntegratedFeatures.test_current_adguard_helper_builds_valid_domain_checks',scope)
+        self.assertIn('sudo python3 tests/run_ci.py --suite root',scope)
+        self.assertIn('--test test_personal_backup.PersonalBackup.test_same_host_restore_keeps_existing_cutover_snapshots',scope)
         self.assertEqual(workflow.count('name: Full fresh installer (ubuntu-26.04)'),1)
         self.assertIn('needs: [scope, positive, agh, negative, debian]',workflow)
         self.assertIn('if: always()',workflow.split('  fresh:',1)[1])

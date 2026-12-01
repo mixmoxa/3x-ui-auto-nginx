@@ -11,6 +11,7 @@ import tempfile
 import textwrap
 import unittest
 
+from test_manager import AUTHOR_CREDIT, FRAME, tty_run
 from test_personal_xhttp import ROOT, SOURCE
 
 
@@ -154,6 +155,8 @@ class ReleaseAsset(unittest.TestCase):
         (self.repo/'x-ui-latest.sh').write_text('dirty source\n')
         self.assertEqual(self.prepare(second).returncode,0)
         asset=(first/'x-ui-latest.sh').read_bytes()
+        self.assertIn(b"\nMANAGER_VERSION='v2.1.5'\n",asset)
+        self.assertIn("\nMANAGER_VERSION='(dev)'\n",self.git('show',f'{self.sha}:x-ui-latest.sh'))
         self.assertEqual(asset,(second/'x-ui-latest.sh').read_bytes())
         self.assertEqual((self.repo/'x-ui-latest.sh').read_text(),'dirty source\n')
         self.assertEqual((first/'x-ui-latest.sh.sha256').read_text(),hashlib.sha256(asset).hexdigest()+'  x-ui-latest.sh\n')
@@ -163,6 +166,68 @@ class ReleaseAsset(unittest.TestCase):
                 input='interactive answer\n',env={**os.environ,'XUI_AUTO_REF':override},capture_output=True,text=True,timeout=5)
             self.assertEqual(result.returncode,0)
             self.assertEqual(result.stdout,f'https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/{expected}|interactive answer')
+
+    def test_release_tag_is_shown_from_first_language_screen_with_fixed_frame(self):
+        long_tag = 'v' + '1'*70 + '.0.0'
+        self.git('tag', long_tag)
+        for tag in ('v2.1.5', long_tag):
+            output = self.root/tag
+            self.assertEqual(self.prepare(output,tag).returncode,0)
+            for language, menu in (('1','MAIN MENU'), ('2','ГЛАВНОЕ МЕНЮ')):
+                with self.subTest(tag=tag,language=language):
+                    code, text = tty_run(output/'x-ui-latest.sh',(language+'\n3\n0\n0\n').encode())
+                    self.assertEqual(code,0,text)
+                    text = text.replace('\r\n','\n')
+                    self.assertIn('SELECT LANGUAGE / ВЫБЕРИТЕ ЯЗЫК',text)
+                    self.assertIn(menu,text)
+                    headers = re.findall(r'^'+FRAME+r'\n( *3X-UI AUTO NGINX[^\n]*\n(?:[^\n]+\n)*?)^'+FRAME,
+                                         text,re.M)
+                    self.assertEqual(len(headers),4,text)
+                    for header in headers:
+                        title = [line for line in header.splitlines() if AUTHOR_CREDIT not in line]
+                        self.assertTrue(all(len(line) <= 60 for line in title))
+                        self.assertEqual(''.join(line.strip() for line in title),f'3X-UI AUTO NGINX {tag}')
+                    self.assertEqual(text.count(AUTHOR_CREDIT),3)
+
+    def test_real_pin_accepts_only_the_two_release_metadata_values(self):
+        output = self.root/'asset'
+        self.assertEqual(self.prepare(output).returncode,0)
+        asset = (output/'x-ui-latest.sh').read_text()
+        remote = self.root/'downloaded'
+        local = self.root/'local'
+        code = '''
+source "$1" || exit $?
+curl() {
+    [[ ${@: -3:1} == "https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/$EXPECTED_SHA/x-ui-latest.sh" ]] &&
+        cp "$DOWNLOAD" "${@: -1}"
+}
+pin_project_source || exit $?
+printf '%s|%s|%s' "$PROJECT_SOURCE_SHA" "$PROJECT_REF" "$MANAGER_VERSION"
+'''
+        pinned = f'PROJECT_REF="${{XUI_AUTO_REF:-{self.sha}}}"'
+        version = "MANAGER_VERSION='v2.1.5'"
+        for candidate, source, override, expected in (
+                (SOURCE,SOURCE,self.sha,'(dev)'),
+                (asset,SOURCE,'','v2.1.5'),
+                (asset,SOURCE,'a'*40,'v2.1.5'),
+                (asset,SOURCE+'\n# another revision\n','a'*40,None),
+                (asset+'\n: fixture\n',SOURCE,'',None),
+                (asset.replace(pinned,pinned+'; :'),SOURCE,'',None),
+                (asset.replace(version,version+'; :'),SOURCE,'',None),
+                (asset.replace(version,"MANAGER_VERSION='v02.1.5'"),SOURCE,'',None),
+                (asset.replace(version,version+'\n'+version),SOURCE,'',None)):
+            with self.subTest(override=override,expected=expected,extra=len(candidate)-len(asset)):
+                local.write_text(candidate)
+                remote.write_text(source)
+                sha = override or self.sha
+                result = subprocess.run(['bash','-c',code,'fixture',str(local)],capture_output=True,
+                    text=True,timeout=10,env={**os.environ,'DOWNLOAD':str(remote),
+                                              'EXPECTED_SHA':sha,'XUI_AUTO_REF':override})
+                self.assertEqual(result.returncode,0 if expected else 1,result.stdout+result.stderr)
+                if expected:
+                    self.assertEqual(result.stdout,f'{sha}|{sha}|{expected}')
+                else:
+                    self.assertIn('Installer differs from selected source revision',result.stdout+result.stderr)
 
     def test_invalid_tags_shas_contracts_and_existing_outputs_fail(self):
         existing=self.root/'existing';existing.mkdir();(existing/'keep').write_text('untouched')
@@ -179,6 +244,16 @@ class ReleaseAsset(unittest.TestCase):
         self.git('commit','-qam','invalid source contract');self.git('tag','v2.1.6')
         self.assertNotEqual(self.prepare(self.root/'bad','v2.1.6',self.git('rev-parse','HEAD').strip()).returncode,0)
         self.assertFalse((self.root/'bad').exists())
+        metadata = "MANAGER_VERSION='(dev)'"
+        for index, replacement in enumerate(('', metadata+'\n'+metadata), 7):
+            with self.subTest(replacement=replacement):
+                (self.repo/'x-ui-latest.sh').write_text(SOURCE.replace(metadata,replacement))
+                tag = f'v2.1.{index}'
+                self.git('commit','-qam','invalid version contract')
+                self.git('tag',tag)
+                output = self.root/'bad-version'
+                self.assertNotEqual(self.prepare(output,tag,self.git('rev-parse','HEAD').strip()).returncode,0)
+                self.assertFalse(output.exists())
 
     def workflow_block(self, name):
         workflow=(ROOT/'.github/workflows/prepare-release.yml').read_text()

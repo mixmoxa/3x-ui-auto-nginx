@@ -14,6 +14,7 @@ import sys
 
 
 DEVELOPMENT_REF = b'PROJECT_REF="${XUI_AUTO_REF:-main}"'
+DEVELOPMENT_VERSION = b"MANAGER_VERSION='(dev)'"
 
 
 def git(*args):
@@ -28,12 +29,15 @@ def prepare(tag, commit, output):
     if git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}').decode().strip() != commit:
         raise ValueError('Release tag does not match the selected commit')
     source = git('show', f'{commit}:x-ui-latest.sh')
-    if source.splitlines().count(DEVELOPMENT_REF) != 1:
-        raise ValueError('Unexpected installer source-ref contract')
     if source.count(b'https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/') != 1:
         raise ValueError('Expected one shared project-owned asset source')
-    pinned = f'PROJECT_REF="${{XUI_AUTO_REF:-{commit}}}"'.encode()
-    asset = source.replace(DEVELOPMENT_REF, pinned, 1)
+    asset = source
+    for development, released in (
+            (DEVELOPMENT_REF, f'PROJECT_REF="${{XUI_AUTO_REF:-{commit}}}"'.encode()),
+            (DEVELOPMENT_VERSION, f"MANAGER_VERSION='{tag}'".encode())):
+        asset, count = re.subn(rb'^'+re.escape(development)+rb'$', released, asset, flags=re.M)
+        if count != 1:
+            raise ValueError('Unexpected installer release metadata contract')
     subprocess.run(['bash', '-n'], input=asset, check=True, capture_output=True)
     # Check the actual source initialization without running the installer.
     init = re.search(rb'^PROJECT_REF=.*?^configure_project_source \|\| return 1 2>/dev/null \|\| exit 1$', asset, re.M | re.S)

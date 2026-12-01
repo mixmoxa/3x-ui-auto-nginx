@@ -30,7 +30,7 @@ def tty_run(script, answers, timeout=8, env=None):
                 except OSError: break
                 if not chunk: break
                 output.extend(chunk)
-            if process.poll() is not None: break
+            elif process.poll() is not None: break
         process.wait(timeout=2)
     finally:
         if process.poll() is None: process.kill(); process.wait()
@@ -47,7 +47,7 @@ YES_EN = ('Restore replaces project data on this server: the nginx configuration
 YES_RU_PROMPT = 'Для восстановления введите YES:'
 YES_EN_PROMPT = 'Type YES to restore:'
 FRAME = '=' * 60
-PROJECT_FRAME_START = f'{FRAME}\n                     3X-UI AUTO NGINX\n'
+PROJECT_FRAME_START = f"{FRAME}\n{'3X-UI AUTO NGINX (dev)':^60}".rstrip() + '\n'
 AUTHOR_CREDIT = '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx'
 
 
@@ -115,6 +115,7 @@ entrypoint
                     self.assertFalse((root/'mutated').exists())
             code,text=tty_run(ROOT/'x-ui-latest.sh',b'3\n',env={'PATH':str(binary),'XUI_AUTO_REF':'invalid/ref'})
             self.assertEqual(code,0,text);self.assertNotIn('Invalid XUI_AUTO_REF',text)
+            self.assertIn(PROJECT_FRAME_START,text.replace('\r\n','\n'))
 
     def test_bilingual_main_backup_navigation_and_single_language_choice(self):
         for language,menu,backups in (('1','1. Installation','BACKUPS'),('2','1. Установка','РЕЗЕРВНЫЕ КОПИИ')):
@@ -337,6 +338,7 @@ ui_back '0. Back'
                 if colored:
                     for color in ('32','33','31','36'):self.assertIn('\x1b[1;'+color+'m',text)
                     self.assertIn('\x1b[2m',text)
+                    self.assertIn('\x1b[1;36m                   3X-UI AUTO NGINX (dev)\x1b[0m',text)
                 self.assertIn('='*60,text);self.assertIn('-'*60,text)
             result=subprocess.run(['bash',str(script)],capture_output=True,text=True,
                                   env={**os.environ,'TERM':'xterm'})

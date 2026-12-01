@@ -17,10 +17,11 @@ pull requests targeting `main`, and manual `workflow_dispatch`. Full Fresh runs
 on `opened`, `reopened` and `synchronize` (every push) for a PR targeting `main`, Draft included; switching Draft to Ready does not start a new run. These PR validation workflows
 have read-only repository permissions and no repository-secret dependency.
 
-Auto rerun makes at most one automatic retry of failed jobs for a current
-same-repository PR, a push to `main`, or a scheduled Upstream Canary run.
-See the **Auto rerun** workflow's job summary for the decision and the failed
-jobs. The first failed attempt remains in the original run's history.
+Auto rerun makes at most one automatic retry of failed jobs for a push to
+`main` or a scheduled Upstream Canary run. The job summary records the
+decision and the failed jobs. PR runs receive no automatic retries.
+For a confirmed temporary infrastructure failure, rerun only the failed jobs
+on the current PR head SHA. Fix a reproducible defect before running it again.
 
 Reproduce the full suites on a disposable Ubuntu 24.04 test environment:
 
@@ -40,6 +41,18 @@ git diff --check
 ```
 
 The canonical runner collects only TestCase classes defined in each `tests/test_*.py` module, so imported classes run once. Assign every new TestCase to exactly one suite in `tests/run_ci.py`; completeness fails for unassigned classes or stale/duplicate entries. New test methods in an existing class are included automatically. Do not use `unittest discover` as the CI entry point: existing imports would execute tests twice.
+
+For targeted development checks, repeat `--test` with exact class or method IDs.
+The runner validates the full registry first and runs each selected method once
+in its registered suite. Empty or unknown IDs fail. Targeted runs require
+`--suite`, follow its EUID rules, and cannot be combined with shards or
+`--check-completeness`. Required CI still runs the complete suites.
+
+```bash
+python3 tests/run_ci.py --suite nonroot --test test_release_asset.ReleaseAsset
+python3 tests/run_ci.py --suite nonroot \
+  --test test_release_asset.ReleaseAsset.test_reproducible_pinned_asset_override_and_interactive_stdin
+```
 
 The hosted Backup/Restore job runs four root-test shards concurrently, then
 runs the 14 `ManagerBackup` peer-lock tests exclusively. `--suite root --root-shard N`
@@ -101,10 +114,14 @@ There is no branch-push or manual-dispatch trigger. A newer launch cancels an ol
 `negative` (clean-disk failure cases), `all` (all three Ubuntu groups in that
 order) or `debian` (Debian 13 amd64 Installation, Backup v3 and Restore).
 Set `XUI_UPDATE_BASE_REF` to select the Update source revision. The target is the PR head.
-The workflow runs four independent jobs. The aggregate
-`Full fresh installer (ubuntu-26.04)` requires successful scope classification
-and all four successful scenario jobs for code changes. Verified docs-only
-changes require all four scenario jobs to be skipped.
+The scope job gates all four independent scenario jobs. For full CI it runs
+shell and Fresh Python syntax checks, selected non-root infrastructure
+fixtures, the real Change Domains helper generator and one private root
+Restore fixture for cutover snapshots. Only `python3-configobj` and
+`python3-cryptography` are installed for this step. If any gate step fails,
+the four VM jobs are skipped and the `Full fresh installer (ubuntu-26.04)`
+aggregate fails. After the gate passes, all four groups must succeed.
+Verified docs-only changes use the documentation smoke with four skipped groups.
 
 The shared harness boots a minimal disk-based VM
 under QEMU KVM with 4 vCPU/4 GiB RAM, runs the unmodified installer `main()` with
@@ -190,9 +207,10 @@ Ordinary workflow concurrency cancels superseded runs only for the same PR and
 workflow. Main pushes and dispatches have independent run-ID groups; Canary and
 release workflows remain independent. Cancelled runs are not successful checks.
 
-Fresh diagnostics publish allowlisted Vision stage/exit/rollback fields, DNS
-probe metrics, service names and states, and protocol/port pairs. Unknown Vision
-stages become `unknown`. Raw logs, DNS names, packets, credentials, addresses and
+Fresh diagnostics identify the failed scenario and operation, with allowlisted
+locations, exit codes, Vision stages, DNS probe metrics, service names and states,
+and protocol/port pairs where available. Unknown Vision stages become `unknown`.
+Failure evidence comes from the current invocation. Raw logs, DNS names, packets, credentials, addresses and
 URLs remain private. DNS parsing validates the expected Answer A record. The
 scenario checks keep their original assertions and deadlines.
 
@@ -280,6 +298,13 @@ The initial main checkpoint is `e02bd9e87768afb11b7cad18fc64d77ee637c3b3`, promo
 Only the owner publishes `vX.Y.Z` project releases, after required checks and merge to `main`, with explicit authorization. Project versions are separate from upstream 3x-ui/Xray versions; `-version <tag>` selects the panel, not this project's assets. Release notes describe user-visible project changes and compatibility limits, not CI, README edits or internal repository tooling. A short release is preferable to presenting internal maintenance as a new installer capability.
 
 The development `x-ui-latest.sh` keeps `PROJECT_REF="${XUI_AUTO_REF:-main}"`. Prepare the release asset from **committed content**, never by editing or copying the working-tree installer manually. `tools/prepare_release.py` checks an existing stable tag against an exact source commit, pins the asset's default to that 40-hex SHA, checks Bash/source initialization and writes a new output directory with `x-ui-latest.sh` and its SHA-256 sidecar. `XUI_AUTO_REF` remains an explicit override. All project-owned helpers follow the same selected tree; no fallback to main or mixed versions is permitted. An exact SHA is immutable even if a tag moves; dynamic Latest is only a download selector, never the source ref inside an asset.
+
+The first language screen and the shared menu header show the manager's own
+version. The tracked script shows `(dev)`. The builder stamps the verified tag
+into the release asset alongside its source SHA. The header works offline and
+the tag stays with the file when `XUI_AUTO_REF` changes the selected source.
+Source verification compares the script against the selected commit with just
+the two canonical metadata values normalized.
 
 Normal owner procedure after merge — no local SHA selection, tag commands, Python invocation or manual asset upload is needed:
 
