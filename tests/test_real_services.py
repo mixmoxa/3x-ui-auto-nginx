@@ -24,6 +24,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from artifact_cache import fetch_archive
 from certificate_fixtures import ROOT, function
 from test_real_integration import download, port, stop
 
@@ -53,9 +54,7 @@ class RealServices(unittest.TestCase):
         if os.uname().machine != 'x86_64': raise RuntimeError('Pinned service tools require amd64')
         for name,digest,url,member,target in artifacts:
             archive=cls.tools/name
-            if cached: shutil.copyfile(Path(cached)/name,archive)
-            else: download(url,archive)
-            if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest: raise ValueError(name+' checksum mismatch')
+            fetch_archive(archive, url, digest, download, cached)
             with tarfile.open(archive) as tar:
                 entries=[m for m in tar if m.name.removeprefix('./')==member]
                 if len(entries)!=1: raise ValueError('Missing/duplicate release binary')
@@ -356,11 +355,9 @@ location / {{ return 404; }} }}\n'''
         # for the upstream boundary. The actual updater and executables remain
         # unmodified. This suite exercises exec, not native systemd management.
         archive=self.root/'agh80.tar.gz'
-        cached=os.environ.get('SERVICES_ARTIFACTS')
-        if cached: shutil.copyfile(Path(cached)/'agh80.tar.gz',archive)
-        else: download('https://github.com/AdguardTeam/AdGuardHome/releases/download/v0.107.80/AdGuardHome_linux_amd64.tar.gz',archive)
-        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),
-                         '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18')
+        fetch_archive(archive, 'https://github.com/AdguardTeam/AdGuardHome/releases/download/v0.107.80/AdGuardHome_linux_amd64.tar.gz',
+                      '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18',
+                      download, os.environ.get('SERVICES_ARTIFACTS'))
         with tarfile.open(archive) as tar:
             expected={name:tar.extractfile('./AdGuardHome/'+name).read() for name in ('AdGuardHome','AdGuardHome.sig')}
         cert,key=self.root/'update.crt',self.root/'update.key'

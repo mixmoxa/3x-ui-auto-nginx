@@ -36,6 +36,7 @@ SUITES = {
         'test_adguard.AdGuardInstaller',
         'test_audit_findings.AuditInstaller',
         'test_verified_release.VerifiedRelease',
+        'test_artifact_cache.ArtifactCache',
     ),
     'integration': ('test_real_integration.RealIntegration',),
     'services': ('test_real_services.RealServices',),

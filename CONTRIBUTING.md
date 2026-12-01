@@ -80,6 +80,21 @@ Fast regression (`nonroot`/`root`) uses fixtures, fault injection and negative p
 
 Real services (`services`) runs on native `ubuntu-24.04` and `ubuntu-26.04` hosted runners. The existing service fixtures cover historical official AdGuard Home v0.107.79 and loopback DNS, nginx TLS DoH/admin, and Certbot HTTP-01 issuance/renewal against pinned Pebble v2.10.1 with validation enabled and local DNS. No public DNS, Let's Encrypt or secrets are used. Both native jobs also run the pinned official panel’s embedded AmneziaWG TCP/UDP, client export, restart and cryptographic-negative test; no kernel module or external VPN server is installed. `SERVICES_ARTIFACTS` can supply `agh.tar.gz`, `agh80.tar.gz` and `pebble.tar.gz` offline; the pinned hashes are still checked before execution. The same service suite also performs a real `.79 → .80` native updater/re-exec through nginx, retaining DNS, DoH, administrator access, ClientID, rewrite, data and the official signature file. Its TLS index fixture only controls the upstream announcement/download boundary; this process-level test does not claim native systemd recovery. Full Fresh separately exercises the historical released helpers, enablement, old-archive Restore, the actual systemd updater and signed `.80` Backup/Restore/Change Domains in the existing guest.
 
+Enable the local release artifact cache with `mkdir -p ~/.cache/3x-ui-auto-nginx`.
+The same user can reuse downloads across test runs, branches and Git worktrees.
+The cache covers the verified amd64 3x-ui archive and its official checksum
+sidecar, Mihomo, AdGuard Home (including the update test archive) and Pebble.
+Each entry is keyed by the expected archive SHA-256. Tests verify the checksum
+and any required sidecar on reuse, and fetch a fresh copy if verification fails.
+Executables are extracted into temporary test directories, where the layout,
+version and runtime checks still run.
+
+A missing cache directory keeps downloads in temporary test directories.
+`INTEGRATION_ARTIFACTS` and `SERVICES_ARTIFACTS` still take precedence for
+their offline files. Canary uses its own candidate archive and sidecar.
+To clear the cache and disable it, stop all tests and remove
+`~/.cache/3x-ui-auto-nginx`. Recreate the directory to enable it again.
+
 The private Backup v3 fixture restores real files and runs the verified AGH binary, DNS/DoH/admin and certificate checks. It uses sudo only for private archived ownership checks; all managed paths are relocated into temporary directories. Systemd, Xray, firewall and other core service management remain controlled fixtures, so this is **PARTIAL Restore integration**, not a full real-system recovery claim. The deploy-hook test uses actual nginx validation/reload and renewed TLS certificates; x-ui restart and systemd state are controlled fixtures.
 
 The v2 integration case starts official 3x-ui v3.9.0 with its real client API, CSRF session, native RAW/JSON subscriptions and embedded Xray 26.9.30. It verifies REALITY/XHTTP/Hysteria2/Vision/AWG attachments and per-inbound credentials, then connects through Vision with Xray and Mihomo. HTTPS fallback, PROXY source IP, wrong UUID/SNI/ALPN/trust, closed administrative paths, restart and certificate replacement are real network checks. Certbot/Pebble separately issues and renews three webroot lineages; CI does not claim this is a complete public ACME/systemd/Xray deployment.

@@ -515,6 +515,7 @@ sys.exit(not result.wasSuccessful())
             original = subprocess.Popen
             def child(argv,**kwargs):
                 kwargs['env']['PYTHONPATH'] = str(ROOT/'tests')
+                kwargs['env']['HOME'] = str(root)
                 return original([argv[0],str(worker)],**kwargs)
             output = root/'outputs'
             with redirect_stdout(io.StringIO()), patch.dict(os.environ,{'GITHUB_OUTPUT':str(output)}), patch('test_real_integration.download',side_effect=download), patch.object(upstream_canary.subprocess,'Popen',side_effect=child):

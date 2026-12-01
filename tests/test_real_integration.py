@@ -31,6 +31,7 @@ from unittest.mock import patch
 import uuid
 from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urljoin, urlsplit
 
+from artifact_cache import fetch_archive, prepare
 from test_personal_xhttp import ACME, ROOT, FIXTURE, cover_rate_snippets, render, seed, SHARED, MAIN, function as installer_function
 from release_contract import selection, verify, validate_layout
 
@@ -52,6 +53,20 @@ def port(allocated, udp=False):
 def download(url, target):
     subprocess.run(['curl','-fLsS','--retry','3','--connect-timeout','15','--max-time','180',
                     url,'-o',str(target)], check=True, timeout=600)
+
+
+def prepare_panel(archive, sidecar, release):
+    version, digest = release['version'], release['sha256']
+    offline = (Path(os.environ['UPSTREAM_CANDIDATE']).parent if release['candidate']
+               else os.environ.get('INTEGRATION_ARTIFACTS'))
+    if offline:
+        for target in (archive, sidecar):
+            shutil.copyfile(Path(offline)/target.name, target)
+        verify(archive, sidecar, digest)
+    else:
+        url = f'https://github.com/MHSanaei/3x-ui/releases/download/{version}/x-ui-linux-amd64.tar.gz'
+        prepare(digest, download, lambda archive, sidecar: verify(archive, sidecar, digest),
+                (archive, url), (sidecar, url+'.sha256'))
 
 
 def stop(process):
@@ -84,24 +99,12 @@ class RealIntegration(unittest.TestCase):
         cls.tools = Path(cls.temp.name)
         cls.release = selection()
         version, digest = cls.release['version'], cls.release['sha256']
-        cached = os.environ.get('INTEGRATION_ARTIFACTS')
         archive, sidecar, mihomo = [cls.tools/n for n in ('x-ui.tar.gz','x-ui.sha256','mihomo.gz')]
-        urls = (
-            f'https://github.com/MHSanaei/3x-ui/releases/download/{version}/x-ui-linux-amd64.tar.gz',
-            f'https://github.com/MHSanaei/3x-ui/releases/download/{version}/x-ui-linux-amd64.tar.gz.sha256',
-            f'https://github.com/MetaCubeX/mihomo/releases/download/{MIHOMO_VERSION}/mihomo-linux-amd64-compatible-{MIHOMO_VERSION}.gz')
-        for target, url in zip((archive,sidecar,mihomo),urls):
-            if cls.release['candidate'] and target != mihomo:
-                shutil.copyfile(Path(os.environ['UPSTREAM_CANDIDATE']).parent/target.name, target)
-            elif cached:
-                shutil.copyfile(Path(cached)/target.name, target)
-            else:
-                download(url, target)
-        verify(archive, sidecar, digest)
+        prepare_panel(archive, sidecar, cls.release)
+        fetch_archive(mihomo, f'https://github.com/MetaCubeX/mihomo/releases/download/{MIHOMO_VERSION}/mihomo-linux-amd64-compatible-{MIHOMO_VERSION}.gz',
+                      MIHOMO_SHA256, download, os.environ.get('INTEGRATION_ARTIFACTS'))
         validate_layout(archive, 'amd64')
         print('Production archive layout: PASS', flush=True)
-        if hashlib.sha256(mihomo.read_bytes()).hexdigest() != MIHOMO_SHA256:
-            raise ValueError('Pinned Mihomo checksum mismatch')
         if os.uname().machine != 'x86_64':
             raise RuntimeError('Pinned integration artifacts require linux amd64')
         # Extract only the verified executable pair; runtime state is always private.
