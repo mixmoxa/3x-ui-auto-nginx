@@ -26,6 +26,12 @@
 
 **不只是默认占位页。** 新安装会为面板和 REALITY 创建带导航、文章与图片的多页面网站，共有至少 2592 种变化。未经认证的 Hysteria2 HTTP/3 请求也会显示伪装网站。无需 Docker 或额外 Web 服务器。
 
+> [!IMPORTANT]
+> **每次维护前请下载[当前稳定版管理器](#download-manager)。** 单独运行 `bash x-ui-latest.sh` 只会启动已保存的脚本，不会下载新版本。
+>
+> - 更新已运行的服务器时，请选择 **7 — Update**，不要选择 Installation。确认后，Installation 会替换原有的受管理数据。
+> - 请通过项目管理器更新 3x-ui。不需要的预配置入站请禁用，不要删除或重建，并保留关联的受管理 Host 记录。
+
 ## ✨ 为什么选择这个项目？
 
 | | |
@@ -36,19 +42,25 @@
 
 **默认仅安装必要连接。** REALITY、XHTTP、Hysteria2 始终创建。WebSocket、Trojan gRPC、XTLS Vision、AmneziaWG 和 CDN 专用 XHTTP 仅在选择后创建。无需 Docker。
 
+**目录:** [快速开始](#installation) · [安装选项](#installation-options) · [更新](#installation-vs-update) · [连接与订阅](#connection-profiles) · [节点](#nodes) · [更换域名](#change-domains) · [备份与恢复](#backup-restore) · [级联](#cascade) · [安全性](#security) · [Telegram 代理](#telemt-web-manager) · [兼容性](#technical-details)
+
 <a id="installation"></a>
 
 ## 🚀 快速开始
 
 使用全新的 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13 VPS，通过 SSH 以 **root** 身份登录。将两个域名的 DNS 指向 VPS IP，分别用于面板和 REALITY。需要开放 TCP **80**、**443** 及 UDP **443**。若开启 DoT，还需要 TCP **853**。参见[技术详情](#technical-details)。
 
-如果已经安装本项目，请先阅读[更新项目](#installation-vs-update)，不要直接选择 Installation。
+如果项目已经安装，请使用 [Update](#installation-vs-update)，不要选择 Installation。有意重装前，请将 Backup 保存到 VPS 之外。
+
+在 VPS 上以 root 身份执行（如果使用具有 sudo 权限的普通用户登录，请先运行 `sudo -i`）：
+
+<a id="download-manager"></a>
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-运行脚本后，选择 **1 — English** 或 **2 — Русский**，即可进入主菜单：
+选择 **1 — English**（或 **2 — Русский**）进入主菜单。全新 VPS 请选择 **1 — Installation**。安装完成后，妥善保存面板凭据和订阅 URL，将订阅添加到客户端应用并测试连接。
 
 <p align="center">
   <img src="docs-site/assets/readme/menu-en.png" alt="3X-UI AUTO NGINX 英文主菜单" width="512">
@@ -63,7 +75,7 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 - **7 — Update：**就地更新兼容的安装，保留客户端和设置。
 - **0 — Exit：**退出。
 
-菜单需要在交互式 SSH 终端中使用。
+菜单需要交互式 SSH 终端。每次新的维护操作前，请重新下载当前稳定版管理器。
 
 <details>
 <summary><strong>备用下载 — GitHub Releases 不可用时</strong></summary>
@@ -80,16 +92,24 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 ### 更新项目
 
-**兼容的 v3.0.0 及更高版本：**使用上方命令下载当前稳定版管理器，选择 **7 — Update** 并确认。管理器会检查兼容性，在修改前创建并验证 Backup v3，更新项目管理的配置，并在需要时将 3x-ui 和 Xray 更新至已验证的版本。客户端、订阅、密钥、面板设置、级联及路由规则会保留。
+**兼容的 v3.0.0 及更高版本：** 即使 VPS 已有脚本，也请下载当前稳定版管理器。管理器会检查兼容性，在修改前创建并验证 Backup v3，更新受管理的配置及需要升级的旧组件。客户端、订阅、密钥、面板设置、级联和路由规则均会保留。
+
+> [!CAUTION]
+> **保持与 Update 的兼容性。** 不需要的预配置入站请禁用，不要删除或重新创建，也不要删除其受管理的 Host 记录。可以添加自己的入站。建议通过项目更新 3x-ui；如果面板版本高于已下载管理器验证的版本，Update 会拒绝更新。如果当前稳定版管理器已支持安装的面板版本，则会保留该面板，无需降级。支持手动更新 Xray：Update 会保留相同或更新的内核，并升级较旧的内核。建议使用已验证面板自带的内核，其他版本可能影响面板功能或连接。手动修改前请先备份。[详情（俄语）](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes)。
+
+在运行中的 VPS 上以 root 身份执行（如有需要，先运行 `sudo -i`）：
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+选择 **1 — English → 7 — Update**，阅读警告并输入 `y` 确认。
 
 `SUCCESS` 表示更新完成，`UP TO DATE` 表示无需更新。之后检查面板和客户端连接，如创建了新备份，请在 VPS 之外保存。连接可能短暂中断；受管理的伪装网站可能重新生成，手动修改的受管理 Nginx 或传输配置可能被替换。必要时刷新客户端配置。
 
 Update 需要兼容的安装（`update_contract=1`），不会补装此前未选择的安装选项。更新失败时请查看错误及回滚结果。如果出现 `ROLLBACK UNVERIFIED`，请停止操作，保留备份和恢复文件，不要重装。
 
-> [!CAUTION]
-> **保持与 Update 的兼容性。** 不需要的预配置入站请禁用，不要删除或重新创建，也不要删除其受管理的 Host 记录。可以添加自己的入站。建议通过项目更新 3x-ui；手动安装更新的面板版本会阻止 Update，直至项目发布兼容版本。支持手动更新 Xray：Update 会保留相同或更新的内核，并升级较旧的内核。建议使用已验证面板自带的内核，其他版本可能影响面板功能或连接。手动修改前请先备份。[详情（俄语）](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes)。
-
-**从 2.x 升级至 v3.0.0 或更高版本，或主动重新建立干净的配置：**
+**从 2.x 迁移、从尚未确认 Update 兼容性的安装迁移，或主动重新建立干净的配置：**
 
 1. 创建 Backup v3 并下载到 VPS 之外，另外保存自定义出站、路由规则及其他设置。
 2. 在当前或新的 VPS 上安装新版本。保留原面板域名以保留订阅 URL，并跳过自动创建客户端。
@@ -111,7 +131,9 @@ Update 需要兼容的安装（`update_contract=1`），不会补装此前未选
 >
 > **Change Domains** 和 **Backups** 是独立操作，不会重装面板。
 
-建议通过项目的 Update 获取已验证的 3x-ui 和 Xray 版本。在面板中单独更新可能导致 Update 无法使用，直到项目发布兼容版本。请使用操作系统工具单独更新 nginx、Linux 内核及其他系统软件包。如只需使用管理器新增功能，下载当前管理器即可。
+请通过项目的 Update 获取经过验证的组件版本。较新的面板可能阻止 Update，但相同或更新的 Xray 内核会保留。nginx、Linux 内核及其他系统软件包请使用操作系统工具单独更新。
+
+<a id="installation-options"></a>
 
 安装包含七个主要问题，其中部分会有追问。大多数用户可以使用默认值。
 
@@ -146,10 +168,10 @@ Update 需要兼容的安装（`update_contract=1`），不会补装此前未选
 <details>
 <summary>ℹ️ 其他启动参数</summary>
 
-你也可以在命令行中直接传入两个域名，无须在提示出现时手动输入：
+**警告：** 携带安装参数运行脚本会直接开始 Installation，跳过语言选择和主菜单。仅用于全新 VPS，或在将 Backup 保存到 VPS 之外后有意重装。可以直接传入两个域名：
 
 ```bash
-bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
 ```
 
 将 `panel.example.com` 和 `reality.example.com` 替换为自己的域名。其他可选功能仍需在安装过程中选择。
@@ -396,6 +418,9 @@ ufw delete allow 853/tcp
 
 安装报告会显示 **面板地址、用户名和密码、诊断地址及订阅链接**（如果选择自动创建客户端）。启用 AdGuard Home 时，还会显示其管理地址、密码和 DoH 端点。 报告中还会显示 WARP 的配置结果。
 
+> [!IMPORTANT]
+> 如果 Installation 报告 `PARTIAL` 或警告，请检查最终报告中的 **Core stack**（核心服务状态）和 **Project Update**（更新可用性）。可选功能（例如系统 DoT）安全回滚后，核心服务仍可能正常运行，Update 仍可能可用。不要盲目重装；若核心服务状态或回滚尚未确认，请先排查报告中的错误。
+
 如果操作系统更新后需要重启，安装程序会给出提示。**首次重启需手动执行** `sudo reboot`。
 
 <a id="cover-sites"></a>
@@ -408,7 +433,9 @@ ufw delete allow 853/tcp
 
 **Hysteria2 的 HTTP/3 伪装。**在 REALITY 域名下，普通 TCP HTTPS 请求和未经认证的 UDP HTTP/3 请求都会获得同一个完整网站。面板和订阅接口与公开的 HTTP/3 伪装服务保持隔离。
 
-**防止过量 HTTP 请求。** Nginx 对公开伪装网站限制每个 IP 对每个站点每秒 20 个请求，每站点总体每秒 200 个请求，并允许短时间突发流量。超额请求返回 HTTP 429 和与站点风格一致的错误页。限制不影响代理连接、面板、订阅、AdGuard Home 或 Telegram WEB Proxy，也不能替代 DDoS 防护。
+**防止过量 HTTP 请求。** 从 v2.9.0 起，全新安装中的 Nginx 对公开伪装网站限制每个 IP 对每个站点每秒 20 个请求，每站点总体每秒 200 个请求，并允许短时间突发流量。超额请求返回 HTTP 429 和与站点风格一致的错误页。限制不影响代理连接、面板、订阅、AdGuard Home 或 Telegram WEB Proxy，也不能替代 DDoS 防护。
+
+<a id="connection-profiles"></a>
 
 ## 🚀 连接配置
 
@@ -434,6 +461,20 @@ REALITY、XHTTP 和 Hysteria2 安装后即可使用。其他连接只有在第 4
 普通订阅、JSON 和 **Mihomo / Clash** 均通过 nginx 的 HTTPS 提供。`provider=1` 返回供代理提供者使用的原始订阅，而不是完整的 Clash 配置。
 
 
+<a id="nodes"></a>
+
+## 🌐 通过 3x-ui 节点管理多台 VPS
+
+节点是由主面板管理的另一台 3x-ui 面板。你可以集中管理多台服务器的客户端和入站，并将不同服务器的连接配置合并到同一订阅中。例如，将级联入口 VPS 添加到现有出口面板，为部分客户端仅保留入口连接，或提供两台 VPS 的 XHTTP 连接，无需更换订阅 URL。
+
+1. 在远程面板的 **Panel Settings → Authentication** 中点击 **New token** 创建 API 令牌。需要完整权限请选择 **Administrator**，仅同步且不允许更新面板软件请选择 **Node synchronization**。令牌只显示一次，请妥善保存。
+2. 在主面板选择 **Nodes → Add Node**。填写 `https`、远程面板域名、端口 `443`、基础路径和令牌。保持标准 TLS 证书验证开启，选择要导入的入站，点击 **Test Connection** 后保存。
+3. 在 **Clients** 中编辑现有客户端，在 **Attached inbounds** 中添加远程入站。保留订阅 ID 和凭据。在客户端应用中刷新订阅并测试两台服务器。
+
+**移除旧连接前：** 检查主面板的订阅更新间隔，以及客户端应用是否启用了自动更新。先添加新连接，确认客户端已下载且可正常使用，再解除旧入站的绑定。节点管理与级联路由是不同功能。请通过项目管理器更新各台面板，不要在 Nodes 页面更新。
+
+[分步指南（俄语）](https://xpromsx.github.io/3x-ui-auto-nginx/guides/nodes/) · [3x-ui 多节点文档（英语）](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
+
 <a id="change-domains"></a>
 
 ## 🌐 更换域名
@@ -444,11 +485,13 @@ REALITY、XHTTP 和 Hysteria2 安装后即可使用。其他连接只有在第 4
 
 仅支持能够明确识别的项目安装，包括兼容的 v2.1.7 安装。如果出现错误，**请勿删除备份或恢复数据**。若出现 `ROLLBACK_UNVERIFIED`，请停止操作并保留诊断信息。[详情、限制和恢复说明](docs/MANAGER.md#change-domains)。
 
+<a id="backup-restore"></a>
+
 ## 💾 备份与恢复
 
 在主菜单中打开 **3 — Backups**，即可创建备份、查看备份文件或执行 Restore。重装操作系统后，或者迁移到另一台 VPS 时，都可以使用备份。恢复时，操作系统、其版本和处理器架构必须与备份一致。
 
-完整 Backup v3 恢复归档中的受管理服务，而 **Restore clients and subscriptions** 仅将用户数据迁移到全新安装。兼容安装请使用 [Update](#installation-vs-update)。当前管理器支持 Backup v3；v2 归档需使用对应旧版本工具。TWPM 数据单独管理，目标 VPS 已安装 TWPM 时将阻止完整 Restore。
+完整 Backup v3 恢复归档中的受管理服务，而 **Restore clients and subscriptions** 仅将用户数据迁移到全新安装。兼容安装请使用 [Update](#installation-vs-update)。当前管理器支持 Backup v3（从项目 v2.4.0 起创建），不支持更早的归档格式。备份格式版本与项目版本不同。TWPM 数据单独管理，目标 VPS 已安装 TWPM 时将阻止完整 Restore。
 
 在全新 VPS 上通过菜单执行 Restore 时，安装器会等待自动系统更新结束（最长 60 分钟）；此期间不要重启服务器。
 
@@ -510,6 +553,8 @@ x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
 
 ### 准备工作
 
+修改前请将两台 VPS 的 Backup 保存到服务器之外。在两台服务器上以 root 身份下载[当前稳定版管理器](#download-manager)。
+
 - 两台已正常安装 3X-UI AUTO NGINX 的 VPS。
 - 两台服务器各自的 3X-UI 面板用户名和密码。
 - 包含 **5 — Cascade** 菜单项的最新安装脚本。
@@ -555,7 +600,7 @@ x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
 
 ### 4. 断开级联
 
-在需要操作的 VPS 上选择 **5 — Cascade → 4 — Disable**。
+先在入口 VPS 上通过 **5 — Cascade → 4 — Disable** 禁用入口角色。只有其他入口服务器不再使用出口客户端时，才删除它。如果负载均衡器依赖 `cascade-exit`，请先按[负载均衡器指南（俄语）](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/)解除依赖。
 
 **在入口服务器上，**管理器会询问是否删除 `cascade-exit` 以及三条 `CASCADE` 规则。其他连接和面板规则保留。
 
@@ -581,6 +626,10 @@ Backup v3 会保存级联设置。在入口服务器恢复备份后，级联配�
 如发现问题，请[在 GitHub 提交 Issue](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)。
 
 </details>
+
+[设置级联](https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/) · [添加出站服务器](https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/) · [路由规则](https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/) · [使用负载均衡器设置备用出口](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/) (俄语指南).
+
+<a id="security"></a>
 
 ## 🔐 安全性
 
@@ -611,7 +660,7 @@ TWPM 使用 Telemt、真实 HTTPS、独立域名及同一 Nginx 实例。也可�
 - **UFW：**允许 80/tcp、443/tcp 和 443/udp（选择 AmneziaWG 时开放 8443/udp，选择 DoT 时开放 853/tcp）。Installation 期间，只有确认 SSH 访问安全后才会启用 UFW；否则保持关闭并显示警告。通过菜单执行 Restore 后，**只有明确选择启用**且通过安全检查时，管理器才会启用 UFW。独立命令 `x-ui-backup restore` 不会启用 UFW。
 - **证书：** 通过 Let's Encrypt webroot 和系统 `certbot.timer` 自动续期，无需停止 nginx。
 - **连接跟踪：**在支持的环境中，安装器、Restore 和 Update 可根据 RAM 提高 Linux conntrack 上限，不会降低已有的更高上限。
-- **3x-ui 版本：**默认安装针对本项目配置验证过的最新版本，不一定是上游最新发行版。兼容安装请通过 Update 获取已验证的 3x-ui 和 Xray 版本。可以在面板中单独更新，但更高版本可能阻止项目 Update。安装器也接受通过 `-version <tag>` 指定其他稳定版（最低 v3.8.0），尚未验证兼容性时会显示警告。
+- **3x-ui 版本：**默认安装针对本项目配置验证过的最新版本，不一定是上游最新发行版。兼容安装请通过 Update 获取已验证的 3x-ui 和 Xray 版本。高于已下载管理器验证版本的面板可能阻止 Update；相同或更新的 Xray 内核会保留。安装器也接受通过 `-version <tag>` 指定其他稳定版（最低 v3.8.0），尚未验证兼容性时会显示警告。
 
 <a id="restore-on-new-vps"></a>
 

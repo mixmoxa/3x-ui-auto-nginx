@@ -26,6 +26,12 @@ Two domains, a clean VPS, and a few minutes to install.
 
 **More than a basic placeholder:** fresh installations get multi-page cover websites with navigation, articles and images. At least 2,592 variations are available. Unauthenticated Hysteria2 HTTP/3 requests receive the same website. Everything runs on Nginx and Xray, without Docker or extra web servers.
 
+> [!IMPORTANT]
+> **Always download the [latest stable manager](#download-manager) before maintenance.** Running `bash x-ui-latest.sh` alone starts the saved script; it does not fetch a new release.
+>
+> - To update an existing server, select **7 — Update**, not Installation. Installation replaces managed data after confirmation.
+> - Update 3x-ui through the project manager. Disable unused preconfigured inbounds rather than deleting or recreating them; keep their managed Host records.
+
 ## ✨ Why this project?
 
 | | |
@@ -36,19 +42,25 @@ Two domains, a clean VPS, and a few minutes to install.
 
 **Only the essentials by default.** The three primary connections are installed automatically. WebSocket, Trojan gRPC, XTLS Vision, AmneziaWG and CDN-ready XHTTP are installed only if you select them. No Docker or additional web server is needed.
 
+**Contents:** [Quick start](#installation) · [Installation options](#installation-options) · [Update](#installation-vs-update) · [Connections and subscriptions](#connection-profiles) · [Nodes](#nodes) · [Change domains](#change-domains) · [Backup / Restore](#backup-restore) · [Cascade](#cascade) · [Security](#security) · [Telegram proxy](#telemt-web-manager) · [Compatibility](#technical-details)
+
 <a id="installation"></a>
 
 ## 🚀 Quick start
 
 Use a clean VPS with Ubuntu 24.04, Ubuntu 26.04 or Debian 13, and connect by SSH as **root**. Point two domains to the VPS IP address, one for the panel and one for REALITY. Allow inbound TCP **80** and **443** and UDP **443**. If you enable DoT, you also need TCP **853**. [Technical details](#technical-details).
 
-Already running this project? Read [Updating the project](#installation-vs-update) before selecting Installation.
+Already running the project? Use [Update](#installation-vs-update) instead of Installation. Before a deliberate reinstall, save a Backup off the VPS.
+
+On the VPS as root (run `sudo -i` first if you signed in as a sudo-capable user):
+
+<a id="download-manager"></a>
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-After launching, choose **1 — English** or **2 — Русский**. Then the main menu opens:
+Choose **1 — English** (or **2 — Русский**). The main menu opens. On a clean VPS, select **1 — Installation**. After installation, save the panel credentials and subscription URL privately, add the subscription to your client app and test a connection.
 
 <p align="center">
   <img src="docs-site/assets/readme/menu-en.png" alt="3X-UI AUTO NGINX English main menu" width="512">
@@ -63,7 +75,7 @@ After launching, choose **1 — English** or **2 — Русский**. Then the 
 - **7 — Update:** Update a compatible installation in place, preserving clients and settings.
 - **0 — Exit.**
 
-The menu requires an interactive SSH terminal.
+The menu requires an interactive SSH terminal. Download the latest stable manager again for each new maintenance session.
 
 <details>
 <summary><strong>Fallback download — if GitHub Releases is unavailable</strong></summary>
@@ -80,16 +92,24 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 ### Updating the project
 
-**Compatible installations from v3.0.0 onwards:** download the current stable manager using the command above, select **7 — Update** and confirm. The manager checks compatibility, creates and verifies a Backup v3 before making changes, updates the managed configuration and, if needed, 3x-ui and Xray to the verified versions. Clients, subscriptions, keys, panel settings, Cascade and routing rules are preserved.
+**Compatible installations from v3.0.0 onwards:** download the latest stable manager even if a copy is already on the VPS. It checks compatibility, creates and verifies a Backup v3 before changes, and updates the managed configuration and older components as needed. Clients, subscriptions, keys, panel settings, Cascade and routing rules are preserved.
+
+> [!CAUTION]
+> **Keep the installation compatible with Update.** Disable unused preconfigured inbounds instead of deleting or recreating them; do not delete their managed Host records. You can add your own inbounds. Update 3x-ui through the project; Update refuses a panel newer than the verified version of the downloaded manager. If the latest stable manager already supports the installed panel, it retains it; no downgrade is needed. Manual Xray updates are supported: Update retains an equal or newer core and upgrades an older one. Prefer the core bundled with the verified panel; another version may break panel features or connections. Make a backup before manual changes. [Details (in Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
+
+On the working VPS as root (use `sudo -i` if needed), run:
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+Choose **1 — English → 7 — Update**, read the warning and confirm with `y`.
 
 `SUCCESS` means the update completed; `UP TO DATE` means no update was needed. Afterwards, check the panel and a client connection, and keep the new backup off the VPS if one was created. Connections may briefly be interrupted, managed cover sites may be regenerated, and manual changes to managed Nginx or transport settings may be replaced. Refresh client profiles if needed.
 
 Update requires a compatible installation (`update_contract=1`) and does not add installation options you did not select. On failure, check the error and rollback result. With `ROLLBACK UNVERIFIED`, stop and preserve the backup and recovery files; do not reinstall.
 
-> [!CAUTION]
-> **Keep the installation compatible with Update.** Disable unused preconfigured inbounds instead of deleting or recreating them; do not delete their managed Host records. You can add your own inbounds. Update 3x-ui through the project; a manually installed newer panel blocks Update until a compatible project release is available. Manual Xray updates are supported: Update retains an equal or newer core and upgrades an older one. Prefer the core bundled with the verified panel; another version may break panel features or connections. Make a backup before manual changes. [Details (in Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
-
-**Upgrading from 2.x to v3.0.0 or later, or deliberately starting with a clean configuration:**
+**Upgrading from 2.x, migrating an installation without confirmed Update compatibility, or deliberately starting with a clean configuration:**
 
 1. Create a Backup v3 and download it off the VPS. Save custom outbounds, routing rules and other settings separately.
 2. Install the new release on the same or a new VPS. Use the previous panel domain to retain subscription URLs, and skip automatic client creation.
@@ -111,7 +131,9 @@ A full Restore returns the archived configuration; it does not upgrade the proje
 >
 > **Change Domains** and **Backups** are separate operations that do not reinstall the panel.
 
-Use the project's Update for verified 3x-ui and Xray releases. Updating them independently in the panel may block Update until a compatible project release is available. Update nginx, the Linux kernel and other system packages separately using OS tools. To access new manager-only features, download the current manager.
+Use Update for the project's verified component versions. A newer panel can block Update, but an equal or newer Xray core is retained. Manage nginx, the Linux kernel and other system packages separately with the OS tools.
+
+<a id="installation-options"></a>
 
 There are seven main installation questions, some with follow-up questions. The defaults are suitable for most users.
 
@@ -146,10 +168,10 @@ Enter a second domain for REALITY. Both domains must point to your VPS IP addres
 <details>
 <summary>ℹ️ Additional startup parameters</summary>
 
-You can supply both domains on the command line instead of entering them interactively:
+**Warning:** launching with installation arguments starts Installation directly, bypassing the language selection and main menu. Use this only on a clean VPS or for a deliberate reinstall after saving a Backup off the VPS. You can supply both domains on the command line:
 
 ```bash
-bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
 ```
 
 Replace `panel.example.com` and `reality.example.com` with your own domains. Optional features are still selected interactively.
@@ -396,6 +418,9 @@ The link appears in the final installation report. If you decline, you can creat
 
 The installation report displays the **panel URL, username and password, diagnostics address, and subscription link** (if you chose to create a client). For AdGuard Home, it also includes the admin address, password, and DoH endpoint. The report also shows the WARP setup result.
 
+> [!IMPORTANT]
+> If Installation reports `PARTIAL` or a warning, check **Core stack** and **Project Update** in the final report. A safe rollback of an optional feature (for example, system DoT) may leave the core stack working and Update available. Do not reinstall blindly; investigate the reported failure if the core stack or rollback is not confirmed.
+
 If an OS update requires a reboot, the installer will notify you. **The initial reboot is manual**: run `sudo reboot`.
 
 <a id="cover-sites"></a>
@@ -408,7 +433,9 @@ If an OS update requires a reboot, the installer will notify you. **The initial 
 
 **Hysteria2 with HTTP/3 cover.** Ordinary HTTPS requests over TCP and unauthenticated HTTP/3 requests over UDP on the REALITY domain receive the same complete website. The panel and subscriptions remain isolated from this public HTTP/3 cover.
 
-**Protection against excessive HTTP requests.** Nginx limits public cover websites to 20 requests per second per IP per site and 200 per second per site overall, with bursts allowed. Excess requests receive HTTP 429 with a matching error page. These limits do not apply to proxy connections, the panel, subscriptions, AdGuard Home or Telegram WEB Proxy. This is not a replacement for DDoS protection.
+**Protection against excessive HTTP requests.** On new installations since v2.9.0, Nginx limits public cover websites to 20 requests per second per IP per site and 200 per second per site overall, with bursts allowed. Excess requests receive HTTP 429 with a matching error page. These limits do not apply to proxy connections, the panel, subscriptions, AdGuard Home or Telegram WEB Proxy. This is not a replacement for DDoS protection.
+
+<a id="connection-profiles"></a>
 
 ## 🚀 Connection profiles
 
@@ -434,6 +461,20 @@ Create clients during installation or later in the panel. AmneziaWG requires a s
 Standard subscriptions, JSON, and **Mihomo / Clash** are served via nginx and HTTPS. `provider=1` returns the original subscription for proxy providers rather than a complete Clash configuration.
 
 
+<a id="nodes"></a>
+
+## 🌐 Manage multiple VPS servers with 3x-ui nodes
+
+A node is another 3x-ui panel managed through the main panel. Manage clients and inbounds on multiple servers and combine connection profiles in one subscription. For example, add a Cascade entry server to your existing exit panel, then offer selected clients only the entry server's connections or XHTTP on both servers without changing their subscription URLs.
+
+1. On the remote panel, create an API token in **Panel Settings → Authentication** using **New token**. Choose **Administrator** for full access or **Node synchronization** for synchronization without panel software updates. Save the token privately; it is displayed only once.
+2. On the main panel, open **Nodes → Add Node**. Use `https`, the remote panel's domain, port `443`, its base path and the token. Keep standard TLS certificate verification enabled. Select the inbounds to import, click **Test Connection** and save.
+3. In **Clients**, edit an existing client and add the remote inbounds under **Attached inbounds**. Keep the existing subscription ID and credentials. Refresh the subscription in the client app and test both servers.
+
+**Before removing old connections:** check the subscription update interval in the main panel and whether automatic refresh is enabled in the client app. Add new connections first, confirm they have been downloaded and work, then detach the old ones. Node management and Cascade routing are separate features. Update each panel through the project manager, not the Nodes page.
+
+[Step-by-step guide (Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/nodes/) · [3x-ui multi-node documentation (English)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
+
 <a id="change-domains"></a>
 
 ## 🌐 Change domains
@@ -444,11 +485,13 @@ A full Backup v3 is created automatically before any changes. Clients, keys, set
 
 Only recognized project installations are supported, including compatible v2.1.7 installations. If an error occurs, **do not delete backups or recovery data**. If you see `ROLLBACK_UNVERIFIED`, stop and preserve the diagnostics. [Details, limitations and recovery](docs/MANAGER.md#change-domains).
 
+<a id="backup-restore"></a>
+
 ## 💾 Backup / Restore
 
 Open **3 — Backups** in the main menu to create a backup, list archives or run Restore. You can use a backup after reinstalling the OS or to move to another VPS. To restore it, the operating system, its version and the CPU architecture must match the backup.
 
-A full Backup v3 restores the archived managed stack; **Restore clients and subscriptions** transfers only user data into a fresh installation. Use [Update](#installation-vs-update) for compatible installations. The current manager supports Backup v3; older v2 archives require the corresponding older utility. TWPM data is managed separately, and full Restore is blocked on a target VPS with TWPM installed.
+A full Backup v3 restores the archived managed stack; **Restore clients and subscriptions** transfers only user data into a fresh installation. Use [Update](#installation-vs-update) for compatible installations. The current manager supports Backup v3 (created since project v2.4.0); older archive formats are not supported. The backup format version is separate from the project version. TWPM data is managed separately, and full Restore is blocked on a target VPS with TWPM installed.
 
 On a fresh VPS, Restore from the manager waits for automatic system updates to finish (up to 60 minutes). Do not restart the server during that time.
 
@@ -510,6 +553,8 @@ Open **5 — Cascade** in the main menu to set it up. You do not need to edit co
 
 ### What you need
 
+Save a Backup from each VPS off the server before making changes. Download the [latest stable manager](#download-manager) on both servers as root.
+
 - Two VPS servers with working 3X-UI AUTO NGINX installations.
 - The 3X-UI panel login and password for each server.
 - The latest installer, with **5 — Cascade** in the menu.
@@ -555,7 +600,7 @@ It shows whether the entry and exit roles are configured on that server and whet
 
 ### 4. Disconnect Cascade
 
-On the relevant VPS, open **5 — Cascade → 4 — Disable**.
+Disable the entry role first using **5 — Cascade → 4 — Disable** on the entry VPS. Remove the exit client only if no other entry server still uses it. If a balancer depends on `cascade-exit`, remove the dependency first using the [balancer guide (Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/).
 
 **On the entry server**, the manager offers to remove `cascade-exit` and the three `CASCADE` rules. Other connections and panel rules remain in place.
 
@@ -581,6 +626,10 @@ Cascade has been tested on two real VPS servers using REALITY, XHTTP, and Hyster
 If you find a bug, [report it on GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx/issues).
 
 </details>
+
+[Cascade setup](https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/) · [Add an outbound server](https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/) · [Routing rules](https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/) · [Backup exit with a balancer](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/) (guides in Russian).
+
+<a id="security"></a>
 
 ## 🔐 Security
 
@@ -611,7 +660,7 @@ TWPM uses Telemt with real HTTPS, its own domain and the same Nginx instance. Yo
 - **UFW:** allows 80/tcp, 443/tcp and 443/udp (plus 8443/udp when AmneziaWG is selected and 853/tcp when DoT is selected). During Installation, inactive UFW is enabled only after SSH access has been checked; otherwise it remains off with a warning. The manager can enable UFW after Restore **only if explicitly selected** and the safety checks pass. Standalone `x-ui-backup restore` does not enable UFW.
 - **Certificates:** Let's Encrypt webroot and `certbot.timer` renew certificates automatically without stopping nginx.
 - **Connection tracking:** Installation, Restore and Update can raise the Linux conntrack limit according to RAM when supported, without reducing an existing higher limit.
-- **3x-ui version:** the installer uses the latest version verified for this project's configuration, which may differ from the newest upstream release. On compatible installations, use Update to obtain the verified 3x-ui and Xray versions. Independent updates in the panel are possible, but a newer version can block project Update. The installer also accepts another stable release with `-version <tag>` (minimum supported version: v3.8.0) and warns if compatibility has not been verified.
+- **3x-ui version:** the installer uses the latest version verified for this project's configuration, which may differ from the newest upstream release. On compatible installations, use Update to obtain the verified 3x-ui and Xray versions. A panel newer than the downloaded manager's verified version can block Update; an equal or newer Xray core is retained. The installer also accepts another stable release with `-version <tag>` (minimum supported version: v3.8.0) and warns if compatibility has not been verified.
 
 <a id="restore-on-new-vps"></a>
 

@@ -26,6 +26,12 @@
 
 **Boş sayfa yerine gerçek siteler.** Yeni kurulumlarda gezinme bağlantıları, makaleler ve görseller içeren çok sayfalı kamuflaj siteleri oluşturulur. En az 2592 farklı seçenek vardır. Hysteria2 üzerinden gelen yetkisiz HTTP/3 isteklerine de aynı site gösterilir. Docker veya ek web sunucusu gerekmez.
 
+> [!IMPORTANT]
+> **Her bakım oturumundan önce [güncel kararlı yöneticiyi](#download-manager) indirin.** Yalnızca `bash x-ui-latest.sh` komutunu çalıştırmak kayıtlı betiği açar; yeni sürümü indirmez.
+>
+> - Çalışan bir sunucuyu güncellemek için Installation yerine **7 — Update** seçeneğini kullanın. Installation, onaydan sonra yönetilen verileri değiştirir.
+> - 3x-ui'yi proje yöneticisi üzerinden güncelleyin. Kullanılmayan önceden yapılandırılmış gelen bağlantıları silmek veya yeniden oluşturmak yerine devre dışı bırakın; yönetilen Host kayıtlarını koruyun.
+
 ## ✨ Neden bu proje?
 
 | | |
@@ -36,19 +42,25 @@
 
 **Varsayılan olarak sadece temel bağlantılar.** REALITY, XHTTP ve Hysteria2 her zaman kurulur. WebSocket, Trojan gRPC, XTLS Vision, AmneziaWG ve CDN için XHTTP yalnızca seçilirse oluşturulur. Docker gerekmez.
 
+**İçindekiler:** [Hızlı başlangıç](#installation) · [Kurulum seçenekleri](#installation-options) · [Güncelleme](#installation-vs-update) · [Bağlantılar ve abonelikler](#connection-profiles) · [Düğümler](#nodes) · [Alan adı değiştirme](#change-domains) · [Yedekleme ve geri yükleme](#backup-restore) · [Kaskad](#cascade) · [Güvenlik](#security) · [Telegram proxy](#telemt-web-manager) · [Uyumluluk](#technical-details)
+
 <a id="installation"></a>
 
 ## 🚀 Hızlı başlangıç
 
 Ubuntu 24.04, Ubuntu 26.04 veya Debian 13 yüklü temiz bir VPS kullanın. SSH üzerinden **root** olarak bağlanın. Biri panel, diğeri REALITY için iki alan adının DNS kayıtlarını sunucu IP'sine yönlendirin. TCP **80** ve **443** ile UDP **443** dışarıdan erişilebilir olmalıdır. DoT açarsanız ayrıca TCP **853** gerekir. [Teknik ayrıntılar](#technical-details).
 
-Proje zaten kuruluysa Installation seçmeden önce [Projeyi güncelleme](#installation-vs-update) bölümünü okuyun.
+Proje zaten kuruluysa Installation yerine [Update](#installation-vs-update) kullanın. Bilinçli bir yeniden kurulumdan önce Backup arşivini VPS dışında saklayın.
+
+VPS üzerinde root olarak çalıştırın (sudo yetkili bir kullanıcıyla giriş yaptıysanız önce `sudo -i` çalıştırın):
+
+<a id="download-manager"></a>
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Betiği çalıştırdıktan sonra **1 — English** veya **2 — Русский** seçin. Ardından ana menü açılır:
+**1 — English** (veya **2 — Русский**) seçin. Ana menü açılır. Temiz bir VPS'de **1 — Installation** seçeneğini kullanın. Kurulum bitince panel giriş bilgilerini ve abonelik URL'sini güvenli bir yerde saklayın, aboneliği istemci uygulamasına ekleyip bağlantıyı test edin.
 
 <p align="center">
   <img src="docs-site/assets/readme/menu-en.png" alt="3X-UI AUTO NGINX İngilizce ana menüsü" width="512">
@@ -63,7 +75,7 @@ Betiği çalıştırdıktan sonra **1 — English** veya **2 — Русский*
 - **7 — Update:** Uyumlu kurulumu, istemcileri ve ayarları koruyarak yerinde güncelleme.
 - **0 — Exit:** çıkış.
 
-Menü, etkileşimli bir SSH terminali gerektirir.
+Menü etkileşimli bir SSH terminali gerektirir. Her yeni bakım oturumunda güncel kararlı yöneticiyi tekrar indirin.
 
 <details>
 <summary><strong>Alternatif indirme — GitHub Releases kullanılamıyorsa</strong></summary>
@@ -80,16 +92,24 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 
 ### Projeyi güncelleme
 
-**v3.0.0 ve üzeri uyumlu kurulumlar:** yukarıdaki komutla güncel kararlı yöneticiyi indirin, **7 — Update** seçeneğini seçip onaylayın. Yönetici uyumluluğu kontrol eder, değişikliklerden önce Backup v3 oluşturur ve doğrular, projenin yönetilen yapılandırmasını ve gerektiğinde 3x-ui ile Xray'i doğrulanmış sürümlere günceller. İstemciler, abonelikler, anahtarlar, panel ayarları, Kaskad ve yönlendirme kuralları korunur.
+**v3.0.0 ve üzeri uyumlu kurulumlar:** VPS'de bir kopya bulunsa bile güncel kararlı yöneticiyi indirin. Yönetici uyumluluğu kontrol eder, değişikliklerden önce Backup v3 oluşturup doğrular, yönetilen yapılandırmayı ve gerektiğinde eski bileşenleri günceller. İstemciler, abonelikler, anahtarlar, panel ayarları, Kaskad ve yönlendirme kuralları korunur.
+
+> [!CAUTION]
+> **Kurulumun Update ile uyumluluğunu koruyun.** Kullanmadığınız önceden yapılandırılmış gelen bağlantıları silmek veya yeniden oluşturmak yerine devre dışı bırakın; bunların yönetilen Host kayıtlarını silmeyin. Kendi gelen bağlantılarınızı ekleyebilirsiniz. 3x-ui'yi proje üzerinden güncelleyin; Update, indirilen yönetici için doğrulanmış sürümden daha yeni bir paneli reddeder. Güncel kararlı yönetici kurulu paneli zaten destekliyorsa panel korunur; sürüm düşürmek gerekmez. Xray'i elle güncellemek desteklenir: Update aynı veya daha yeni çekirdeği korur, eski çekirdeği günceller. Doğrulanmış panelle gelen çekirdeği tercih edin; farklı bir sürüm panel işlevlerini veya bağlantıları bozabilir. Elle değişiklik yapmadan önce yedek alın. [Ayrıntılar (Rusça)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
+
+Çalışan VPS'de root olarak (gerekiyorsa önce `sudo -i`) şu komutu çalıştırın:
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+**1 — English → 7 — Update** seçin, uyarıyı okuyun ve `y` ile onaylayın.
 
 `SUCCESS` güncellemenin tamamlandığını, `UP TO DATE` ise güncelleme gerekmediğini gösterir. Paneli ve bir istemci bağlantısını kontrol edin; yeni yedek oluşturulduysa VPS dışında saklayın. Bağlantılar kısa süreli kesilebilir, yönetilen kamuflaj siteleri yeniden oluşturulabilir ve yönetilen Nginx veya taşıma ayarlarında yaptığınız elle değişiklikler değiştirilebilir. Gerekirse istemci profillerini yenileyin.
 
 Update uyumlu bir kurulum (`update_contract=1`) gerektirir ve kurulumda seçmediğiniz seçenekleri eklemez. Güncelleme başarısız olursa hatayı ve geri alma sonucunu kontrol edin. `ROLLBACK UNVERIFIED` görürseniz durun, yedek ve kurtarma dosyalarını koruyun; yeniden kurulum yapmayın.
 
-> [!CAUTION]
-> **Kurulumun Update ile uyumluluğunu koruyun.** Kullanmadığınız önceden yapılandırılmış gelen bağlantıları silmek veya yeniden oluşturmak yerine devre dışı bırakın; bunların yönetilen Host kayıtlarını silmeyin. Kendi gelen bağlantılarınızı ekleyebilirsiniz. 3x-ui'yi proje üzerinden güncelleyin; elle kurulan daha yeni panel sürümü, uyumlu bir proje sürümü çıkana kadar Update'i engeller. Xray'i elle güncellemek desteklenir: Update aynı veya daha yeni çekirdeği korur, eski çekirdeği günceller. Doğrulanmış panelle gelen çekirdeği tercih edin; farklı bir sürüm panel işlevlerini veya bağlantıları bozabilir. Elle değişiklik yapmadan önce yedek alın. [Ayrıntılar (Rusça)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
-
-**2.x sürümünden v3.0.0 veya sonraki bir sürüme geçiş ya da bilinçli olarak temiz yapılandırma oluşturma:**
+**2.x sürümünden veya Update uyumluluğu doğrulanmamış bir kurulumdan geçiş ya da bilinçli olarak temiz yapılandırma oluşturma:**
 
 1. Backup v3 oluşturup VPS dışına indirin. Özel giden bağlantıları, yönlendirme kurallarını ve diğer ayarları ayrıca saklayın.
 2. Yeni sürümü mevcut veya yeni VPS'ye kurun. Abonelik URL'lerini korumak için eski panel alan adını kullanın ve otomatik istemci oluşturmayı atlayın.
@@ -111,7 +131,9 @@ Tam Restore, projeyi güncellemek için değil arşivlenmiş yapılandırmaya d�
 >
 > **Change Domains** ve **Backups**, paneli yeniden kurmayan ayrı işlemlerdir.
 
-Doğrulanmış 3x-ui ve Xray sürümleri için projenin Update özelliğini kullanın. Panelden bağımsız güncelleme, uyumlu proje sürümü yayımlanana kadar Update'i engelleyebilir. nginx, Linux çekirdeği ve diğer sistem paketlerini işletim sistemi araçlarıyla ayrıca güncelleyin. Yalnızca yöneticinin yeni işlevlerine erişmek için güncel yöneticiyi indirin.
+Projenin doğrulanmış bileşen sürümleri için Update kullanın. Daha yeni bir panel Update'i engelleyebilir, ancak aynı veya daha yeni Xray çekirdeği korunur. nginx, Linux çekirdeği ve diğer sistem paketlerini işletim sistemi araçlarıyla ayrı güncelleyin.
+
+<a id="installation-options"></a>
 
 Kurulumda yedi ana soru vardır; bazılarının ek soruları bulunur. Varsayılan yanıtlar çoğu kullanıcı için uygundur.
 
@@ -146,10 +168,10 @@ REALITY için ikinci bir alan adı girin. Her iki alan adının DNS kayıtları 
 <details>
 <summary>ℹ️ Ek çalıştırma parametreleri</summary>
 
-Her iki alan adını etkileşimli olarak girmek yerine komut satırından belirtebilirsiniz:
+**Uyarı:** kurulum parametreleriyle çalıştırmak dil seçimini ve ana menüyü atlayarak Installation işlemini doğrudan başlatır. Yalnızca temiz bir VPS'de veya Backup arşivini VPS dışında sakladıktan sonra bilinçli bir yeniden kurulum için kullanın. İki alan adını komut satırında belirtebilirsiniz:
 
 ```bash
-bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
 ```
 
 `panel.example.com` ve `reality.example.com` değerlerini kendi alan adlarınızla değiştirin. İsteğe bağlı özellikler kurulum sırasında yine sorulur.
@@ -396,6 +418,9 @@ Abonelik bağlantısı kurulum sonu raporunda gösterilir. Bu seçeneği reddede
 
 Kurulum sonunda **panel adresi, kullanıcı adı ve parola, tanılama adresi ve abonelik bağlantısı** (otomatik istemci oluşturulduysa) gösterilir. AdGuard Home seçildiyse yönetim adresi, parolası ve DoH uç noktası da görüntülenir. WARP yapılandırmasının sonucu da raporda gösterilir.
 
+> [!IMPORTANT]
+> Installation `PARTIAL` sonucu veya uyarı verirse son raporda **Core stack** (ana sistem) ve **Project Update** (Update kullanılabilirliği) satırlarını kontrol edin. İsteğe bağlı bir özelliğin (örneğin sistem DoT) güvenli geri alınması ana sistemi ve Update'i çalışır durumda bırakabilir. Sorunu teşhis etmeden yeniden kurmayın; ana sistemin çalışması veya geri alma doğrulanmadıysa bildirilen hatayı inceleyin.
+
 İşletim sistemi güncellemesi yeniden başlatma gerektiriyorsa kurulum aracı bunu bildirir. **İlk yeniden başlatma elle yapılır:** `sudo reboot`.
 
 <a id="cover-sites"></a>
@@ -408,7 +433,9 @@ Kurulum sonunda **panel adresi, kullanıcı adı ve parola, tanılama adresi ve 
 
 **HTTP/3 kamuflajlı Hysteria2.** REALITY alan adında TCP üzerinden normal HTTPS ve UDP üzerinden kimlik doğrulaması yapılmamış HTTP/3 istekleri aynı eksiksiz web sitesini görüntüler. Panel ve abonelikler, halka açık HTTP/3 kamuflajından ayrı tutulur.
 
-**Aşırı HTTP isteklerine karşı koruma.** Nginx, herkese açık kamuflaj sitelerinde her IP ve site için saniyede 20, site başına toplam saniyede 200 istek sınırı uygular ve kısa süreli artışlara izin verir. Sınırı aşan isteklere siteyle uyumlu bir hata sayfası ve HTTP 429 yanıtı verilir. Bu sınırlar proxy bağlantılarını, paneli, abonelikleri, AdGuard Home'u veya Telegram WEB Proxy'yi etkilemez. DDoS korumasının yerini tutmaz.
+**Aşırı HTTP isteklerine karşı koruma.** v2.9.0'dan itibaren yeni kurulumlarda Nginx, herkese açık kamuflaj sitelerinde her IP ve site için saniyede 20, site başına toplam saniyede 200 istek sınırı uygular ve kısa süreli artışlara izin verir. Sınırı aşan isteklere siteyle uyumlu bir hata sayfası ve HTTP 429 yanıtı verilir. Bu sınırlar proxy bağlantılarını, paneli, abonelikleri, AdGuard Home'u veya Telegram WEB Proxy'yi etkilemez. DDoS korumasının yerini tutmaz.
+
+<a id="connection-profiles"></a>
 
 ## 🚀 Bağlantı profilleri
 
@@ -434,6 +461,20 @@ CDN için XHTTP kapalı oluşturulur; etkinleştirilip istemci bağlanana kadar 
 Standart abonelikler, JSON ve **Mihomo / Clash** nginx üzerinden HTTPS ile sunulur. `provider=1`, tam Clash yapılandırması yerine proxy provider'lar için özgün aboneliği döndürür.
 
 
+<a id="nodes"></a>
+
+## 🌐 3x-ui düğümleriyle birden çok VPS'yi yönetme
+
+Düğüm, ana panel üzerinden yönetilen başka bir 3x-ui panelidir. Birden çok sunucunun istemcilerini ve gelen bağlantılarını yönetebilir, bağlantı profillerini tek abonelikte birleştirebilirsiniz. Örneğin Kaskad giriş sunucusunu mevcut çıkış paneline ekleyin; seçtiğiniz istemcilere yalnızca giriş bağlantılarını veya iki VPS'deki XHTTP bağlantılarını sunun. Abonelik URL'leri değişmez.
+
+1. Uzak panelde **Panel Settings → Authentication** bölümünde **New token** ile API token oluşturun. Tam erişim için **Administrator**, panel yazılımını güncellemeden eşitleme için **Node synchronization** seçin. Token yalnızca bir kez gösterilir; güvenli bir yerde saklayın.
+2. Ana panelde **Nodes → Add Node** seçin. `https`, uzak panelin alan adı, `443` portu, temel yolu ve token değerini girin. Standart TLS sertifika doğrulamasını açık tutun ve içe aktarılacak gelen bağlantıları seçin. **Test Connection** ile bağlantıyı test edip kaydedin.
+3. **Clients** bölümünde mevcut bir istemciyi düzenleyin ve uzak gelen bağlantıları **Attached inbounds** alanına ekleyin. Abonelik kimliğini ve erişim bilgilerini değiştirmeyin. İstemci uygulamasında aboneliği yenileyin ve iki sunucuyu da test edin.
+
+**Eski bağlantıları kaldırmadan önce:** ana paneldeki abonelik yenileme aralığını ve istemci uygulamasında otomatik yenilemenin açık olup olmadığını kontrol edin. Önce yeni bağlantıları ekleyin, indirildiklerini ve çalıştıklarını doğrulayın, sonra eski bağlantıların ilişkilendirmesini kaldırın. Düğüm yönetimi ve Kaskad yönlendirmesi farklı işlevlerdir. Her paneli Nodes sayfasından değil, proje yöneticisi üzerinden güncelleyin.
+
+[Adım adım kılavuz (Rusça)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/nodes/) · [3x-ui düğüm belgeleri (İngilizce)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
+
 <a id="change-domains"></a>
 
 ## 🌐 Alan adlarını değiştirme
@@ -444,11 +485,13 @@ Değişikliklerden önce otomatik olarak tam Backup v3 oluşturulur. İstemciler
 
 Yalnızca tanınan proje kurulumları desteklenir; buna uyumlu v2.1.7 kurulumları da dahildir. Hata olursa **yedekleri veya kurtarma verilerini silmeyin**. `ROLLBACK_UNVERIFIED` görürseniz işlemi durdurun ve tanılama bilgilerini saklayın. [Ayrıntılar, sınırlamalar ve kurtarma](docs/MANAGER.md#change-domains).
 
+<a id="backup-restore"></a>
+
 ## 💾 Yedekleme ve geri yükleme
 
 Ana menüde **3 — Backups** bölümünü açarak yedek oluşturabilir, arşivleri listeleyebilir veya Restore çalıştırabilirsiniz. İşletim sistemini yeniden kurduktan sonra ya da başka bir VPS'ye taşınırken yedeği kullanabilirsiniz. Geri yükleme için işletim sistemi, sürümü ve işlemci mimarisi yedekle aynı olmalıdır.
 
-Tam Backup v3 arşivlenmiş yönetilen sistemi geri yükler; **Restore clients and subscriptions** ise yalnızca kullanıcı verilerini yeni kuruluma aktarır. Uyumlu kurulumlar için [Update](#installation-vs-update) kullanın. Güncel yönetici Backup v3'ü destekler; v2 arşivleri için ilgili eski araç gerekir. TWPM verileri ayrı yönetilir ve hedef VPS'de TWPM kuruluysa tam Restore engellenir.
+Tam Backup v3 arşivlenmiş yönetilen sistemi geri yükler; **Restore clients and subscriptions** ise yalnızca kullanıcı verilerini yeni kuruluma aktarır. Uyumlu kurulumlar için [Update](#installation-vs-update) kullanın. Güncel yönetici Backup v3'ü (projenin v2.4.0 sürümünden itibaren oluşturulur) destekler; eski arşiv biçimleri desteklenmez. Yedek biçiminin sürümü ile projenin sürümü farklıdır. TWPM verileri ayrı yönetilir ve hedef VPS'de TWPM kuruluysa tam Restore engellenir.
 
 Yeni bir VPS'te menüden Restore yapıldığında otomatik sistem güncellemelerinin bitmesi beklenir (en fazla 60 dakika); bu sırada sunucuyu yeniden başlatmayın.
 
@@ -510,6 +553,8 @@ Kurulum için ana menüden **5 — Cascade** seçin. Yapılandırma dosyaların�
 
 ### Gerekenler
 
+Değişikliklerden önce her VPS'nin Backup arşivini sunucu dışında saklayın. Her iki sunucuda root olarak [güncel kararlı yöneticiyi](#download-manager) indirin.
+
 - 3X-UI AUTO NGINX çalışan iki VPS.
 - Her sunucunun 3X-UI panel kullanıcı adı ve parolası.
 - Menüde **5 — Cascade** bulunan güncel kurulum betiği.
@@ -555,7 +600,7 @@ Sunucudaki giriş ve çıkış rollerinin yapılandırılıp yapılandırılmad�
 
 ### 4. Kaskad bağlantısını kesme
 
-İlgili VPS'te **5 — Cascade → 4 — Disable** bölümünü açın.
+Önce giriş VPS'sinde **5 — Cascade → 4 — Disable** ile giriş rolünü devre dışı bırakın. Çıkış istemcisini ancak başka bir giriş sunucusu kullanmıyorsa silin. Bir dengeleyici `cascade-exit` bağlantısına bağımlıysa önce [dengeleyici kılavuzuna (Rusça)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/) göre bu bağımlılığı kaldırın.
 
 **Giriş sunucusunda** yönetici `cascade-exit` bağlantısını ve üç `CASCADE` kuralını kaldırmayı önerir. Diğer bağlantılar ve panel kuralları korunur.
 
@@ -581,6 +626,10 @@ Kaskad, REALITY, XHTTP ve Hysteria2 ile iki gerçek VPS üzerinde test edilmişt
 Hata bulursanız [GitHub'da bildirin](https://github.com/xPROMSx/3x-ui-auto-nginx/issues).
 
 </details>
+
+[Kaskad kurulumu](https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/) · [Giden sunucu ekleme](https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/) · [Yönlendirme kuralları](https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/) · [Dengeleyiciyle yedek çıkış](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/) (Rusça kılavuzlar).
+
+<a id="security"></a>
 
 ## 🔐 Güvenlik
 
@@ -611,7 +660,7 @@ TWPM, Telemt ile gerçek HTTPS, kendi alan adı ve aynı Nginx örneğini kullan
 - **UFW:** 80/tcp, 443/tcp ve 443/udp portlarına izin verir (AmneziaWG seçildiğinde 8443/udp, DoT seçildiğinde 853/tcp). Installation sırasında UFW yalnızca SSH erişimi doğrulandıktan sonra etkinleştirilir; bu güvenli değilse uyarıyla kapalı kalır. Restore sonrasında yönetici UFW'yi **yalnızca ayrıca seçildiğinde** ve güvenlik kontrolleri başarılı olduğunda etkinleştirebilir. `x-ui-backup restore` komutu UFW'yi etkinleştirmez.
 - **Sertifikalar:** Let's Encrypt webroot ve `certbot.timer`, nginx'i durdurmadan sertifikaları otomatik yeniler.
 - **Bağlantı takibi:** desteklenen sistemlerde kurulum aracı, Restore ve Update, RAM'e göre Linux conntrack sınırını yükseltebilir; mevcut daha yüksek sınırı düşürmez.
-- **3x-ui sürümü:** kurulum aracı proje yapılandırması için doğrulanmış en yeni sürümü kullanır; bu, upstream projenin en yeni sürümü olmayabilir. Uyumlu kurulumlarda doğrulanmış 3x-ui ve Xray sürümleri için Update kullanın. Panelden ayrı güncelleme mümkündür, ancak daha yeni bir sürüm proje Update işlemini engelleyebilir. Kurulum aracı `-version <tag>` ile başka bir kararlı sürümü de kabul eder (en az v3.8.0); uyumluluk doğrulanmamışsa uyarır.
+- **3x-ui sürümü:** kurulum aracı proje yapılandırması için doğrulanmış en yeni sürümü kullanır; bu, upstream projenin en yeni sürümü olmayabilir. Uyumlu kurulumlarda doğrulanmış 3x-ui ve Xray sürümleri için Update kullanın. İndirilen yönetici için doğrulanmış sürümden daha yeni bir panel Update'i engelleyebilir; aynı veya daha yeni Xray çekirdeği korunur. Kurulum aracı `-version <tag>` ile başka bir kararlı sürümü de kabul eder (en az v3.8.0); uyumluluk doğrulanmamışsa uyarır.
 
 <a id="restore-on-new-vps"></a>
 
