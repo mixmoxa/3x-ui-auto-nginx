@@ -1,3 +1,8 @@
+---
+title: "Telegram WEB-прокси на своём VPS: Telemt и HTTPS"
+description: "Установка Telegram Web Proxy Manager на Ubuntu вместе с 3X-UI AUTO NGINX: обычный VPS или каскад, подключение Telegram, обновление и Backup."
+---
+
 # Telegram WEB-прокси: HTTPS, Telemt и собственный сайт
 
 Telegram Web Proxy Manager (TWPM) - наш отдельный бесплатный проект для установки и обслуживания Telegram-прокси. Он интегрирован в меню 3X-UI AUTO NGINX: на одном VPS можно использовать обычные подключения Xray и отдельный прокси непосредственно в Telegram.

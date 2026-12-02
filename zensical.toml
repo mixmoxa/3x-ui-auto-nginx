@@ -76,3 +76,9 @@ pymdownx.details = {}
 pymdownx.superfences = {}
 pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
 pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+
+[project.plugins.social]
+cards_layout = "default/only/image"
+
+[project.plugins.social.cards_layout_options]
+background_image = "docs-site/assets/readme/architecture.png"
