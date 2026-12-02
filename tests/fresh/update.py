@@ -1136,7 +1136,7 @@ def project_update():
 
 def remove_customer_fixture():
     # Change Domains has its own, stricter contract. Return the shared guest
-    # to its original topology for the existing AGH/Restore scenarios.
+    # to its original topology for the existing Restore scenarios.
     checks.run('systemctl', 'stop', 'x-ui')
     with closing(sqlite3.connect(DB)) as db, db:
         recorded = json.loads((ROOT / 'pre-fixture-inbounds').read_text())
@@ -1152,7 +1152,7 @@ def remove_customer_fixture():
             db.execute("INSERT INTO settings(key,value) VALUES('xrayTemplateConfig',?)", original)
     FOREIGN.unlink()
     checks.run('systemctl', 'start', 'x-ui')
-    # Reconcile the original public paths before resuming shared AGH tests.
+    # Reconcile the original public paths before resuming recovery tests.
     output = checks.manager_tty(b'1\n7\ny\n0\n', ROOT / 'restore-transport.private.log', 300)
     assert b'UPDATE COMPLETE' in output and b'Result: SUCCESS' in output
     assert b'/var/backups/x-ui/' in output and b'Updating 3x-ui and Xray' not in output

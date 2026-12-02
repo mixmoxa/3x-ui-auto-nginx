@@ -69,7 +69,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - name: Linked fresh installation, consumers, cold boot and recovery
+      - name: Linked fresh installation, recovery and native AdGuard Home update
         env:
           XUI_FRESH_GROUP: positive
         run: bash tests/fresh/run.sh
@@ -85,7 +85,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - name: Installed system, historical AdGuard Home enablement and native update
+      - name: Installed system, project Update and recovery
         env:
           XUI_FRESH_GROUP: agh
         run: bash tests/fresh/run.sh

@@ -124,8 +124,8 @@ passwordless sudo required) when a PR targeting `main` is opened, reopened, or u
 There is no branch-push or manual-dispatch trigger. A newer launch cancels an older running Full Fresh job for the same PR.
 
 `tests/fresh/run.sh` selects a scenario group through `XUI_FRESH_GROUP`:
-`positive` (installation, consumers, cold boot, Change Domains and Restore),
-`agh` (published v3.0.1 installation, in-place Update, native AdGuard Home update and recovery),
+`positive` (installation, consumers, cold boot, Change Domains, Restore and native AdGuard Home update),
+`agh` (published v3.0.1 installation, in-place Update and recovery),
 `negative` (clean-disk failure cases), `all` (all three Ubuntu groups in that
 order) or `debian` (Debian 13 amd64 Installation, Backup v3 and Restore).
 Set `XUI_UPDATE_BASE_REF` to select the Update source revision. The target is the PR head.

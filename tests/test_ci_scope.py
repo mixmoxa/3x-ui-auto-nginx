@@ -915,11 +915,11 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         names = {'fresh_acceptance', 'boot_restore_pair', 'boot_restore_target', 'debian_acceptance'}
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
         positive=['maximum-install','manager-backup','transport-consumers','AWG-payload','tech0-RED-GREEN',
-                  'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains']
+                  'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains','native-agh-update']
         agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
              'project-update','project-update','project-update','mtr-start-intent-recovery',
-             'mtr-start-intent-recovery','native-agh-update','post-start-failure-without-user-write',
+             'mtr-start-intent-recovery','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
              'restore-previous-release','update-self-upgraded-panel']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
@@ -942,11 +942,11 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertGreater(timeout, 0)
                     args[-1].write_text('private checkpoint')
                     record('checkpoint')
-                installs=[]
+                installs=[];invocations=[]
                 env.update(subprocess=SimpleNamespace(run=copy_checkpoint),
                     fresh_disk=lambda:record('disk'),boot=lambda:record('boot'),poweroff=lambda:record('off'),
                     install=lambda scenario,*args,**kwargs:(record('phase'),calls.append(scenario),installs.append((scenario,args,kwargs))),
-                    invoke=lambda expression,*args,**kwargs:(record('phase'),calls.append(expression)),
+                    invoke=lambda expression,*args,**kwargs:(record('phase'),calls.append(expression),invocations.append((expression,args,kwargs))),
                     external_update_write=lambda:record('external-write'),
                     vm=SimpleNamespace(kill=lambda:record('kill'),wait=lambda **kwargs:record('wait')),
                     ssh=ssh)
@@ -965,7 +965,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     'checks.amneziawg()','checks.search_domain_regression()','checks.renewal()',
                     'checks.disabled_cold_boot(prepare=True)','checks.disabled_cold_boot()',
                     'checks.installed(cold=True)','checks.transports()','checks.change_domains()',
-                    'checks.restore_before_domains()','dot-restore-source','checks.restore_source(dot=True)',
+                    'checks.restore_before_domains()',
+                    'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
+                    'checks.native_agh_update()','dot-restore-source','checks.restore_source(dot=True)',
                     'checks.restore_dot_target()','checks.change_dot_panel()']
                 agh_calls=['positive','__import__("update").prepare_base_cdn()',
                     '__import__("update").save_previous_release_backup()',
@@ -975,8 +977,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     'checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                     '__import__("update").verify_mtr_recovery()',
                     '__import__("update").remove_customer_fixture()',
-                    'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
-                    'checks.native_agh_update()','__import__("update").retained_without_user_write()',
+                    '__import__("update").retained_without_user_write()',
                     '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
                     '__import__("update").restore_previous_release()','__import__("update").update_self_upgraded_panel()']
@@ -989,9 +990,11 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                                        (agh_calls if group in ('all','agh') else [])+
                                        (negative_calls if group in ('all','negative') else [])+
                                        (debian_calls if group == 'debian' else []))
-                if group in ('all','agh'):
-                    self.assertEqual(calls.count('checks.native_agh_update()'),1)
-                    self.assertEqual([phase for kind,phase in events if kind=='phase'].count('native-agh-update'),1)
+                expected_agh = int(group in ('all','positive'))
+                self.assertEqual([entry for entry in invocations if entry[0]=='checks.native_agh_update()'],
+                    [('checks.native_agh_update()',('native-agh-update',1200),{'tty':True})] * expected_agh)
+                self.assertEqual(calls.count('checks.native_agh_update()'), expected_agh)
+                self.assertEqual([phase for kind,phase in events if kind=='phase'].count('native-agh-update'), expected_agh)
                 self.assertEqual(sum(kind=='disk' for kind,_ in events),disks)
                 if group in ('all', 'negative'):
                     start = events.index(('phase', 'DoT-outage-partial-install'))
@@ -1006,9 +1009,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
                 if group=='agh':
                     self.assertEqual(installs,[('positive',('b'*40,),{'update_base':True})])
-                    checkpoint=events.index(('checkpoint','native-agh-update'))
+                    checkpoint=events.index(('checkpoint','mtr-start-intent-recovery'))
                     self.assertEqual(events[checkpoint-1:checkpoint+2],[
-                        ('off','native-agh-update'), ('checkpoint','native-agh-update'),
+                        ('off','mtr-start-intent-recovery'), ('checkpoint','mtr-start-intent-recovery'),
                         ('boot','post-start-failure-without-user-write')])
                     self.assertEqual((group_root/'disk.raw').read_text(),'private checkpoint')
                     restart=events.index(('boot','external-write-before-commit'))
@@ -1023,6 +1026,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                         boot_index=events.index(('boot',phase))
                         self.assertEqual(events[boot_index-1][0],'disk')
                 if group in ('all','positive'):
+                    native=events.index(('phase','native-agh-update'))
+                    self.assertEqual(events[native-1:native+2], [('phase','restore-before-domains'),
+                        ('phase','native-agh-update'), ('off','native-agh-update')])
                     cold=events.index(('boot','cold-boot'))
                     self.assertEqual(events[cold-1][0],'off')
                     self.assertNotIn(('disk','cold-boot'),events)

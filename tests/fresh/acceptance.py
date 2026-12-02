@@ -488,7 +488,7 @@ def external_update_write():
 
 
 def fresh_acceptance(ref, group='all'):
-    """Run the linked positive installation, the AGH update scenario and/or the clean-disk negative cases."""
+    """Run positive with native AGH update, project Update recovery, and/or clean-disk negative cases."""
     global phase
     if group == 'debian':
         debian_acceptance(ref)
@@ -528,6 +528,11 @@ def fresh_acceptance(ref, group='all'):
         invoke('checks.change_domains()', 'change-domains', 1200, tty=True)
         phase = 'restore-before-domains'
         invoke('checks.restore_before_domains()', 'restore-before-domains', 600, tty=True)
+        # Give AGH its own start budget after earlier operations in the same guest.
+        reset = ssh('systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service')
+        assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
+        phase = 'native-agh-update'
+        invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
         poweroff()
         boot_restore_pair(ref, 'dot-restore-source', 'dot-clean-target')
         invoke('checks.restore_dot_target()', 'dot-restore-target', 1800)
@@ -568,11 +573,6 @@ def fresh_acceptance(ref, group='all'):
         phase = 'mtr-start-intent-recovery'
         invoke('__import__("update").verify_mtr_recovery()', 'updated-mtr', 240)
         invoke('__import__("update").remove_customer_fixture()', 'end-update-fixture')
-        # Give AGH its own start budget after Update consumed starts in the same guest.
-        reset = ssh('systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service')
-        assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
-        phase = 'native-agh-update'
-        invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
         # Exercise both retention cases from the same pre-fault guest state.
         poweroff()
         checkpoint = ROOT / 'before-retention.raw'
