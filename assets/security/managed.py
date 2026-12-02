@@ -41,7 +41,11 @@ FILES = ('/etc/fail2ban/jail.d/90-3x-ui-auto-nginx.local',
          '/etc/systemd/resolved.conf.d/90-3x-ui-auto-nginx.conf')
 DOT_WARNING = ('Global DoT does not override link/VPN DNS routes or search domains; '
                'queries using link DNS may be unencrypted. Inspect resolvectl status.')
-SERVICES = ('fail2ban.service', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'systemd-resolved.service')
+APT_TIMERS = ('apt-daily.timer', 'apt-daily-upgrade.timer')
+APT_SERVICES = ('apt-daily.service', 'apt-daily-upgrade.service', 'unattended-upgrades.service')
+APT_UNITS = APT_TIMERS + APT_SERVICES
+APT_MASKS = {'masked': (), 'masked-runtime': ('--runtime',)}
+SERVICES = ('fail2ban.service', *APT_TIMERS, 'systemd-resolved.service')
 
 
 def command(*args, check=True):
@@ -123,8 +127,14 @@ def preflight(root=Path('/'), files=FILES, services=SERVICES):
         if path.exists() and (path.stat().st_uid != 0 or path.stat().st_mode & 0o022):
             raise ValueError('Unsafe owner/permissions of project configuration: ' + filename)
     for service in services:
-        if command('systemctl', 'is-enabled', service, check=False) not in ('enabled', 'disabled', 'static', 'not-found', ''):
-            raise ValueError('Custom/masked service enable state preserved: ' + service)
+        enabled = command('systemctl', 'is-enabled', service, check=False)
+        if enabled in ('enabled', 'disabled', 'static', 'not-found', ''):
+            continue
+        if service in APT_UNITS and enabled in APT_MASKS:
+            continue
+        if service in APT_UNITS:
+            raise ValueError(f'Unsupported service enable state for {service}: {enabled}')
+        raise ValueError('Custom/masked service enable state preserved: ' + service)
     info = dict(line.strip().split('=', 1) for line in (root / 'etc/os-release').read_text().splitlines() if '=' in line)
     os_id, version = (info.get(k, '').strip('"') for k in ('ID', 'VERSION_ID'))
     if (os_id, version) not in (('ubuntu', '24.04'), ('ubuntu', '26.04'), ('debian', '13')):
@@ -149,6 +159,22 @@ class Transaction:
                 self.saved[filename] = None
         self.states = {s: (command('systemctl', 'is-active', s, check=False),
                            command('systemctl', 'is-enabled', s, check=False)) for s in services}
+        self.apt_masks = {}
+
+    def unmask_apt(self):
+        for unit in APT_UNITS:
+            active, enabled = self.states[unit]
+            if enabled not in APT_MASKS:
+                continue
+            masks = self.apt_masks[unit] = []
+            # Removing the persistent mask can reveal a second, runtime mask.
+            for state, flags in APT_MASKS.items():
+                if enabled == state:
+                    masks.append(state)
+                    command('systemctl', 'unmask', *flags, unit)
+                    enabled = command('systemctl', 'is-enabled', unit, check=False)
+            # Roll back timer enablement underneath the masks as well.
+            self.states[unit] = (active, enabled)
 
     def write(self, filename, text):
         path = self.root / filename.lstrip('/')
@@ -204,9 +230,36 @@ class Transaction:
         shutil.copytree(directory,txn.temp.name,symlinks=True,dirs_exist_ok=True)
         txn.saved={name:Path(txn.temp.name)/record if record else None for name,record in data['saved'].items()}
         txn.states=data['states']
+        txn.apt_masks={}
         return txn
 
     def rollback(self):
+        try:
+            self.restore_files_and_services()
+        finally:
+            # Attempt every recorded mask even if file/service rollback failed.
+            errors = []
+            for unit, masks in self.apt_masks.items():
+                for state in reversed(masks):
+                    try:
+                        command('systemctl', 'mask', *APT_MASKS[state], unit)
+                    except Exception as error:
+                        errors.append(str(error))
+                try:
+                    restored = command('systemctl', 'is-enabled', unit, check=False)
+                    if restored != masks[0]:
+                        raise ValueError(f'{unit} mask rollback expected {masks[0]}, got {restored}')
+                    if unit in APT_TIMERS:
+                        active = self.states[unit][0]
+                        restored = command('systemctl', 'is-active', unit, check=False)
+                        if restored != active:
+                            raise ValueError(f'{unit} active-state rollback expected {active}, got {restored}')
+                except Exception as error:
+                    errors.append(str(error))
+            if errors:
+                raise ValueError('; '.join(errors))
+
+    def restore_files_and_services(self):
         for filename, backup in self.saved.items():
             path = self.root / filename.lstrip('/')
             path.unlink(missing_ok=True)
@@ -214,20 +267,23 @@ class Transaction:
                 shutil.copy2(backup, path, follow_symlinks=False)
         command('systemctl', 'daemon-reload')
         for service, (active, enabled) in self.states.items():
+            # APT workers may be processing packages during rollback.
+            if service in APT_SERVICES or (service in APT_TIMERS and enabled in APT_MASKS):
+                continue
             if enabled == 'enabled':
                 command('systemctl', 'enable', service)
-            elif enabled in ('disabled', 'not-found', ''):
+            elif enabled in ('disabled', 'enabled-runtime', 'not-found', ''):
                 command('systemctl', 'disable', service, check=False)
             if active == 'active':
                 command('systemctl', 'restart', service)
             else:
                 command('systemctl', 'stop', service, check=False)
             state = command('systemctl', 'is-active', service, check=False)
-            if (state == 'active') != (active == 'active'):
-                raise ValueError('Service rollback not verified')
+            if (state == 'active') != (active == 'active') or (service in APT_TIMERS and state != active):
+                raise ValueError(f'{service} active-state rollback expected {active}, got {state}')
             restored = command('systemctl', 'is-enabled', service, check=False)
             if restored != enabled and not (enabled in ('not-found', '') and restored in ('disabled', 'not-found', '')):
-                raise ValueError('Service enable-state rollback not verified')
+                raise ValueError(f'{service} enable-state rollback expected {enabled}, got {restored}')
         for filename, backup in self.saved.items():
             path = self.root / filename.lstrip('/')
             if backup is None:
@@ -273,12 +329,18 @@ def verify_apt(os_id, previous_origins):
     for key in ('Enable','Update-Package-Lists','Unattended-Upgrade'):
         if 'APT::Periodic::'+key+' "1";' not in apt:
             raise ValueError('Effective APT::Periodic::'+key+' is not enabled')
-    for service, hour in (('apt-daily.timer', '02:30'), ('apt-daily-upgrade.timer', '02:50')):
+    for service in APT_SERVICES:
+        state = command('systemctl', 'show', service, '-p', 'LoadState', '--value')
+        if state != 'loaded':
+            raise ValueError(f'{service} load state: {state}')
+    for service, hour in zip(APT_TIMERS, ('02:30', '02:50')):
         command('systemctl', 'is-active', '--quiet', service)
-        command('systemctl', 'is-enabled', '--quiet', service)
+        enabled = command('systemctl', 'is-enabled', service, check=False)
+        if enabled != 'enabled':
+            raise ValueError(f'{service} enable state: {enabled}')
         timers = command('systemctl', 'show', service, '-p', 'TimersCalendar', '-p', 'RandomizedDelayUSec')
         if f'{hour}:00' not in timers or 'RandomizedDelayUSec=0' not in timers:
-            raise ValueError('APT timer not effective')
+            raise ValueError(f'{service} timer does not have the expected {hour} schedule: {timers}')
 
 
 def verify_dns():
@@ -516,17 +578,19 @@ def configure(root=Path('/')):
     txn = None
     stage = 'APT preflight'
     try:
-        os_id = preflight(root, files=FILES[1:4], services=SERVICES[1:3])
+        os_id = preflight(root, files=FILES[1:4], services=APT_UNITS)
         origins = apt_origins(command('apt-config', 'dump'))
-        txn = Transaction(root, files=FILES[1:4], services=SERVICES[1:3])
+        txn = Transaction(root, files=FILES[1:4], services=APT_UNITS)
         stage = 'installing unattended-upgrades'
         command('apt-get', '-o', 'DPkg::Lock::Timeout=300', '-o', 'Dpkg::Options::=--force-confdef',
                 '-o', 'Dpkg::Options::=--force-confold', '--no-remove', 'install', '-y', '--no-install-recommends', 'unattended-upgrades')
+        stage = 'unmasking APT units'
+        txn.unmask_apt()
         stage = 'configuring APT policy and timers'
         txn.write(FILES[1], apt_config(os_id))
         txn.write(FILES[2], timer('02:30')); txn.write(FILES[3], timer('02:50'))
         command('systemctl', 'daemon-reload')
-        for service in SERVICES[1:3]:
+        for service in APT_TIMERS:
             command('systemctl', 'enable', service)
             command('systemctl', 'restart', service)
         stage = 'verifying APT policy and timers'

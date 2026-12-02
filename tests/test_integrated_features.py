@@ -614,8 +614,17 @@ mv() { echo mv >> "$CALLS"; [[ "$CASE" != fstab ]] || return 1; command mv "$@";
                             self.assertTrue(managed.is_symlink())
 
     def test_security_components_are_independent_of_dns_and_each_other(self):
-        for fault in ('none','fail2ban','apt'):
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+        timers = ('apt-daily.timer', 'apt-daily-upgrade.timer')
+        workers = ('apt-daily.service', 'apt-daily-upgrade.service', 'unattended-upgrades.service')
+        for fault, masks in (
+            ('none', {}), ('fail2ban', {}), ('apt', {}),
+            ('none', dict.fromkeys(timers, 'masked')),
+            ('none', dict(zip(workers, ('masked', 'masked-runtime', 'masked')))),
+            ('blocked', {workers[0]: 'masked'}),
+            ('verify', dict(zip(timers + workers, ('masked', 'masked-runtime', 'masked-runtime', 'masked', 'masked')))),
+            ('rollback', {timers[0]: 'masked'}),
+        ):
+            with self.subTest(fault=fault, masks=masks), tempfile.TemporaryDirectory() as directory:
                 security=helper('security'); root=Path(directory); (root/'etc').mkdir()
                 (root/'etc/os-release').write_text('ID=ubuntu\nVERSION_ID="26.04"\n')
                 resolv=root/'etc/resolv.conf'; resolv.write_text('nameserver 9.9.9.9\nsearch tech0.ru\n')
@@ -623,6 +632,9 @@ mv() { echo mv >> "$CALLS"; [[ "$CASE" != fstab ]] || return 1; command mv "$@";
                 policy.write_text(security.DOT)
                 original=(resolv.read_bytes(),policy.read_bytes()); calls=[]; reached=[]
                 states={service:['inactive','disabled'] for service in security.SERVICES}
+                states.update({service:['inactive','static'] for service in workers})
+                for service, mask in masks.items():
+                    states[service][1] = mask
                 states['systemd-resolved.service']=['active','enabled']
                 apt='APT::Periodic::Enable "1";\nAPT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\nUnattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-WithUsers "true";\nUnattended-Upgrade::Automatic-Reboot-Time "04:38";\nUnattended-Upgrade::Origins-Pattern:: "origin=Ubuntu,archive=${distro_codename}-security";'
                 def command(*args,**kwargs):
@@ -639,29 +651,53 @@ mv() { echo mv >> "$CALLS"; [[ "$CASE" != fstab ]] || return 1; command mv "$@";
                     if args[0]=='fail2ban-client':
                         if args[1]=='get': return {'maxretry':'5','findtime':'1800','bantime':'3600'}[args[-1]]
                         return 'port 22'
-                    if args[:2]==('systemctl','show'): return ('02:50' if args[2]=='apt-daily-upgrade.timer' else '02:30')+':00\nRandomizedDelayUSec=0'
+                    if args[:2]==('systemctl','show'):
+                        if args[2] in workers:
+                            return 'masked' if states[args[2]][1].startswith('masked') else 'loaded'
+                        if fault in ('verify','rollback'):
+                            raise ValueError('controlled '+fault+' timer verification failure')
+                        return ('02:50' if args[2]=='apt-daily-upgrade.timer' else '02:30')+':00\nRandomizedDelayUSec=0'
                     if args[0]=='systemctl' and args[-1] in states:
                         state=states[args[-1]]
                         if args[1]=='is-active': return state[0]
                         if args[1]=='is-enabled': return state[1]
                         if args[1] in ('restart','stop'): state[0]='active' if args[1]=='restart' else 'inactive'
                         if args[1] in ('enable','disable'): state[1]='enabled' if args[1]=='enable' else 'disabled'
+                        mask = 'masked-runtime' if '--runtime' in args else 'masked'
+                        if args[1]=='unmask' and state[1]==mask and fault!='blocked':
+                            state[1]='static' if args[-1] in workers else 'disabled'
+                        if args[1]=='mask' and fault!='rollback':
+                            state[1]=mask
                     return ''
                 actual_stat=Path.stat
                 def stat(path,*a,**kw):
                     fields=list(actual_stat(path,*a,**kw)); fields[4]=0; fields[5]=0; return os.stat_result(fields)
                 with patch.object(Path,'stat',stat), patch.object(security.shutil,'which',side_effect=lambda x:x), patch.object(security,'command',side_effect=command):
                     result=security.configure(root)
-                self.assertEqual(result.get('apt'),'failed_rolled_back' if fault=='apt' else 'configured',result)
+                    if masks and fault=='none' and result['apt']=='configured':
+                        result=security.configure(root)
+                apt_failed=fault in ('apt','blocked','verify','rollback')
+                self.assertEqual(result.get('apt'),'failed_unverified' if fault=='rollback' else
+                                 'failed_rolled_back' if apt_failed else 'configured',result)
                 self.assertEqual(result.get('fail2ban'),'failed_rolled_back' if fault=='fail2ban' else 'configured',result)
-                self.assertEqual(result['status'],'configured' if fault=='none' else 'partial',result)
+                self.assertEqual(result['status'],'partial' if apt_failed or fault=='fail2ban' else 'configured',result)
                 self.assertEqual(set(reached),{'apt','fail2ban'})
                 self.assertFalse(resolv.is_symlink()); self.assertEqual((resolv.read_bytes(),policy.read_bytes()),original)
                 self.assertEqual(states['systemd-resolved.service'],['active','enabled'])
-                for name in security.FILES[1:4]: self.assertEqual((root/name.lstrip('/')).exists(),fault!='apt')
+                for name in security.FILES[1:4]: self.assertEqual((root/name.lstrip('/')).exists(),not apt_failed)
                 self.assertEqual((root/security.FILES[0].lstrip('/')).exists(),fault!='fail2ban')
-                if fault!='apt': self.assertEqual(states['apt-daily.timer'],['active','enabled'])
-                if fault!='none': self.assertTrue(any('controlled '+fault in w and 'rollback=failed_rolled_back' in w for w in result['warnings']))
+                if not apt_failed:
+                    for unit in timers: self.assertEqual(states[unit],['active','enabled'])
+                    for unit in workers: self.assertEqual(states[unit],['inactive','static'])
+                if fault in ('blocked','verify'):
+                    for unit, mask in masks.items(): self.assertEqual(states[unit],['inactive',mask])
+                self.assertFalse(any(args[:2] in (('systemctl', 'start'), ('systemctl', 'stop'),
+                                                 ('systemctl', 'restart')) and args[-1] in workers for args in calls))
+                if fault=='blocked':
+                    self.assertTrue(any(f'{workers[0]} load state: masked' in w for w in result['warnings']))
+                elif fault!='none':
+                    rollback = 'failed_unverified' if fault=='rollback' else 'failed_rolled_back'
+                    self.assertTrue(any('controlled '+fault in w and 'rollback='+rollback in w for w in result['warnings']))
 
     def test_sysctl_tuning_skips_unsupported_kernel_settings(self):
         for bbr in (False,True):
@@ -816,6 +852,10 @@ sysctl() {
                 (root/'etc/os-release').write_text('ID=ubuntu\nVERSION_ID="24.04"\n')
                 resolv = root/'etc/resolv.conf'
                 resolv.symlink_to('/run/systemd/resolve/stub-resolv.conf')
+                if case=='declined':
+                    mask = root/'etc/systemd/system/apt-daily.timer'
+                    mask.parent.mkdir(parents=True)
+                    mask.symlink_to('/dev/null')
                 if case in ('jail','jail-conf'):
                     jail=root/('etc/fail2ban/jail.local' if case=='jail' else 'etc/fail2ban/jail.d/provider.conf'); jail.parent.mkdir(parents=True)
                     jail.write_text('[sshd]\nmaxretry=2\n')
@@ -1135,18 +1175,19 @@ show_results() { echo "FINAL:$DOT_RESULT:$F2BAN_RESULT:$APT_RESULT:$config_usern
                     self.assertNotIn('FINAL:',result.stdout)
 
     def test_security_refuses_unsupported_service_enable_state_without_mutation(self):
-        security=helper('security'); calls=[]
+        security=helper('security')
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); (root/'etc').mkdir()
+            (root/'etc/os-release').write_text('ID=ubuntu\nVERSION_ID="26.04"\n')
             resolv=root/'etc/resolv.conf'; resolv.symlink_to('/run/systemd/resolve/stub-resolv.conf')
-            def command(*args,**kwargs):
-                calls.append(args)
-                if args[0]=='resolvectl': return ''
-                if args[1]=='is-active': return 'active'
-                return 'enabled-runtime' if args[-1]=='apt-daily.timer' else 'enabled'
-            with patch.object(security,'command',side_effect=command), self.assertRaises(ValueError): security.preflight(root)
-            self.assertEqual(os.readlink(resolv),'/run/systemd/resolve/stub-resolv.conf')
-            self.assertFalse(any(arg[1] in ('enable','disable','restart') for arg in calls))
+            for unit, state in (('apt-daily.timer', 'enabled-runtime'), ('fail2ban.service', 'masked')):
+                with self.subTest(unit=unit, state=state):
+                    with patch.object(security,'command',return_value=state) as command:
+                        with self.assertRaises(ValueError) as error:
+                            security.preflight(root, files=(), services=(unit,))
+                        self.assertIn(unit, str(error.exception))
+                        command.assert_called_once_with('systemctl', 'is-enabled', unit, check=False)
+                    self.assertEqual(os.readlink(resolv),'/run/systemd/resolve/stub-resolv.conf')
 
     def test_security_snapshot_restores_symlink_file_and_service_states(self):
         security = helper('security')

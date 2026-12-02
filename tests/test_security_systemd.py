@@ -64,16 +64,10 @@ def nightly_after_cold_boot():
     run('mount','-t','9p','-o','trans=virtio,version=9p2000.L','xui-ci','/mnt/xui-ci')
     assert Path('/proc/sys/kernel/random/boot_id').read_text()!=Path('/mnt/xui-ci/pre-boot-id').read_text()
     from test_integrated_features import helper
-    security=helper('security'); dump=run('apt-config','dump')
-    for value in ('Automatic-Reboot "true";', 'Automatic-Reboot-WithUsers "true";', 'Automatic-Reboot-Time "04:38";'):
-        assert 'Unattended-Upgrade::'+value in dump, value
-    for key in ('Enable','Update-Package-Lists','Unattended-Upgrade'):
-        assert 'APT::Periodic::'+key+' "1";' in dump, key
+    security=helper('security')
     expected={tuple(v) for v in json.loads(Path('/mnt/xui-ci/expected-origins.json').read_text())}
-    assert expected <= security.apt_origins(dump)
-    for service,when in (('apt-daily.timer','02:30:00'),('apt-daily-upgrade.timer','02:50:00')):
-        run('systemctl','is-active','--quiet',service); run('systemctl','is-enabled','--quiet',service)
-        assert when in run('systemctl','show',service,'-p','TimersCalendar')
+    os_id = security.preflight()
+    security.verify_apt(os_id, expected)
     if 'ipv6.disable=1' in Path('/proc/cmdline').read_text().split():
         try:socket.socket(socket.AF_INET6,socket.SOCK_STREAM)
         except OSError as error:
@@ -802,7 +796,15 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
             # independently requested APT timers and SSH jail.
             run('systemctl', 'disable', '--now', unit)
             independent=security.Transaction()
+            timers = ('apt-daily.timer', 'apt-daily-upgrade.timer')
+            workers = ('apt-daily.service', 'apt-daily-upgrade.service', 'unattended-upgrades.service')
             try:
+                # HostUp fixture: both vendor timers are permanently masked.
+                run('systemctl', 'disable', '--now', *timers)
+                run('systemctl', 'mask', *timers)
+                security.preflight()
+                for timer in timers:
+                    self.assertEqual(security.command('systemctl', 'is-enabled', timer, check=False), 'masked')
                 fail_tls.set()
                 independent_result=configure_scenario()
                 self.assertEqual(independent_result['status'],'configured',independent_result)
@@ -811,8 +813,58 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
                 self.assertEqual(Path('/etc/resolv.conf').read_bytes(),original_dns)
                 security.verify_fail2ban([22])
                 security.verify_apt(prepared_os,expected_origins)
+
+                # The timers can be active while their target services are masked.
+                run('systemctl', 'mask', workers[0], workers[2])
+                run('systemctl', 'mask', '--runtime', workers[1])
+                for timer in timers:
+                    run('systemctl', 'is-active', '--quiet', timer)
+                workers_result = configure_scenario()
+                self.assertEqual(workers_result['apt'], 'configured', workers_result)
+                security.verify_apt(prepared_os, expected_origins)
+
+                # Failure after activation must restore both mask layers, including
+                # the hidden timer enablement and the original files.
+                run('systemctl', 'stop', *timers)
+                run('systemctl', 'disable', timers[1])
+                run('systemctl', 'enable', '--runtime', timers[1])
+                run('systemctl', 'mask', timers[0], workers[0])
+                run('systemctl', 'mask', '--runtime', *timers, workers[1])
+                previous = {Path(name): Path(name).read_bytes() for name in security.FILES[1:4]}
+                policy = Path(security.FILES[1])
+                previous[policy] += b'// previous managed configuration\n'
+                policy.write_bytes(previous[policy])
+                verify_apt = security.verify_apt
+                def fail_apt(*args):
+                    verify_apt(*args)
+                    raise ValueError('controlled APT verification failure')
+                security.verify_apt = fail_apt
+                try:
+                    failed = configure_scenario()
+                finally:
+                    security.verify_apt = verify_apt
+                self.assertEqual(failed['apt'], 'failed_rolled_back', failed)
+                self.assertIn(failed['fail2ban'], ('configured', 'preserved'))
+                self.assertTrue(any('controlled APT verification failure' in w for w in failed['warnings']))
+                self.assertEqual({p: p.read_bytes() for p in previous}, previous)
+                for timer in timers:
+                    self.assertEqual(security.command('systemctl', 'is-active', timer, check=False), 'inactive')
+                self.assertTrue(Path('/etc/systemd/system/timers.target.wants', timers[0]).is_symlink())
+                self.assertTrue(Path('/run/systemd/system/timers.target.wants', timers[1]).is_symlink())
+                self.assertFalse(Path('/etc/systemd/system/timers.target.wants', timers[1]).is_symlink())
+                for directory, masked in (('/etc', (timers[0], workers[0])),
+                                          ('/run', (*timers, workers[1]))):
+                    for masked_unit in masked:
+                        self.assertEqual(os.readlink(Path(directory, 'systemd/system', masked_unit)), '/dev/null')
+                repeated = configure_scenario()
+                self.assertEqual(repeated['apt'], 'configured', repeated)
+                security.verify_apt(prepared_os, expected_origins)
             finally:
-                fail_tls.clear(); independent.rollback(); independent.temp.cleanup()
+                fail_tls.clear()
+                run('systemctl', 'unmask', *timers, *workers)
+                run('systemctl', 'unmask', '--runtime', *timers, *workers)
+                run('systemctl', 'disable', '--runtime', timers[1])
+                independent.rollback(); independent.temp.cleanup()
             print('REAL DoT failure / verified original DNS / independent Fail2ban and APT: PASS',flush=True)
             # Reproduce the administrator's sshd.local with native Fail2ban.
             managed = Path(security.FILES[0])
