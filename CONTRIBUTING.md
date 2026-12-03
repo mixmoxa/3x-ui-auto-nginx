@@ -199,11 +199,23 @@ fail the job. The ordinary jobs and final-stage check still run the scope/smoke
 step and report what ran. In docs-only mode they skip APT installs, binary
 downloads, test suites, Docker and QEMU.
 
-The separate `Documentation website` workflow runs `zensical build --strict --clean`
+The separate `Documentation website` workflow runs `python tools/build_docs.py`
 on PRs targeting `main` and on pushes to `main`, independently of the docs-only
-decision. To build locally, install `zensical==0.1.3` in a Python 3.12 virtual
-environment and run the same command from the repository root. The output goes to
-`site/`.
+decision. Install `zensical==0.1.3` in a Python 3.12 virtual environment and run
+that command from the repository root. It builds both languages in strict clean
+mode, validates the result and writes the combined site to `site/`. Cloudflare
+Preview must use the same build command and Zensical version.
+
+English Markdown lives under `docs-site-en/` with the same relative path as its
+Russian counterpart, for example `docs-site-en/guides/update.md`. Add its
+English navigation entry to `docs-site-en/nav.toml`. Shared images are available
+at the same relative `assets/` paths as in `docs-site/`; for a guide use, for
+example, `![Architecture](../assets/readme/architecture.png)`. Link to English
+pages using relative Markdown paths, for example `[Home](../index.md)`, and set
+`title` and `description` in the page front matter. Keep the original article's
+attribution notice, public URL and terms link. Adding a translation requires the
+Markdown file and its navigation entry; no build code changes are needed. Pages
+without counterparts have no language link to a missing page.
 
 After the repository owner approves publication, select **GitHub Actions** as
 the source in **Settings → Pages** and set the repository Actions variable

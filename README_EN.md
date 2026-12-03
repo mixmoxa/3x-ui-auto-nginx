@@ -18,7 +18,7 @@ Two domains, a clean VPS, and a few minutes to install.
 
 [📦 Releases](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [🔗 Cascade](#cascade) · [🌐 Cover websites](#cover-sites) · [✈️ Telegram Web Proxy Manager](#telemt-web-manager) · [❤️ Support](#support-development) · [💬 Feedback](https://t.me/promsdev) · [🔄 Update](#installation-vs-update)
 
-[📚 Documentation website (in Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/)
+[📚 Documentation website](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
 
 </div>
 
@@ -95,7 +95,7 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 **Compatible installations from v3.0.0 onwards:** download the latest stable manager even if a copy is already on the VPS. It checks compatibility, creates and verifies a Backup v3 before changes, and updates the managed configuration and older components as needed. Clients, subscriptions, keys, panel settings, Cascade and routing rules are preserved.
 
 > [!CAUTION]
-> **Keep the installation compatible with Update.** Disable unused preconfigured inbounds instead of deleting or recreating them; do not delete their managed Host records. You can add your own inbounds. Update 3x-ui through the project; Update refuses a panel newer than the verified version of the downloaded manager. If the latest stable manager already supports the installed panel, it retains it; no downgrade is needed. Manual Xray updates are supported: Update retains an equal or newer core and upgrades an older one. Prefer the core bundled with the verified panel; another version may break panel features or connections. Make a backup before manual changes. [Details (in Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/update/#manual-changes).
+> **Keep the installation compatible with Update.** Disable unused preconfigured inbounds instead of deleting or recreating them; do not delete their managed Host records. You can add your own inbounds. Update 3x-ui through the project; Update refuses a panel newer than the verified version of the downloaded manager. If the latest stable manager already supports the installed panel, it retains it; no downgrade is needed. Manual Xray updates are supported: Update retains an equal or newer core and upgrades an older one. Prefer the core bundled with the verified panel; another version may break panel features or connections. Make a backup before manual changes. [Details](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
 
 On the working VPS as root (use `sudo -i` if needed), run:
 
@@ -473,7 +473,7 @@ A node is another 3x-ui panel managed through the main panel. Manage clients and
 
 **Before removing old connections:** check the subscription update interval in the main panel and whether automatic refresh is enabled in the client app. Add new connections first, confirm they have been downloaded and work, then detach the old ones. Node management and Cascade routing are separate features. Update each panel through the project manager, not the Nodes page.
 
-[Step-by-step guide (Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/nodes/) · [3x-ui multi-node documentation (English)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
+[Step-by-step guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) · [3x-ui multi-node documentation (English)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
 
 <a id="change-domains"></a>
 
@@ -600,7 +600,7 @@ It shows whether the entry and exit roles are configured on that server and whet
 
 ### 4. Disconnect Cascade
 
-Disable the entry role first using **5 — Cascade → 4 — Disable** on the entry VPS. Remove the exit client only if no other entry server still uses it. If a balancer depends on `cascade-exit`, remove the dependency first using the [balancer guide (Russian)](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/).
+Disable the entry role first using **5 — Cascade → 4 — Disable** on the entry VPS. Remove the exit client only if no other entry server still uses it. If a balancer depends on `cascade-exit`, remove the dependency first using the [balancer guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/).
 
 **On the entry server**, the manager offers to remove `cascade-exit` and the three `CASCADE` rules. Other connections and panel rules remain in place.
 
@@ -627,7 +627,7 @@ If you find a bug, [report it on GitHub](https://github.com/xPROMSx/3x-ui-auto-n
 
 </details>
 
-[Cascade setup](https://xpromsx.github.io/3x-ui-auto-nginx/guides/cascade/) · [Add an outbound server](https://xpromsx.github.io/3x-ui-auto-nginx/guides/import-reality/) · [Routing rules](https://xpromsx.github.io/3x-ui-auto-nginx/guides/routing/) · [Backup exit with a balancer](https://xpromsx.github.io/3x-ui-auto-nginx/guides/balancer/) (guides in Russian).
+[Cascade setup](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) · [Add an outbound server](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/) · [Routing rules](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) · [Backup exit with a balancer](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/).
 
 <a id="security"></a>
 

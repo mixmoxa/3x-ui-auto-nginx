@@ -221,3 +221,7 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
   .md-typeset .landing-hub-card:hover,
   .md-typeset .landing-hub-card:focus-visible { transform: none; }
 }
+
+/* The language control is part of the page, so instant navigation updates it. */
+.language-switch { text-align: right; font-weight: 700; }
+.language-switch a { padding: .35em; }

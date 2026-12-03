@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block extrahead %}
+{% if page and page.url in config.extra.pairs %}
+<link rel="alternate" hreflang="ru" href="{{ config.extra.root_url }}{{ page.url }}">
+<link rel="alternate" hreflang="en" href="{{ config.extra.root_url }}en/{{ page.url }}">
+{% endif %}
+{% endblock %}
+{% block content %}
+<nav class="language-switch" aria-label="Language">
+{% if page and page.url in config.extra.pairs %}
+<a href="{{ config.extra.links[page.url].ru }}" hreflang="ru" target="_self">RU</a> / <a href="{{ config.extra.links[page.url].en }}" hreflang="en" target="_self">EN</a>
+{% else %}{{ config.theme.language | upper }}{% endif %}
+</nav>
+{{ super() }}
+{% endblock %}

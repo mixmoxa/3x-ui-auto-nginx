@@ -1,0 +1,23 @@
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = "start.md" },
+  { "Support the project" = "support/index.md" },
+  { "Guides" = [
+    { "All guides" = "guides/index.md" },
+    { "Add a second VPS as a node" = "guides/nodes.md" },
+    { "Add an outbound server" = "guides/import-reality.md" },
+    { "Backups and clients" = "guides/backup.md" },
+    { "Balancer and backup VPS" = "guides/balancer.md" },
+    { "Cascade across two VPS instances" = "guides/cascade.md" },
+    { "Change domains" = "guides/domains.md" },
+    { "Connections and nginx" = "guides/connections.md" },
+    { "Disable SSH password login" = "guides/ssh-password.md" },
+    { "Personal DNS" = "guides/dns.md" },
+    { "SSH keys" = "guides/ssh-keys.md" },
+    { "Telegram: your own web proxy" = "guides/telegram-web-proxy.md" },
+    { "Terms of use" = "terms.md" },
+    { "Traffic routing" = "guides/routing.md" },
+    { "Update the project or migrate to a new version" = "guides/update.md" },
+    { "VPS security" = "guides/security.md" },
+  ] },
+]
