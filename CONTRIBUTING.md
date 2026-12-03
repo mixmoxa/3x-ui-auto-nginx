@@ -106,7 +106,7 @@ VM acceptance requires at least four available CPUs and usable KVM. The shared
 preflight opens `/dev/kvm`, checks its API and creates a VM; every QEMU boot uses
 `-accel kvm` without TCG fallback. Docker exposes only `/dev/kvm`, without
 `--privileged`, CPU quotas or a container memory cap. Fresh retains 4096 MiB guest
-RAM and systemd retains 2048 MiB. Safe job summaries report CPU/RAM availability,
+RAM and systemd retains 3072 MiB. Safe job summaries report CPU/RAM availability,
 QEMU peak RSS, cgroup memory/OOM and CPU throttling counters. Missing KVM is an
 explicit failure, including on local machines; it never silently runs TCG. Native security
 scenarios reset consumed Fail2ban start counters only between independent cases;

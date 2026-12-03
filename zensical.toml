@@ -5,7 +5,7 @@ site_url = "https://xpromsx.github.io/3x-ui-auto-nginx/"
 site_author = "xPROMSx contributors"
 repo_url = "https://github.com/xPROMSx/3x-ui-auto-nginx"
 repo_name = "GitHub"
-copyright = '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx · <a href="https://xpromsx.github.io/3x-ui-auto-nginx/terms/">Условия использования материалов</a>'
+copyright = '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx · <a href="{site_url}terms/">Условия использования материалов</a>'
 docs_dir = "docs-site"
 site_dir = "site"
 extra_css = ["stylesheets/extra.css"]

@@ -2,7 +2,8 @@
 # Run real systemd guests with KVM; no privileged Docker or host network/cgroups.
 set -Eeuo pipefail
 python3 /repo/tests/kvm.py
-printf 'Systemd guest: KVM, 4 vCPU, 2048 MiB\n'
+guest_memory_mib=3072
+printf 'Systemd guest: KVM, 4 vCPU, %s MiB\n' "$guest_memory_mib"
 rm -f /work/reboot-policy.tar /work/pre-boot-id /work/expected-origins.json /work/reboot.cpio.gz
 rm -rf /work/root
 mkdir -p /work/root
@@ -49,7 +50,7 @@ cd /work/root
 find . -xdev -print0 | cpio --null -o --format=newc 2>/work/cpio.log | gzip -1 > /work/rootfs.cpio.gz
 kernel=$(find /boot -maxdepth 1 -name 'vmlinuz-*' -type f | sort -V | tail -1)
 [[ -n "$kernel" ]]
-/usr/bin/time -f 'Systemd first boot: elapsed=%e peak_rss_kib=%M' timeout 15m qemu-system-x86_64 -accel kvm -m 2048 -smp 4 -nodefaults \
+/usr/bin/time -f 'Systemd first boot: elapsed=%e peak_rss_kib=%M' timeout 15m qemu-system-x86_64 -accel kvm -m "$guest_memory_mib" -smp 4 -nodefaults \
     -no-reboot -display none -serial stdio -monitor none -nic none \
     -fsdev local,id=ci,path=/work,security_model=none -device virtio-9p-pci,fsdev=ci,mount_tag=xui-ci \
     -kernel "$kernel" -initrd /work/rootfs.cpio.gz \
@@ -83,7 +84,7 @@ if grep -qx 'VERSION_ID="26.04"' /work/root/etc/os-release; then
 fi
 cd /work/root
 find . -xdev -print0 | cpio --null -o --format=newc 2>/work/cpio-reboot.log | gzip -1 > /work/reboot.cpio.gz
-/usr/bin/time -f 'Systemd cold boot: elapsed=%e peak_rss_kib=%M' timeout 4m qemu-system-x86_64 -accel kvm -m 2048 -smp 4 -nodefaults \
+/usr/bin/time -f 'Systemd cold boot: elapsed=%e peak_rss_kib=%M' timeout 4m qemu-system-x86_64 -accel kvm -m "$guest_memory_mib" -smp 4 -nodefaults \
     -no-reboot -display none -serial stdio -monitor none -nic none \
     -fsdev local,id=ci,path=/work,security_model=none -device virtio-9p-pci,fsdev=ci,mount_tag=xui-ci \
     -kernel "$kernel" -initrd /work/reboot.cpio.gz \

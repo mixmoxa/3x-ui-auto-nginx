@@ -623,19 +623,20 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
         security = helper('security')
         run = lambda *args: subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=90)
         unit = 'fail2ban.service'
-        def reset_fail2ban():
-            # Independent cases must not share a consumed start budget. KVM can
-            # run them within systemd's five-start/ten-second window. Preserve
+        timers = ('apt-daily.timer', 'apt-daily-upgrade.timer')
+        def reset_units(*units):
+            # Independent cases must not share a consumed start budget. Preserve
             # native unit limits and every within-operation failure/rollback.
-            try:
-                run('systemctl', 'reset-failed', unit)
-            except subprocess.CalledProcessError as error:
-                # systemd can unload the stopped fixture unit, including its counters.
-                if f'Unit {unit} not loaded.' not in error.output:
-                    raise
+            for name in units:
+                try:
+                    run('systemctl', 'reset-failed', name)
+                except subprocess.CalledProcessError as error:
+                    # systemd can unload a stopped unit, including its counters.
+                    if f'Unit {name} not loaded.' not in error.output:
+                        raise
 
         def configure_scenario():
-            reset_fail2ban()
+            reset_units(unit, *timers)
             return security.configure()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); cert, key = root/'cert.pem', root/'key.pem'
@@ -796,7 +797,6 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
             # independently requested APT timers and SSH jail.
             run('systemctl', 'disable', '--now', unit)
             independent=security.Transaction()
-            timers = ('apt-daily.timer', 'apt-daily-upgrade.timer')
             workers = ('apt-daily.service', 'apt-daily-upgrade.service', 'unattended-upgrades.service')
             try:
                 # HostUp fixture: both vendor timers are permanently masked.
@@ -877,7 +877,7 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
                 original_jail = (b'[sshd]\nenabled = true\nmaxretry = 3\nfindtime = 120m\nbantime = 4w\n'
                                  b'backend = systemd\nbanaction = nftables[type=multiport]\n')
                 custom.write_bytes(original_jail)
-                reset_fail2ban()
+                reset_units(unit)
                 run('systemctl', 'enable', '--now', unit)
                 # Type=simple reports active before the Fail2ban socket is ready.
                 status = ('fail2ban-client', 'status', 'sshd')
@@ -892,6 +892,7 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
                 invocation = ('systemctl', 'show', unit, '-p', 'InvocationID', '--value')
                 invocation_id = run(*invocation).strip()
                 self.assertRegex(invocation_id, r'^(?!0{32}$)[0-9a-f]{32}$')
+                reset_units(*timers)
                 preserved = security.configure()
                 self.assertEqual(run(*invocation).strip(), invocation_id)
                 self.assertEqual(preserved['status'], 'configured', preserved)

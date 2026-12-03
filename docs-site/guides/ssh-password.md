@@ -219,7 +219,7 @@ sshd -t && systemctl reload ssh.service
 
 ## Полезные ссылки
 
-- [Документация Ubuntu: OpenSSH Server](https://ubuntu.com/server/docs/how-to/security/openssh/)
+- [Документация Ubuntu: OpenSSH Server](https://ubuntu.com/server/docs/how-to/security/openssh-server/)
 - [Параметры sshd_config для Ubuntu 24.04](https://manpages.ubuntu.com/manpages/noble/man5/sshd_config.5.html)
 - [Параметры sshd_config для Ubuntu 26.04](https://manpages.ubuntu.com/manpages/resolute/man5/sshd_config.5.html)
 

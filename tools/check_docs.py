@@ -44,6 +44,7 @@ def main():
             page = Page(path)
             check(bool(page.find('html', lang=language)), f'{path}: wrong language')
             check(bool(page.find('link', rel='canonical', href=canonical)), f'{path}: wrong canonical')
+            check(bool(page.find('a', href=BASE + prefix + 'terms/')), f'{path}: missing language-specific terms link')
             check(bool(page.find('meta', property='og:image')), f'{path}: missing Open Graph image')
             card = page.find('meta', property='og:image')[0]['content'].removeprefix(BASE)
             check((site / card).is_file(), f'{path}: missing Social Card {card}')

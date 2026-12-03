@@ -219,7 +219,7 @@ Do not delete other files from `sshd_config.d`. After removing the file, the set
 
 ## Useful links
 
-- [Ubuntu documentation: OpenSSH Server](https://ubuntu.com/server/docs/how-to/security/openssh/)
+- [Ubuntu documentation: OpenSSH Server](https://ubuntu.com/server/docs/how-to/security/openssh-server/)
 - [sshd_config options for Ubuntu 24.04](https://manpages.ubuntu.com/manpages/noble/man5/sshd_config.5.html)
 - [sshd_config options for Ubuntu 26.04](https://manpages.ubuntu.com/manpages/resolute/man5/sshd_config.5.html)
 

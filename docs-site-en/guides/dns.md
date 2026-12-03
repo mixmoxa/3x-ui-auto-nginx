@@ -87,7 +87,7 @@ On a phone running Happ with an ordinary RAW subscription (connection links, not
 3. If you want to use your own DNS for destinations accessed directly under the profile's rules, configure **Domestic DNS** the same way: DoH, the same URL and IP. This is optional.
 4. Save the profile, enable routing for the subscription, disconnect and reconnect. Changes take effect when you reconnect.
 
-Names may differ depending on the app version. For JSON subscriptions, Happ uses separate **Tunnel DNS** fields, while Xray routing and DNS settings are determined by the received JSON. Configuring Tunnel DNS alone does not replace the DNS configuration inside the JSON. A RAW subscription is therefore simpler for this example. [Happ routing and DNS documentation](https://www.happ.su/main/ru/dev-docs/routing).
+Names may differ depending on the app version. For JSON subscriptions, Happ uses separate **Tunnel DNS** fields, while Xray routing and DNS settings are determined by the received JSON. Configuring Tunnel DNS alone does not replace the DNS configuration inside the JSON. A RAW subscription is therefore simpler for this example. [Happ routing and DNS documentation](https://www.happ.su/main/dev-docs/routing).
 
 #### Verify the result
 

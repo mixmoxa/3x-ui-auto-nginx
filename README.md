@@ -9,6 +9,8 @@
 
 <img src="docs-site/assets/readme/architecture.png" width="900" alt="3X-UI AUTO NGINX. Готовый прокси-сервер на вашем VPS">
 
+<h2>Автоматическая установка 3x-ui и Xray на VPS с nginx</h2>
+
 [![Установить](https://img.shields.io/badge/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D1%8C-F57833?style=for-the-badge)](#installation)
 [![Обновить](https://img.shields.io/badge/%D0%9E%D0%B1%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D1%8C-356FA8?style=for-the-badge)](#installation-vs-update)
 [![Документация](https://img.shields.io/badge/%D0%94%D0%BE%D0%BA%D1%83%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%D1%86%D0%B8%D1%8F-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/)
@@ -126,6 +128,8 @@ curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-l
 ```
 
 </details>
+
+<a id="installation-options"></a>
 
 ### Что выбрать при установке
 
@@ -316,6 +320,16 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 ### Подписки
 
 Одна персональная HTTPS-ссылка содержит поддерживаемые профили клиента. После изменения настроек достаточно обновить подписку в приложении. Доступны обычные подписки, JSON и Mihomo/Clash (в зависимости от настроек панели); `provider=1` возвращает исходную подписку для proxy providers.
+
+<a id="nodes"></a>
+
+## 🌐 Управление несколькими VPS через узлы 3x-ui
+
+Добавьте другие панели 3x-ui как узлы основной панели. Управляйте входящими подключениями и клиентами нескольких серверов из одного места, объединяйте подключения разных VPS в одной подписке. Добавлять новые подключения можно без изменения существующих ссылок подписок.
+
+Узлы управляют панелями и подписками, а каскад определяет маршруты трафика. Сначала добавьте новые подключения, проверьте их получение и работу в приложениях клиентов, затем при необходимости снимайте старые привязки. Обновляйте панели через менеджер проекта, а не через раздел узлов.
+
+[Пошаговое добавление второго VPS в качестве узла](https://xpromsx.github.io/3x-ui-auto-nginx/guides/nodes/).
 
 <a id="change-domains"></a>
 

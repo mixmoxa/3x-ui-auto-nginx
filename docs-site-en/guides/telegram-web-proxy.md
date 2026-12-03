@@ -39,7 +39,7 @@ We use the compatible WEB implementation in **Telemt**. TWPM configures the HTTP
 
 From an outside observer's perspective, the initial connection goes to your domain over HTTPS on TCP/443. An ordinary website request returns real web pages. This is a useful distinction from a proxy that only simulates TLS or presents an empty placeholder page.
 
-[Telegram WEB specification](https://github.com/telegramdesktop/tproxy-server/blob/master/PROTOCOL.md) · [WEB in Telemt (Russian)](https://github.com/telemt/telemt/blob/main/docs/WEB/WEB_PROXY.ru.md)
+[Telegram WEB specification](https://github.com/telegramdesktop/tproxy-server/blob/master/PROTOCOL.md) · [WEB in Telemt](https://github.com/telemt/telemt/blob/main/docs/WEB/WEB_PROXY.en.md)
 
 ## Part 1. Standard Telegram WEB proxy installation {#direct-install}
 
