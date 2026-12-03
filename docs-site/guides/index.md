@@ -60,6 +60,12 @@ hide:
 
     [Настроить AdGuard Home и DNS](dns.md)
 
+-   :material-lan:{ .lg .middle } **Лучшие клиенты Xray**
+
+    Happ, v2rayN, v2rayNG и другие приложения для компьютеров и смартфонов, PassWall2 и XKeen для роутеров.
+
+    [Выбрать клиент Xray](clients.md)
+
 -   :material-routes:{ .lg .middle } **Маршрутизация трафика**
 
     Правила каскада и четыре примера: YouTube, весь трафик, блокировка для клиента и отдельное входящее XHTTP.
@@ -101,5 +107,11 @@ hide:
     Настоящий HTTPS, Telemt и полноценный сайт-прикрытие. Установка через менеджер, прямой выход и SOCKS5 через российский каскад.
 
     [Установить Telegram WEB-прокси](telegram-web-proxy.md)
+
+-   :material-swap-horizontal:{ .lg .middle } **VLESS REALITY, XHTTP или Hysteria2**
+
+    Сравнение трёх основных подключений, режимы XHTTP, производительность и архитектура проекта.
+
+    [Выбрать подключение](protocols.md)
 
 </div>

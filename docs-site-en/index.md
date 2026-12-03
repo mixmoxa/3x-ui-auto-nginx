@@ -194,6 +194,11 @@ Cloudflare WARP is a separate feature that routes selected destinations through 
 [Full cascade guide](guides/cascade.md){ .md-button }
 [More about connections and nginx](guides/connections.md){ .md-button }
 
+Which transport should you use at home, on a mobile network or on a router? We explain the benefits of each technology and how our project implements them. Our client guide also covers apps for different devices, including the ones we use in our own tests.
+
+[REALITY, XHTTP or Hysteria2](guides/protocols.md){ .md-button }
+[Best Xray clients](guides/clients.md){ .md-button }
+
 ### Your own Telegram web proxy {#telegram-web-proxy}
 
 Telegram WEB Proxy uses real HTTPS to carry messenger traffic. Our separate project, **Telegram Web Proxy Manager (TWPM)**, installs Telemt, issues a certificate and creates a fully functional cover website with several pages and its own design.

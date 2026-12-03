@@ -42,6 +42,12 @@ Here you will find step-by-step guides to installing, securing and maintaining y
 
     [Configure failover](balancer.md)
 
+-   :material-lan:{ .lg .middle } **Best Xray clients**
+
+    Happ, v2rayN, v2rayNG and other apps for desktop and mobile devices, plus PassWall2 and XKeen for routers.
+
+    [Choose an Xray client](clients.md)
+
 -   :material-source-branch:{ .lg .middle } **Cascade across two VPS instances**
 
     Connect entry and exit servers, route traffic, verify the connection and disable the cascade.
@@ -95,6 +101,12 @@ Here you will find step-by-step guides to installing, securing and maintaining y
     In-place updates starting with v3.0.0, and migration from 2.x through a fresh installation with client and subscription recovery.
 
     [Move to a new version](update.md)
+
+-   :material-swap-horizontal:{ .lg .middle } **VLESS REALITY, XHTTP or Hysteria2**
+
+    Compare the three primary connections, XHTTP modes, performance and the project's architecture.
+
+    [Choose a connection](protocols.md)
 
 -   :material-shield-check:{ .lg .middle } **VPS security**
 

@@ -156,7 +156,7 @@ When installation finishes, the installer displays the panel address, username, 
 
 1. Save your panel credentials and subscription somewhere secure. **Do not publish** passwords, links or screenshots containing them.
 2. Open the panel in your browser and check that Xray is running.
-3. If the installer displayed a subscription link, add it to a supported app on your phone or computer.
+3. If the installer displayed a subscription link, add it to a supported app on your phone or computer. See our [Xray client guide](guides/clients.md) to choose an app.
 4. Enable the proxy in the app and check access to websites. When checking your public IP, make sure the request actually goes through the proxy.
 5. If the installer reports that an initial reboot is required after OS updates, perform it **on the VPS as root** at a suitable time:
 

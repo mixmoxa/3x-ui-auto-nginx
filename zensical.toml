@@ -23,6 +23,7 @@ nav = [
     { "Каскад из двух VPS" = "guides/cascade.md" },
     { "Ключи SSH" = "guides/ssh-keys.md" },
     { "Личный DNS" = "guides/dns.md" },
+    { "Лучшие клиенты Xray" = "guides/clients.md" },
     { "Маршрутизация трафика" = "guides/routing.md" },
     { "Обновление проекта и переход на новую версию" = "guides/update.md" },
     { "Отключение входа по паролю SSH" = "guides/ssh-password.md" },
@@ -31,6 +32,7 @@ nav = [
     { "Смена доменов" = "guides/domains.md" },
     { "Телеграм: собственный WEB-прокси" = "guides/telegram-web-proxy.md" },
     { "Условия использования материалов" = "terms.md" },
+    { "VLESS REALITY, XHTTP или Hysteria2" = "guides/protocols.md" },
   ] },
 ]
 

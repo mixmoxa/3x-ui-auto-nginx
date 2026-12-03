@@ -19,6 +19,8 @@ You may use your proxy server from different networks: at home, over mobile data
 
 During installation, you can also create your first client. The installer will add the client to the supported connections and display a personal HTTPS subscription link that can be imported into a compatible app.
 
+For help choosing a transport and client app, see [VLESS REALITY, XHTTP or Hysteria2](protocols.md) and [Best Xray clients](clients.md).
+
 ## Optional connections
 
 At the fourth installer prompt, choose **Y** to see additional options. Each is configured separately:

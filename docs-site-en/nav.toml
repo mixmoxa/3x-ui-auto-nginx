@@ -8,6 +8,7 @@ nav = [
     { "Add an outbound server" = "guides/import-reality.md" },
     { "Backups and clients" = "guides/backup.md" },
     { "Balancer and backup VPS" = "guides/balancer.md" },
+    { "Best Xray clients" = "guides/clients.md" },
     { "Cascade across two VPS instances" = "guides/cascade.md" },
     { "Change domains" = "guides/domains.md" },
     { "Connections and nginx" = "guides/connections.md" },
@@ -18,6 +19,7 @@ nav = [
     { "Terms of use" = "terms.md" },
     { "Traffic routing" = "guides/routing.md" },
     { "Update the project or migrate to a new version" = "guides/update.md" },
+    { "VLESS REALITY, XHTTP or Hysteria2" = "guides/protocols.md" },
     { "VPS security" = "guides/security.md" },
   ] },
 ]
