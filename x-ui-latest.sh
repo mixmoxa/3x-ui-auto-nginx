@@ -22,7 +22,7 @@ ui_text() {
 
 msg_ok() { if msg_color_enabled; then printf '\e[1;32m%s\e[0m\n' "$1"; else printf '%s\n' "$1"; fi; }
 msg_err() { if msg_color_enabled; then printf '\e[1;31m%s\e[0m\n' "$1"; else printf '%s\n' "$1"; fi; }
-msg_inf() { if msg_color_enabled; then printf '\e[1;36m%s\e[0m\n' "$1"; else printf '%s\n' "$1"; fi; }
+msg_inf() { if msg_color_enabled; then printf '\e[1;38;5;167m%s\e[0m\n' "$1"; else printf '%s\n' "$1"; fi; }
 msg_color_enabled() { [[ -t 1 && ${TERM:-dumb} != dumb && ! ${NO_COLOR+x} ]]; }
 msg_warn() { if [[ -t 1 && ${TERM:-dumb} != dumb && ! ${NO_COLOR+x} ]]; then printf '\e[1;33m%s\e[0m\n' "$1"; else printf '%s\n' "$1"; fi; }
 # 38;5;208 is orange: explanatory text of refusals and warnings (ui_note, ui_wrap).
@@ -73,10 +73,12 @@ ui_install_question() {
 }
 
 ui_rule() {
-    printf '%s\n' '------------------------------------------------------------'
+    if msg_color_enabled; then printf '\e[38;5;167m%s\e[0m\n' '------------------------------------------------------------'
+    else printf '%s\n' '------------------------------------------------------------'; fi
 }
 ui_frame() {
-    printf '%s\n' '============================================================'
+    if msg_color_enabled; then printf '\e[38;5;167m%s\e[0m\n' '============================================================'
+    else printf '%s\n' '============================================================'; fi
 }
 # Refusal: red [FAIL] between frames, then the orange explanation (one language, chosen by the caller).
 ui_refuse() {
@@ -84,7 +86,7 @@ ui_refuse() {
     ui_wrap '38;5;208' "$1"; ui_frame
 }
 ui_title() {
-    printf '\n%s\n' '============================================================'
+    printf '\n'; ui_frame
     if [[ ${3:-} == centered ]]; then
         local title=$1 line centered
         while [[ -n $title ]]; do
@@ -97,7 +99,7 @@ ui_title() {
         msg_inf "  $1"
     fi
     if [[ ${2:-0} == 1 ]]; then ui_back '      © xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx'; fi
-    printf '%s\n\n' '============================================================'
+    ui_frame; printf '\n'
 }
 ui_section() {
     printf '\n'; msg_inf "  $1"; ui_rule
@@ -3147,9 +3149,9 @@ show_results() {
         fi
     else
         printf '\n'
-        msg_inf '============================================================'
+        ui_frame
         msg_inf "$(ui_text '  3X-UI Auto Nginx — Installation Result' '  3X-UI Auto Nginx — Результат установки')"
-        msg_inf '============================================================'
+        ui_frame
     fi
     if (( ${1:-0} )); then
         if [[ ${2:-0} == 1 ]]; then
@@ -3240,7 +3242,7 @@ show_results() {
             ui_wrap '1;31' "$(ui_text ' Check Xray: Outbounds: warp-masque; Routing: WARP - RU, WARP - RU2, WARP - RU3. To restore the template, open the basic Xray template, choose Reset to Default, confirm, then Save and check that Xray is running.' ' Проверьте Xray: Outbounds: warp-masque; Routing: WARP - RU, WARP - RU2, WARP - RU3. Для возврата шаблона откройте базовый шаблон Xray, выберите «Восстановить настройки по умолчанию», подтвердите, затем нажмите «Сохранить» и проверьте работу Xray.')" 76 ;;
     esac
     if [[ "${AWG_RESULT:-not_requested}" == configured ]]; then
-        ui_wrap '1;36' "$(ui_text '    AWG vpn:// export requires an Amnezia-compatible application.' '    Для экспорта AWG vpn:// требуется приложение с поддержкой Amnezia.')" 76
+        ui_wrap '1;38;5;167' "$(ui_text '    AWG vpn:// export requires an Amnezia-compatible application.' '    Для экспорта AWG vpn:// требуется приложение с поддержкой Amnezia.')" 76
     fi
     ui_section "$(ui_text 'COMPONENTS' 'КОМПОНЕНТЫ')"
     if (( core_unverified )); then
@@ -3356,9 +3358,9 @@ show_results() {
     esac
     server_details_row "$(ui_text 'Backup:' 'Резервная копия:')" 'x-ui-backup backup' plain "$columns"
     printf '\n'
-    msg_inf '============================================================'
+    ui_frame
     msg_warn "$(ui_text ' Save these credentials before closing the terminal.' ' Сохраните эти учётные данные перед закрытием терминала.')"
-    msg_inf '============================================================'
+    ui_frame
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -4753,7 +4755,7 @@ cascade_show_result() {
             ui_wrap '38;5;208' "$(ui_text 'The cascade client was created on this exit server. Copy this key-link and keep it private: it gives access to this client. On the entry server choose Connect exit server and paste it. If you later use Change Domains on this server, the key changes; reconnect Cascade on the entry server.' 'Клиент cascade создан на этом выходном сервере. Скопируйте ключ-ссылку и никому не показывайте: она даёт доступ к этому клиенту. На входном сервере выберите «Подключить выходной сервер» и вставьте её. Если позже на этом сервере выполнить «Смена доменов» (Change Domains), ключ изменится; на входном сервере подключите каскад заново.')" ;;
         connected)
             msg_ok "$(ui_text 'Cascade connected.' 'Каскад подключён.')"
-            ui_wrap '36' "$(ui_text 'Added cascade-exit, an outgoing connection to the exit server, and three routing rules at the end of the list. Russian sites and Russian IP addresses go directly. Other traffic not caught by earlier rules goes through the exit server. Applying the settings or restarting Xray may have interrupted all users for a few seconds. You can now use Cascade; check Status if needed.' 'Добавлены cascade-exit, исходящее подключение к выходному серверу, и три правила маршрутизации в конце списка. Российские сайты и российские IP-адреса идут напрямую. Остальной трафик, не пойманный ранними правилами, идёт через выходной сервер. Применение настроек или перезапуск Xray могли на несколько секунд прервать соединения всех пользователей. Теперь каскадом можно пользоваться; при необходимости проверьте «Состояние».')"
+            ui_wrap '38;5;167' "$(ui_text 'Added cascade-exit, an outgoing connection to the exit server, and three routing rules at the end of the list. Russian sites and Russian IP addresses go directly. Other traffic not caught by earlier rules goes through the exit server. Applying the settings or restarting Xray may have interrupted all users for a few seconds. You can now use Cascade; check Status if needed.' 'Добавлены cascade-exit, исходящее подключение к выходному серверу, и три правила маршрутизации в конце списка. Российские сайты и российские IP-адреса идут напрямую. Остальной трафик, не пойманный ранними правилами, идёт через выходной сервер. Применение настроек или перезапуск Xray могли на несколько секунд прервать соединения всех пользователей. Теперь каскадом можно пользоваться; при необходимости проверьте «Состояние».')"
             cascade_awg_notice; cascade_custom_warning brief ;;
         ready) msg_ok "$(ui_text 'Exit role: ready. The cascade client is enabled. This check changed nothing. Use its key on the entry server.' 'Выходная роль готова. Клиент cascade включён. Проверка ничего не изменила. Используйте его ключ на входном сервере.')" ;;
         active) msg_ok "$(ui_text 'Entry role: configured. This check changed nothing. Check the Xray state below before using Cascade.' 'Входная роль настроена. Проверка ничего не изменила. Перед использованием каскада проверьте состояние Xray ниже.')" ;;
@@ -4845,10 +4847,10 @@ cascade_action() (
     }
     ui_title "$(ui_text 'CASCADE' 'КАСКАД')"
     case "$action" in
-        1) ui_wrap '36' "$(ui_text 'Create a key-link on this exit server. It will add one cascade client; existing clients will be preserved. Copy the resulting key to your entry server.' 'Создание ключа-ссылки на этом выходном сервере. Будет добавлен один клиент cascade; существующие клиенты сохранятся. Полученный ключ скопируйте на входной сервер.')" ;;
-        2) ui_wrap '36' "$(ui_text 'Connect this entry server to an exit server using its key-link. The manager checks the settings before asking for the link. Applying changes may briefly interrupt all users.' 'Подключение этого входного сервера к выходному по ключу-ссылке. Менеджер проверит настройки до запроса ссылки. Применение изменений может ненадолго прервать соединения всех пользователей.')"; cascade_awg_notice ;;
-        3) ui_wrap '36' "$(ui_text 'Check the exit and entry roles on this server. This action only reads settings and changes nothing. Use the summary to choose your next action.' 'Проверка выходной и входной ролей этого сервера. Действие только читает настройки и ничего не меняет. По сводке выберите следующее действие.')" ;;
-        4) ui_wrap '36' "$(ui_text 'Check which Cascade roles exist, then confirm removal separately for each role. Nothing is deleted without confirmation. Review the consequences before continuing.' 'Проверка ролей каскада и отдельное подтверждение удаления каждой роли. Без подтверждения ничего не удаляется. Перед продолжением прочитайте последствия.')" ;;
+        1) ui_wrap '38;5;167' "$(ui_text 'Create a key-link on this exit server. It will add one cascade client; existing clients will be preserved. Copy the resulting key to your entry server.' 'Создание ключа-ссылки на этом выходном сервере. Будет добавлен один клиент cascade; существующие клиенты сохранятся. Полученный ключ скопируйте на входной сервер.')" ;;
+        2) ui_wrap '38;5;167' "$(ui_text 'Connect this entry server to an exit server using its key-link. The manager checks the settings before asking for the link. Applying changes may briefly interrupt all users.' 'Подключение этого входного сервера к выходному по ключу-ссылке. Менеджер проверит настройки до запроса ссылки. Применение изменений может ненадолго прервать соединения всех пользователей.')"; cascade_awg_notice ;;
+        3) ui_wrap '38;5;167' "$(ui_text 'Check the exit and entry roles on this server. This action only reads settings and changes nothing. Use the summary to choose your next action.' 'Проверка выходной и входной ролей этого сервера. Действие только читает настройки и ничего не меняет. По сводке выберите следующее действие.')" ;;
+        4) ui_wrap '38;5;167' "$(ui_text 'Check which Cascade roles exist, then confirm removal separately for each role. Nothing is deleted without confirmation. Review the consequences before continuing.' 'Проверка ролей каскада и отдельное подтверждение удаления каждой роли. Без подтверждения ничего не удаляется. Перед продолжением прочитайте последствия.')" ;;
     esac
     ui_frame
     cascade_credentials || exit 0

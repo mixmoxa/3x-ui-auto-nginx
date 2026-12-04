@@ -53,7 +53,7 @@ def core_inbound(role, params):
         raise ValueError('Unknown core inbound role')
     return dict(protocol=protocol, listen=listen, port=port, settings=settings, streamSettings=stream,
                 sniffing=dict(enabled=True, destOverride=['http','tls','quic','fakedns'],
-                              metadataOnly=False, routeOnly=False))
+                              metadataOnly=False, routeOnly=role in ('reality', 'xhttp', 'hysteria2')))
 
 
 def core_host(role, params):

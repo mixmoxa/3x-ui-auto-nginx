@@ -322,6 +322,8 @@ entrypoint
                             self.assertNotIn('SUCCESS',text)
 
     def test_color_policy_and_ascii_sections(self):
+        coral = '\x1b[38;5;167m'
+        coral_bold = '\x1b[1;38;5;167m'
         with tempfile.TemporaryDirectory() as temporary:
             script=Path(temporary)/'style.sh'
             script.write_text('source "'+str(ROOT/'x-ui-latest.sh')+'"\n'+'''
@@ -336,13 +338,32 @@ ui_back '0. Back'
                 self.assertEqual('\x1b[' in text,colored)
                 self.assertNotIn('\x1b[1;41m',text)
                 if colored:
-                    for color in ('32','33','31','36'):self.assertIn('\x1b[1;'+color+'m',text)
+                    for color in ('1;32','1;33','1;31'):
+                        self.assertIn('\x1b['+color+'m',text)
+                    self.assertIn(coral,text)
+                    self.assertIn(coral_bold+'INFO\x1b[0m',text)
                     self.assertIn('\x1b[2m',text)
-                    self.assertIn('\x1b[1;36m                   3X-UI AUTO NGINX (dev)\x1b[0m',text)
+                    self.assertIn(coral_bold+'                   3X-UI AUTO NGINX (dev)\x1b[0m',text)
                 self.assertIn('='*60,text);self.assertIn('-'*60,text)
             result=subprocess.run(['bash',str(script)],capture_output=True,text=True,
                                   env={**os.environ,'TERM':'xterm'})
             self.assertEqual(result.returncode,0,result.stderr);self.assertNotIn('\x1b',result.stdout)
+
+            menu = Path(temporary)/'menu.sh'
+            for language, label, entries in (
+                    ('en', 'MAIN MENU', ('1. Installation', '7. Update', '0. Exit')),
+                    ('ru', 'ГЛАВНОЕ МЕНЮ', ('1. Установка', '7. Обновление', '0. Выход'))):
+                menu.write_text('source "'+str(ROOT/'x-ui-latest.sh')+'"\n'
+                                'recover_domain_operation() { :; }\n'
+                                f'UI_LANG={language}; manager_menu\n')
+                code, rendered = tty_run(menu, b'0\n', env={
+                    'TERM':'xterm-256color', 'NO_COLOR':None,
+                })
+                self.assertEqual(code,0,rendered)
+                self.assertIn(label,rendered)
+                self.assertTrue(all(entry in rendered for entry in entries),rendered)
+                self.assertIn(coral_bold+'  '+label+'\x1b[0m',rendered)
+                self.assertIn(coral+'============================================================\x1b[0m',rendered)
 
     def test_backup_list_zero_one_many_sizes_utc_and_safe_filenames(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -427,7 +448,10 @@ ui_back '0. Back'
                 wrapper.write_text('bash '+str(script)+' '+str(ROOT/'x-ui-latest.sh')+' '+language+' "$REFUSAL"\n')
                 code,text=tty_run(wrapper,b'',env={'TERM':'xterm','NO_COLOR':None,'LC_ALL':'C','REFUSAL':refusal})
                 self.assertEqual(code,0,text)
-                lines=[line for line in text.replace('\r\n','\n').split('\n') if line and line!=FRAME and '[FAIL]' not in line]
+                coral_frame='\x1b[38;5;167m'+FRAME+'\x1b[0m'
+                lines=[line for line in text.replace('\r\n','\n').split('\n')
+                       if line and line not in (FRAME,coral_frame) and '[FAIL]' not in line]
+                self.assertIn(coral_frame,text)
                 self.assertGreater(len(lines),8)
                 for line in lines:
                     self.assertTrue(line.startswith('\x1b[38;5;208m') and line.endswith('\x1b[0m'),repr(line))
@@ -668,7 +692,7 @@ include /etc/nginx/snippets/x-ui-auto-optional/*.conf;
                     self.assertEqual('\x1b' in text, runs_color)
                     if runs_color:
                         self.assertIn('Address:      \x1b[38;5;208mhttps://panel.example/panel/\x1b[0m', text)
-                        self.assertIn('\x1b[1;36m  Subscriptions', text)
+                        self.assertIn('\x1b[1;38;5;167m  Subscriptions', text)
                         self.assertIn('\x1b[1;33m    not installed', text)
                         self.assertIn('\x1b[2m  Passwords are stored', text)
                     plain = re.sub(r'\x1b\[[0-9;]*m','',text)

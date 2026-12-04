@@ -65,13 +65,18 @@ def function(name, source=INSTALLER):
     if 'ui_wrap ' in body:
         helpers.append('ui_wrap')
     if name == 'show_results':
-        helpers.extend(('ui_rule', 'ui_section', 'ui_note', 'server_details_row'))
+        helpers.extend(('ui_frame', 'ui_rule', 'ui_section', 'ui_note', 'server_details_row'))
+    if name != 'msg_color_enabled' and re.search(r'\bmsg_color_enabled\b', body):
+        helpers.append('msg_color_enabled')
     if name != 'ui_text' and 'ui_text ' in body:
         helpers.append('ui_text')
     return '\n'.join([*(function(helper, source) for helper in helpers), body])
 
 
 def extract_function(name, source):
+    single_line = re.findall(r'^' + re.escape(name) + r'\(\)\s*\{[^\n]*\}$', source, re.M)
+    if len(single_line) == 1:
+        return single_line[0]
     found = re.findall(r'^' + re.escape(name) + r'\(\)\s*\{.*?^\}', source, re.M | re.S)
     assert len(found) == 1, name
     return found[0]

@@ -308,8 +308,9 @@ class InPlaceUpdate(unittest.TestCase):
         self.assertIn('UPDATE COMPLETE', rendered)
         self.assertIn(archive, rendered)
         self.assertIn('Result: SUCCESS', rendered)
-        self.assertIn('\x1b[1;36m  [5/5] FINAL VERIFICATION\x1b[0m', rendered)
-        self.assertIn('\x1b[1;36m  UPDATE COMPLETE\x1b[0m', rendered)
+        self.assertIn('\x1b[1;38;5;167m  [5/5] FINAL VERIFICATION\x1b[0m', rendered)
+        self.assertIn('\x1b[1;38;5;167m  UPDATE COMPLETE\x1b[0m', rendered)
+        self.assertIn('\x1b[38;5;167m============================================================\x1b[0m', rendered)
         self.assertIn('\x1b[1;32m  [✓] Backup created and verified\x1b[0m', rendered)
         self.assertIn('\x1b[38;5;208m  You may need to refresh subscriptions or client profiles.\x1b[0m', rendered)
 
@@ -325,7 +326,7 @@ class InPlaceUpdate(unittest.TestCase):
                     update.ui.up_to_date()
                 rendered = output.getvalue()
                 if allowed and tty:
-                    self.assertIn('\x1b[1;36m  UPDATE NOT REQUIRED\x1b[0m', rendered)
+                    self.assertIn('\x1b[1;38;5;167m  UPDATE NOT REQUIRED\x1b[0m', rendered)
                     self.assertIn('\x1b[1;32m  [✓] The project is up to date\x1b[0m', rendered)
                 else:
                     self.assertNotIn('\x1b[', rendered)
@@ -871,6 +872,60 @@ os._exit(0)
             self.assertTrue(row['stream_settings']['xhttpSettings']['extra'])
             self.assertEqual(enabled, 0)
             self.assertEqual(database.changes({'xhttp_cdn': row}, {'xhttp_cdn': wanted}), [])
+
+    def test_update_applies_route_only_to_core_roles_idempotently(self):
+        core = update.module('inbounds')
+        params = dict(
+            domain='panel.example', reality_domain='cover.example', private_key='private',
+            public_key='public', short_ids=['0123456789abcdef'],
+            certificate='cert.pem', key_file='key.pem', xhttp_route='/xhttp',
+            INSTALL_WS_GRPC='n', flag='',
+        )
+        state = {'domains': {'panel': 'panel.example', 'reality': 'cover.example'}}
+        roles = ('reality', 'xhttp', 'hysteria2')
+        rows = {}
+        expected = {}
+        for iid, role in enumerate(roles, 1):
+            definition = core.core_inbound(role, params)
+            sniffing = dict(definition['sniffing'], routeOnly=False, fixture='preserved')
+            rows[role] = dict(
+                id=iid, listen=definition['listen'], port=definition['port'],
+                protocol=definition['protocol'], settings=dict(definition['settings'], clients=[{'id': role}]),
+                stream_settings=definition['streamSettings'], sniffing=sniffing,
+            )
+            expected[role] = dict(rows[role])
+            expected[role]['sniffing'] = dict(sniffing, routeOnly=True)
+
+        wanted = database.definitions(update.module, state, rows, params)
+        edits = database.changes(rows, wanted)
+        self.assertEqual({(iid, column) for iid, column, _old, _new in edits},
+                         {(iid, 'sniffing') for iid in range(1, 4)})
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute('''CREATE TABLE inbounds(
+                id INTEGER PRIMARY KEY,settings TEXT,stream_settings TEXT,sniffing TEXT,
+                listen TEXT,port INTEGER,protocol TEXT)''')
+            for role, row in rows.items():
+                db.execute('INSERT INTO inbounds VALUES(?,?,?,?,?,?,?)', (
+                    row['id'], json.dumps(row['settings']), json.dumps(row['stream_settings']),
+                    json.dumps(row['sniffing']), row['listen'], row['port'], row['protocol'],
+                ))
+            database.apply(db, edits)
+            for role, row in rows.items():
+                stored = db.execute('SELECT settings,stream_settings,sniffing FROM inbounds WHERE id=?',
+                                    (row['id'],)).fetchone()
+                actual = dict(row, settings=json.loads(stored[0]), stream_settings=json.loads(stored[1]),
+                              sniffing=json.loads(stored[2]))
+                self.assertEqual(actual, expected[role], role)
+            persisted = {
+                role: dict(row, settings=json.loads(db.execute(
+                    'SELECT settings FROM inbounds WHERE id=?', (row['id'],)).fetchone()[0]))
+                for role, row in rows.items()
+            }
+            for role, row in persisted.items():
+                stored = db.execute('SELECT stream_settings,sniffing FROM inbounds WHERE id=?',
+                                    (row['id'],)).fetchone()
+                row['stream_settings'], row['sniffing'] = json.loads(stored[0]), json.loads(stored[1])
+            self.assertEqual(database.changes(persisted, wanted), [])
 
     def test_release_definition_can_introduce_a_disabled_role_once(self):
         assets = update.module('inbounds')

@@ -247,6 +247,8 @@ main
                 for row in collection.values():
                     for key in ('settings','stream_settings','sniffing'):
                         row[key] = json.loads(row[key])
+            for name in ('reality', 'xhttp', 'hysteria2'):
+                previous[name]['sniffing']['routeOnly'] = True
             self.assertEqual(current, previous)
             for row in hosts + old_hosts:
                 if group_id: self.assertRegex(row.pop('group_id'), '^[a-z0-9]{16}$')
@@ -732,22 +734,30 @@ sleep() { :; }
                     self.assertEqual("final-success" in result.stdout, not bool(failure))
 
     def test_inbound_and_sniffing(self):
+        expected_roles = {
+            "reality": ("vless", True), "ws": ("vless", False),
+            "xhttp": ("vless", True), "trojan-grpc": ("trojan", False),
+            "hysteria2": ("hysteria", True),
+        }
+        for choice, names in (("n", {"reality", "xhttp", "hysteria2"}),
+                              ("y", set(expected_roles))):
+            with self.subTest(ws_grpc=choice):
+                rows = inbounds(INSTALL_WS_GRPC=choice)
+                self.assertEqual(set(rows), names)
+                self.assertEqual({name: row["protocol"] for name, row in rows.items()}, {
+                    name: expected_roles[name][0] for name in names
+                })
+                for name, row in rows.items():
+                    json.loads(row["settings"])
+                    json.loads(row["stream_settings"])
+                    self.assertEqual(json.loads(row["sniffing"]), {
+                        "enabled": True, "destOverride": ["http", "tls", "quic", "fakedns"],
+                        "metadataOnly": False, "routeOnly": expected_roles[name][1],
+                    }, name)
         rows = inbounds()
-        self.assertEqual(set(rows), {"reality", "ws", "xhttp", "trojan-grpc", "hysteria2"})
         self.assertEqual(rows["reality"]["enable"], "1")
         self.assertEqual(rows["ws"]["enable"], "1")
         self.assertEqual(rows["trojan-grpc"]["enable"], "1")
-        self.assertEqual({name: row["protocol"] for name, row in rows.items()}, {
-            "reality": "vless", "ws": "vless", "xhttp": "vless",
-            "trojan-grpc": "trojan", "hysteria2": "hysteria",
-        })
-        for row in rows.values():
-            json.loads(row["settings"])
-            json.loads(row["stream_settings"])
-            self.assertEqual(json.loads(row["sniffing"]), {
-                "enabled": True, "destOverride": ["http", "tls", "quic", "fakedns"],
-                "metadataOnly": False, "routeOnly": False,
-            })
         xhttp = rows["xhttp"]
         self.assertEqual(xhttp["enable"], "1")
         self.assertEqual(xhttp["listen"], "/dev/shm/uds2023.sock,0666")

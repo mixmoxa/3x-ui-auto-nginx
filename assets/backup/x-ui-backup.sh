@@ -244,7 +244,7 @@ apt_wait_run() {
 
 apt_wait_notice() {
     printf '\n%s\n' "$RULE"
-    paint_wrapped 1 '1;36' $'  СЕРВЕР УСТАНАВЛИВАЕТ ОБНОВЛЕНИЯ СИСТЕМЫ\n  SERVER IS INSTALLING SYSTEM UPDATES'
+    paint_wrapped 1 '1;38;5;167' $'  СЕРВЕР УСТАНАВЛИВАЕТ ОБНОВЛЕНИЯ СИСТЕМЫ\n  SERVER IS INSTALLING SYSTEM UPDATES'
     printf '%s\n\n' "$RULE"
     paint_wrapped 1 '1;33' $'Свежий сервер сам обновляется сразу после первого запуска. Это может занять от 10 до 60 минут.
 Restore продолжится автоматически, когда обновление закончится. Данные ещё не восстанавливались.

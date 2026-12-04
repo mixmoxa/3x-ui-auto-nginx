@@ -9,7 +9,7 @@ import sys
 import traceback
 from pathlib import Path
 
-INFO = '1;36'
+INFO = '1;38;5;167'
 OK = '1;32'
 ERROR = '1;31'
 WARNING = '38;5;208'
@@ -32,7 +32,7 @@ def say(en, ru, color=None):
 
 
 def title(en, ru):
-    frame = '=' * 60
+    frame = paint('=' * 60, '38;5;167')
     heading = paint(f'  {text(en, ru)}', INFO)
     print(f'\n{frame}\n{heading}\n{frame}\n', flush=True)
 
@@ -42,7 +42,7 @@ def checked(en, ru):
 
 
 def stage(number, en, ru):
-    rule = '-' * 60
+    rule = paint('-' * 60, '38;5;167')
     heading = paint(f'  [{number}/5] {text(en, ru)}', INFO)
     print(f'\n{heading}\n{rule}', flush=True)
 

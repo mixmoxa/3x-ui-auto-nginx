@@ -993,6 +993,14 @@ def project_update():
             old_template = effective_template(panel)
             keys = cdn_module().new_vless_keys(panel)
         change_transport_fixture(db, before['inbound_roles'], keys)
+        core_ids = {role: before['inbound_roles'][role] for role in ('reality', 'xhttp', 'hysteria2')}
+        core_tags = {}
+        for role, inbound_id in core_ids.items():
+            db.execute("UPDATE inbounds SET sniffing=json_set(sniffing,'$.routeOnly',json('false')) WHERE id=?",
+                       (inbound_id,))
+            sniffing, tag = db.execute('SELECT sniffing,tag FROM inbounds WHERE id=?', (inbound_id,)).fetchone()
+            assert json.loads(sniffing)['routeOnly'] is False, role
+            core_tags[role] = tag
         db.execute(
             "UPDATE inbounds SET stream_settings=json_set(stream_settings,'$.hysteriaSettings.udpIdleTimeout',59) WHERE id=?",
             (iid,),
@@ -1036,6 +1044,9 @@ def project_update():
     checks.manager_tty(b'1\n7\nn\n0\n', ROOT / 'cancel.private.log', 90)
     assert json.loads(STATE.read_bytes()) == before
     save_transport_profiles(keys)
+    with closing(sqlite3.connect(DB)) as db:
+        assert all(json.loads(db.execute('SELECT sniffing FROM inbounds WHERE id=?', (inbound_id,)).fetchone()[0])
+                   ['routeOnly'] is False for inbound_id in core_ids.values())
     previous_xray = ROOT / 'update-previous-xray'
     retained_xray = install_independent_xray(previous_xray)
     stages = set(WORK.parent.glob('source.*'))
@@ -1053,7 +1064,8 @@ def project_update():
         'ОБНОВЛЕНИЕ ЗАВЕРШЕНО',
     )
     for heading in headings:
-        assert f'\x1b[1;36m  {heading}\x1b[0m' in rendered
+        assert f'\x1b[1;38;5;167m  {heading}\x1b[0m' in rendered
+    assert '\x1b[38;5;167m' in rendered
     checks_rendered = [line for line in rendered.splitlines() if '[✓]' in line]
     assert checks_rendered and all(
         line.startswith('\x1b[1;32m  [✓]') and line.endswith('\x1b[0m') for line in checks_rendered
@@ -1076,6 +1088,13 @@ def project_update():
     assert len(created) == 1 and str(next(iter(created))) in output
     assert set(WORK.parent.glob('source.*')) == stages
     after = json.loads(STATE.read_bytes())
+    xray_config = json.loads(XRAY.with_name('config.json').read_bytes())
+    actual_sniffing = {inbound['tag']: inbound.get('sniffing') for inbound in xray_config['inbounds']}
+    for role, inbound_id in core_ids.items():
+        with closing(sqlite3.connect(DB)) as db:
+            sniffing = json.loads(db.execute('SELECT sniffing FROM inbounds WHERE id=?', (inbound_id,)).fetchone()[0])
+        assert sniffing['routeOnly'] is True, role
+        assert actual_sniffing[core_tags[role]]['routeOnly'] is True, role
     assert {path: file_identity(path) for path in retained_xray} == retained_xray
     assert json.loads((ROOT / 'baseline.json').read_text())['xray'] in checks.run(XRAY, 'version')
     baseline = json.loads((ROOT / 'baseline.json').read_text())
