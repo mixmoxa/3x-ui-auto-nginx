@@ -2,14 +2,18 @@
 
 [🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · 🇹🇷 **Türkçe**
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 <a id="kendi-vps-sunucunuzda-otomatik-3x-ui--xray-core-kurulumu"></a>
 
 <img src="docs-site/assets/readme/architecture-en.png" width="900" alt="Kendi VPS sunucunuzda nginx ile otomatik 3x-ui ve Xray kurulumu">
 
-<h2>Kendi VPS sunucunuzda nginx ile otomatik 3x-ui ve Xray kurulumu</h2>
+<h1 align="center">3X-UI AUTO NGINX</h1>
+
+<a id="kendi-vps-sunucunuzda-nginx-ile-otomatik-3x-ui-ve-xray-kurulumu"></a>
+
+<h2>Kendi VPS sunucunuzda otomatik 3x-ui ve Xray-core kurulumu</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![Kurulum](https://img.shields.io/badge/Kurulum-F57833?style=for-the-badge)](#installation)
 [![Güncelleme](https://img.shields.io/badge/G%C3%BCncelleme-356FA8?style=for-the-badge)](#installation-vs-update)

@@ -2,14 +2,18 @@
 
 🇷🇺 **Русский** · [🇬🇧 English](README_EN.md) · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 <a id="автоматическое-развёртывание-3x-ui--xray-core-на-собственном-vps"></a>
 
 <img src="docs-site/assets/readme/architecture.png" width="900" alt="3X-UI AUTO NGINX. Готовый прокси-сервер на вашем VPS">
 
-<h2>Автоматическая установка 3x-ui и Xray на VPS с nginx</h2>
+<h1 align="center">3X-UI AUTO NGINX</h1>
+
+<a id="автоматическая-установка-3x-ui-и-xray-на-vps-с-nginx"></a>
+
+<h2>Автоматическая установка 3x-ui и Xray-core на VPS</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![Установить](https://img.shields.io/badge/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D1%8C-F57833?style=for-the-badge)](#installation)
 [![Обновить](https://img.shields.io/badge/%D0%9E%D0%B1%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D1%8C-356FA8?style=for-the-badge)](#installation-vs-update)

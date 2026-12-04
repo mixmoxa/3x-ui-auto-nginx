@@ -183,8 +183,11 @@ Every ordinary job and the final-stage check run `tests/ci_scope.py` after exact
 checkout with full history. A nonempty, reliable Git diff may use the lightweight
 mode only for the eight listed root README files, `AGENTS.md`, `CLAUDE.md`,
 `CONTRIBUTING.md`, Markdown under `docs/`, Markdown, PNG and CSS under
-`docs-site/`, PNG images under `assets/support/`, and the root `zensical.toml`.
-Workflows, code, tests, unknown paths/types (including JS and SVG), nonregular
+`docs-site/`, Markdown under `docs-site-en/`, `docs-site-en/nav.toml`,
+`docs-site-overrides/main.html`, `docs-site/google8b3bf29f3d844127.html`, PNG images
+under `assets/support/`, and the root `zensical.toml`.
+Workflows, code (including the site build/check scripts), tests, unknown paths/types
+(including other HTML, TOML, JS and SVG files), nonregular
 or executable files, renames/copies, and diffs containing any such change
 require full CI. A PR uses the merge-base of the event base/head; main pushes use
 before/head across the entire change. Invalid or unavailable revisions fall back to full CI;
@@ -193,8 +196,12 @@ not classify it.
 
 The stdlib-only smoke validates changed regular paths, UTF-8, the PNG signature
 and a 16 MiB size limit, local file/image references within the checkout, and diff whitespace.
-It checks new/touched references and tolerates unrelated pre-existing broken links;
-it does not contact external sites or enforce Markdown style. Corrupt documents
+It checks new/touched references and tolerates unrelated pre-existing broken links.
+English Markdown references to shared `assets/` and `stylesheets/` resolve against
+`docs-site/` when absent from the English source tree, matching the bilingual build.
+The Jinja template receives UTF-8 and whitespace checks; its generated links are
+validated by the separate strict bilingual site build rather than as source paths.
+The smoke does not contact external sites or enforce Markdown style. Corrupt documents
 fail the job. The ordinary jobs and final-stage check still run the scope/smoke
 step and report what ran. In docs-only mode they skip APT installs, binary
 downloads, test suites, Docker and QEMU.

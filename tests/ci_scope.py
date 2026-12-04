@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 READMES = {'README.md', 'README_EN.md', 'README_RU.md', 'README_AR.md',
            'README_FA.md', 'README_ES.md', 'README_TR.md', 'README_ZH_CN.md'}
 INSTRUCTIONS = {'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md'}
+SITE_TEMPLATE = 'docs-site-overrides/main.html'
 
 
 def git(*args):
@@ -42,6 +43,9 @@ def allowed(path):
     return (path in READMES or path in INSTRUCTIONS or path == 'zensical.toml'
             or (p.parts[0] == 'docs' and p.suffix == '.md')
             or (p.parts[0] == 'docs-site' and p.suffix in ('.md', '.png', '.css'))
+            or (p.parts[0] == 'docs-site-en' and p.suffix == '.md')
+            or path in ('docs-site-en/nav.toml', SITE_TEMPLATE,
+                        'docs-site/google8b3bf29f3d844127.html')
             or (p.parts[:2] == ('assets', 'support') and p.suffix == '.png'))
 
 
@@ -102,6 +106,12 @@ def local_path(root, document, target):
     candidate = root/path.lstrip('/') if path.startswith('/') else root/Path(document).parent/path
     resolved = candidate.resolve()
     if not resolved.is_relative_to(root): raise ValueError('Local reference leaves working tree')
+    # The English build copies the Russian assets and stylesheets into its tree.
+    if document.startswith('docs-site-en/') and not resolved.exists():
+        relative = resolved.relative_to(root)
+        if relative.parts[:2] in (('docs-site-en', 'assets'), ('docs-site-en', 'stylesheets')):
+            resolved = (root / 'docs-site' / relative.relative_to('docs-site-en')).resolve()
+            if not resolved.is_relative_to(root): raise ValueError('Local reference leaves working tree')
     return resolved
 
 
@@ -116,6 +126,8 @@ def smoke(base, head, changes):
             validate_png(data)
         else:
             text = data.decode('utf-8')
+            # Jinja URLs are resolved in the separate strict bilingual site build.
+            if path == SITE_TEMPLATE: continue
             previous = references(blob(base, path).decode('utf-8', errors='replace')) if status == 'M' else set()
             for target in references(text):
                 destination = local_path(root, path, target)

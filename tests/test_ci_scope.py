@@ -132,6 +132,62 @@ class CIScope(unittest.TestCase):
                 self.commit()
                 self.assert_mode(self.check(), 'docs-only')
 
+    def test_bilingual_site_paths_are_docs_only(self):
+        cases = (
+            ('docs-site-en/guides/new.md', '# English guide\n'),
+            ('docs-site-en/nav.toml', 'nav = [{ "Home" = "index.md" }]\n'),
+            ('docs-site-overrides/main.html',
+             '<a href="{{ config.extra.links[page.url].en }}">EN</a>\n'),
+            ('docs-site/google8b3bf29f3d844127.html',
+             'google-site-verification: google8b3bf29f3d844127.html\n'),
+        )
+        self.write('docs-site-en/index.md', '# English home\n')
+        self.base = self.commit()
+        for name, content in cases:
+            with self.subTest(name=name):
+                self.git('reset', '--hard', self.base)
+                self.write(name, content)
+                self.commit()
+                self.assert_mode(self.check(), 'docs-only')
+                self.assert_mode(self.check('push'), 'docs-only')
+
+        self.git('reset', '--hard', self.base)
+        self.write('docs-site-en/index.md', '# Updated home\n')
+        self.write('x-ui-latest.sh', '#!/bin/bash\nfalse\n')
+        self.commit()
+        self.assert_mode(self.check(), 'full')
+        self.assert_mode(self.check('push'), 'full')
+
+    def test_english_site_shared_references(self):
+        self.write('docs-site/assets/readme/example.png', png())
+        self.write('docs-site/stylesheets/extra.css', 'body {}\n')
+        self.write('docs-site/guides/russian-only.md', '# Russian only\n')
+        self.write('docs-site-en/index.md', '# English home\n')
+        self.base = self.commit()
+        self.write('docs-site-en/guides/new.md',
+                   '![Image](../assets/readme/example.png)\n'
+                   '<link href="../stylesheets/extra.css">\n[Home](../index.md)\n')
+        self.commit()
+        self.assert_mode(self.check(), 'docs-only')
+        self.assert_mode(self.check('push'), 'docs-only')
+
+        cases = (
+            ('docs-site-en/guides/new.md', '![Missing](../assets/readme/missing.png)\n'),
+            ('docs-site-en/guides/new.md', '<link href="../stylesheets/missing.css">\n'),
+            ('docs-site-en/guides/new.md', '[Missing](russian-only.md)\n'),
+            ('docs-site-en/guides/new.md', '[Outside](../../../outside.md)\n'),
+            ('README.md', '![Not a real file](docs-site-en/assets/readme/example.png)\n'),
+        )
+        for name, content in cases:
+            with self.subTest(name=name, content=content):
+                self.git('reset', '--hard', self.base)
+                self.write(name, content)
+                self.commit()
+                result = self.check()
+                self.assertIn('CI MODE: docs-only', result.stdout)
+                self.assertIn('DOCS SMOKE: FAIL', result.stderr)
+                self.assertEqual(result.returncode, 1)
+
     def test_zensical_config_and_stylesheets_are_docs_only(self):
         cases = (
             ('zensical.toml', '[project]\nsite_name = "Example"\n',
@@ -167,6 +223,11 @@ class CIScope(unittest.TestCase):
             ('docs-site/images/setup.png', b'not a png'),
             ('zensical.toml', b'\xff'),
             ('docs-site/stylesheets/extra.css', 'body {} \n'),
+            ('docs-site-en/guides/index.md', b'\xff'),
+            ('docs-site-en/nav.toml', b'\xff'),
+            ('docs-site-overrides/main.html', b'\xff'),
+            ('docs-site-overrides/main.html', '<p>Text</p> \n'),
+            ('docs-site/google8b3bf29f3d844127.html', b'\xff'),
         ):
             with self.subTest(name=name):
                 self.git('reset', '--hard', self.base)
@@ -181,6 +242,9 @@ class CIScope(unittest.TestCase):
         for path in ('x-ui-latest.sh', 'assets/helper.py', 'tests/test_fixture.py',
                      '.github/workflows/example.yml', '.github/workflows/docs-site.yml',
                      'docs-site/logo.svg', 'docs-site/script.js', 'docs/site.css',
+                     'docs-site-en/tool.py', 'docs-site-en/script.js', 'docs-site-en/other.toml',
+                     'docs-site/other.html', 'docs-site-overrides/other.html',
+                     'tools/build_docs.py', 'tools/check_docs.py',
                      'SECURITY.md', 'LICENSE', 'unknown.md', 'docs/run.sh', 'docs/data.yaml',
                      'assets/support/logo.svg', 'assets/support/file.bin', 'tests/ci_scope.py'):
             with self.subTest(path=path):

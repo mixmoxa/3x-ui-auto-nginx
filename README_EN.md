@@ -2,13 +2,17 @@
 
 [🇷🇺 Русский](README.md) · 🇬🇧 **English** · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 
 <img src="docs-site/assets/readme/architecture-en.png" width="900" alt="3X-UI AUTO NGINX. Ready-to-use proxy server on your VPS">
 
-<h2>Automated 3x-ui and Xray installation on your VPS with nginx</h2>
+<h1 align="center">3X-UI AUTO NGINX</h1>
+
+<a id="automated-3x-ui-and-xray-installation-on-your-vps-with-nginx"></a>
+
+<h2>Automated 3x-ui and Xray-core installation on your VPS</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![Install](https://img.shields.io/badge/INSTALL-F57833?style=for-the-badge)](#installation)
 [![Update](https://img.shields.io/badge/UPDATE-356FA8?style=for-the-badge)](#installation-vs-update)

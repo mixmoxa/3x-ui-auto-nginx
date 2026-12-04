@@ -2,14 +2,18 @@
 
 [🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · 🇪🇬 **العربية** · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
 
-<h1 align="center"><img src="assets/branding/logo.png" alt="3X-UI AUTO NGINX" width="300"></h1>
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
 <a id="نشر-3x-ui--xray-core-تلقائيًا-على-خادم-vps-الخاص-بك"></a>
 
 <img src="docs-site/assets/readme/architecture-en.png" width="900" alt="تثبيت 3x-ui وXray تلقائيًا على VPS الخاص بك باستخدام nginx">
 
-<h2>تثبيت 3x-ui وXray تلقائيًا على VPS الخاص بك باستخدام nginx</h2>
+<h1 align="center">3X-UI AUTO NGINX</h1>
+
+<a id="تثبيت-3x-ui-وxray-تلقائيًا-على-vps-الخاص-بك-باستخدام-nginx"></a>
+
+<h2>تثبيت 3x-ui وXray-core تلقائيًا على VPS الخاص بك</h2>
+
+<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![التثبيت](https://img.shields.io/badge/%D8%A7%D9%84%D8%AA%D8%AB%D8%A8%D9%8A%D8%AA-F57833?style=for-the-badge)](#installation)
 [![التحديث](https://img.shields.io/badge/%D8%A7%D9%84%D8%AA%D8%AD%D8%AF%D9%8A%D8%AB-356FA8?style=for-the-badge)](#installation-vs-update)
