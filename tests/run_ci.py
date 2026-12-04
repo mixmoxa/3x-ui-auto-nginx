@@ -19,6 +19,7 @@ SUITES = {
         'test_telegram_release.TelegramRelease',
         'test_installer_compatibility.InstallerCompatibility',
         'test_ci_scope.CIScope',
+        'test_fresh_local.FreshLocal',
         'test_ci_auto_rerun.CIAutoRerun',
         'test_recovery_extract.RecoveryExtract',
         'test_backup_client_read.BackupClientRead',

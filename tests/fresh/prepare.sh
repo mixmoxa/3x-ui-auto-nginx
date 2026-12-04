@@ -103,7 +103,9 @@ chmod 0644 root/etc/hostname root/etc/locale.conf root/etc/machine-id root/etc/h
 # Standard distro kernel initrd mounts a persistent disk; guest applications stay on disk.
 kernel=$(find /boot -maxdepth 1 -name 'vmlinuz-*' -type f | sort -V | tail -1)
 version=${kernel##*/vmlinuz-}
-mkinitramfs -o /pilot/initrd.img "$version" > initrd-build.log 2>&1
+if [[ ! -f /pilot/initrd.img ]]; then
+    mkinitramfs -o /pilot/initrd.img "$version" > initrd-build.log 2>&1
+fi
 truncate -s 12G clean.raw
 mkfs.ext4 -q -F -d root clean.raw > disk-build.log 2>&1
 printf '%s\n' "$kernel" > kernel.path

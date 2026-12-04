@@ -1321,6 +1321,7 @@ exit 0
         self.assertIn("'-smp', '4'",acceptance)
         self.assertIn("'-accel', 'kvm'",acceptance)
         self.assertIn("'-m', '4096'",acceptance)
+        self.assertIn('quiet noresume net.ifnames=0', acceptance)
         boot=(ROOT/'tests/systemd/boot.sh').read_text()
         self.assertEqual(re.findall(r'(?m)^guest_memory_mib=(.*)$',boot),['3072'])
         self.assertEqual(boot.count('qemu-system-x86_64 -accel kvm -m "$guest_memory_mib" -smp 4'),2)

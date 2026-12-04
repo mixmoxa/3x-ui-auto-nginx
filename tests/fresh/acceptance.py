@@ -118,7 +118,7 @@ def boot():
         '-monitor', 'none', '-drive', 'file=/pilot/disk.raw,format=raw,if=virtio',
         '-netdev', 'user,id=n0,hostfwd=tcp:127.0.0.1:22220-:22,hostfwd=tcp:127.0.0.1:18080-:80'+extra_ssh,
         '-device', 'virtio-net-pci,netdev=n0', '-kernel', kernel, '-initrd', '/pilot/initrd.img',
-        '-append', 'root=/dev/vda rw rootfstype=ext4 console=ttyS0 panic=1 quiet net.ifnames=0 '
+        '-append', 'root=/dev/vda rw rootfstype=ext4 console=ttyS0 panic=1 quiet noresume net.ifnames=0 '
                    'systemd.show_status=true systemd.log_target=console'], phase+'-serial')
     deadline = started+180
     while time.monotonic() < deadline:

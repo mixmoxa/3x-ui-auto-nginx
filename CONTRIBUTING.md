@@ -129,6 +129,20 @@ There is no branch-push or manual-dispatch trigger. A newer launch cancels an ol
 `negative` (clean-disk failure cases), `all` (all three Ubuntu groups in that
 order) or `debian` (Debian 13 amd64 Installation, Backup v3 and Restore).
 Set `XUI_UPDATE_BASE_REF` to select the Update source revision. The target is the PR head.
+
+For local acceptance, publish the committed candidate first so its exact SHA is
+available from GitHub, then run `bash tests/fresh/run-local.sh --all` or select
+one group, for example `bash tests/fresh/run-local.sh agh`. The worktree must be
+clean and KVM must be usable. Independent groups use separate containers and
+4 vCPU/4096 MiB guests; concurrency is bounded by available CPU and RAM with
+host overhead reserved. No host sudo is required. The runner reports the SHA,
+cache and disk preparation, group results and acceptance timings. It keeps
+minimal rootfs, tools image and initramfs caches in
+`~/.cache/3x-ui-auto-nginx/fresh/`; installed software and test results are not
+cached. To refresh base images and invalidate the affected entries, stop local
+Fresh runs and run `docker pull ubuntu:24.04`, `docker pull ubuntu:26.04` and
+`docker pull debian:13` as appropriate. The next run rebuilds entries whose base
+image changed; old entries may be removed after all runs have stopped.
 The scope job gates all four independent scenario jobs. For full CI it runs
 shell and Fresh Python syntax checks, selected non-root infrastructure
 fixtures, the real Change Domains helper generator and one private root
