@@ -96,6 +96,30 @@ You do not need to work out how to integrate the panel, connections, certificate
 
 </div>
 
+## Two projects for your VPS {#choose-project}
+
+3X-UI AUTO NGINX remains our main project. If you do not need a web panel, we also offer a compact Xray-core alternative.
+
+![Two projects: the full-featured AUTO NGINX web panel and compact XRAY AUTO LITE](assets/readme/project-choice.png)
+
+<div class="grid cards landing-two-columns" markdown>
+
+-   :material-monitor-dashboard:{ .lg .middle } **3X-UI AUTO NGINX**
+
+    **Our main project.** 3x-ui web panel, REALITY, XHTTP and Hysteria2, flexible routing, backups and additional features. For users who value convenient administration and control over their server.
+
+    [Install AUTO NGINX](start.md){ .md-button .md-button--primary }
+
+-   :material-console:{ .lg .middle } **XRAY AUTO LITE**
+
+    **A lightweight alternative.** Xray-core and Nginx without a web panel, one or two domains, REALITY Vision and XHTTP, individual subscriptions, VPS protection and updates without reinstalling.
+
+    [Learn about XRAY AUTO LITE](guides/xray-auto-lite.md){ .md-button }
+
+</div>
+
+Both projects are free. [Compare their features and choose the right one for you](guides/xray-auto-lite.md#compare-projects).
+
 ## Enhanced VPS security {#vps-security}
 
 <small class="landing-section-note">Optional configuration · Recommended for your first installation</small>

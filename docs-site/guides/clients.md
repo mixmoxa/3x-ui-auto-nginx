@@ -283,6 +283,8 @@ XKeen также входит в число решений, которые мы 
 [Установить свой сервер](../start.md){ .md-button .md-button--primary }
 [Проект на GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx){ .md-button target="_blank" rel="noopener noreferrer" }
 
+Если тебе достаточно REALITY Vision и XHTTP, а веб-панель не нужна, [XRAY AUTO LITE](xray-auto-lite.md) тоже позволяет получать персональные подписки для совместимых клиентов.
+
 ## Дополнительные материалы
 
 - [VLESS REALITY, XHTTP или Hysteria2: что выбрать и почему](protocols.md).

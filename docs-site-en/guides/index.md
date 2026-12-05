@@ -114,4 +114,10 @@ Here you will find step-by-step guides to installing, securing and maintaining y
 
     [Secure your server](security.md)
 
+-   :material-console:{ .lg .middle } **XRAY AUTO LITE**
+
+    Your own proxy server without a web panel: REALITY Vision, XHTTP, subscriptions, VPS security and a comparison with AUTO NGINX.
+
+    [Choose the right project](xray-auto-lite.md)
+
 </div>

@@ -33,6 +33,7 @@ nav = [
     { "Телеграм: собственный WEB-прокси" = "guides/telegram-web-proxy.md" },
     { "Условия использования материалов" = "terms.md" },
     { "VLESS REALITY, XHTTP или Hysteria2" = "guides/protocols.md" },
+    { "XRAY AUTO LITE" = "guides/xray-auto-lite.md" },
   ] },
 ]
 

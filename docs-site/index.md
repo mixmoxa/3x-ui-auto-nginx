@@ -96,6 +96,30 @@ hide:
 
 </div>
 
+## Два проекта для твоего VPS {#choose-project}
+
+3X-UI AUTO NGINX остаётся нашим основным проектом. Если тебе не нужна веб-панель, у нас есть компактная альтернатива на базе Xray-core.
+
+![Два проекта: полноценная веб-панель AUTO NGINX и компактный XRAY AUTO LITE](assets/readme/project-choice.png)
+
+<div class="grid cards landing-two-columns" markdown>
+
+-   :material-monitor-dashboard:{ .lg .middle } **3X-UI AUTO NGINX**
+
+    **Основной проект.** Веб-панель 3x-ui, REALITY, XHTTP и Hysteria2, гибкая маршрутизация, резервное копирование и дополнительные возможности. Для тех, кому важны удобство управления и контроль над сервером.
+
+    [Установить AUTO NGINX](start.md){ .md-button .md-button--primary }
+
+-   :material-console:{ .lg .middle } **XRAY AUTO LITE**
+
+    **Лёгкая альтернатива.** Xray-core и Nginx без веб-панели, один или два домена, REALITY Vision и XHTTP, персональные подписки, защита VPS и обновление без переустановки.
+
+    [Подробнее о XRAY AUTO LITE](guides/xray-auto-lite.md){ .md-button }
+
+</div>
+
+Оба проекта бесплатны. [Сравнить возможности и выбрать свой вариант](guides/xray-auto-lite.md#compare-projects).
+
 ## Расширенная безопасность VPS {#vps-security}
 
 <small class="landing-section-note">Необязательная настройка · Рекомендована при первом запуске</small>

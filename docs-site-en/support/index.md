@@ -9,6 +9,8 @@ description: "Voluntary support for the development of the free 3X-UI AUTO NGINX
 
 3X-UI AUTO NGINX is an open-source project for people who want to manage their own proxy server. We continue to improve installation, security, data recovery and documentation to make running a server easier, even without extensive Linux experience.
 
+We also develop [XRAY AUTO LITE](../guides/xray-auto-lite.md), our compact alternative without a web panel. Voluntary contributions help maintain both projects and their shared documentation.
+
 **Every project feature is available free of charge.** Supporting development is entirely optional and does not affect access to the code, installer, guides or updates.
 
 If you find the project useful and would like to help us keep improving it, choose whichever way of contributing works for you.

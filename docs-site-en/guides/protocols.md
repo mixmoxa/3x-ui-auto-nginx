@@ -255,6 +255,8 @@ All three primary connections will be ready to use.
 [Set up your own server](../start.md){ .md-button .md-button--primary }
 [Project on GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx){ .md-button target="_blank" rel="noopener noreferrer" }
 
+If REALITY Vision and XHTTP are all you need and you do not want a web panel, take a look at [XRAY AUTO LITE](xray-auto-lite.md), our separate lightweight project with a different feature set.
+
 ## Further reading
 
 - [Best Xray clients for Windows, Android, iOS and macOS](clients.md).

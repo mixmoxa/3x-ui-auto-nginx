@@ -283,6 +283,8 @@ Manage your own server, choose the apps that work for you and use modern Xray fe
 [Set up your own server](../start.md){ .md-button .md-button--primary }
 [Project on GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx){ .md-button target="_blank" rel="noopener noreferrer" }
 
+If you only need REALITY Vision and XHTTP and do not want a web panel, [XRAY AUTO LITE](xray-auto-lite.md) also provides individual subscriptions for compatible clients.
+
 ## Further reading
 
 - [VLESS REALITY, XHTTP or Hysteria2: which should you choose and why?](protocols.md).

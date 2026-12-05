@@ -114,4 +114,10 @@ hide:
 
     [Выбрать подключение](protocols.md)
 
+-   :material-console:{ .lg .middle } **XRAY AUTO LITE**
+
+    Личный прокси-сервер без веб-панели: REALITY Vision, XHTTP, подписки, защита VPS и сравнение с AUTO NGINX.
+
+    [Выбрать подходящий проект](xray-auto-lite.md)
+
 </div>

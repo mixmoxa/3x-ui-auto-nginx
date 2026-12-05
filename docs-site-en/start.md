@@ -7,6 +7,8 @@ description: "Step-by-step installation of 3X-UI AUTO NGINX on a fresh VPS: prep
 
 This is a self-contained guide for beginners. You will prepare your server and domains, install 3X-UI AUTO NGINX, work through the seven installer prompts and test your connection. No previous experience configuring nginx or Xray is required.
 
+If you want your own Xray server without a web panel, see [XRAY AUTO LITE and the project comparison](guides/xray-auto-lite.md). The guide below covers 3X-UI AUTO NGINX specifically.
+
 !!! danger "Installation is for a new VPS or a deliberate reinstallation only"
     On an existing server, download the latest manager and use the [project update](guides/update.md). The **1. Installation** option deletes existing managed data after confirmation. Save a Backup outside the VPS before reinstalling.
 

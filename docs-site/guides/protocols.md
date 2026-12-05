@@ -255,6 +255,8 @@ REALITY и стандартный XHTTP в нашем проекте испол�
 [Установить свой сервер](../start.md){ .md-button .md-button--primary }
 [Проект на GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx){ .md-button target="_blank" rel="noopener noreferrer" }
 
+Если тебе достаточно REALITY Vision и XHTTP и не нужна веб-панель, у нас есть [XRAY AUTO LITE](xray-auto-lite.md). Это отдельный лёгкий проект с другим набором возможностей.
+
 ## Дополнительные материалы
 
 - [Лучшие клиенты Xray для Windows, Android, iOS и macOS](clients.md).
