@@ -42,30 +42,68 @@ REALITY and XHTTP suit different network conditions. Choose the combined profile
 
 Read more about the technologies in [VLESS REALITY, XHTTP or Hysteria2](protocols.md). That article uses AUTO NGINX as its example when describing the server architecture and available connections.
 
+## Preconfigured routing and server settings
+
+Right after installation, Xray uses a prepared set of routing rules:
+
+- blocks access through the proxy to Russian resources matched by the GeoIP and GeoSite databases;
+- blocks BitTorrent traffic;
+- blocks access through the proxy to private networks;
+- restricts access to selected IP address lookup and geolocation services.
+
+If you need to access Russian resources, route the relevant traffic directly on the client side, bypassing the proxy.
+
+These rules apply to proxy traffic, not all network activity originating from the VPS itself. The routing databases are updated through the built-in LITE manager.
+
 ## A complete website and HTTPS on every domain
 
-LITE sets up more than a proxy. The installer creates a fully functional cover website on each selected hostname, including regular web pages and a custom 404 page.
+As with 3X-UI AUTO NGINX, we moved away from identical placeholder pages. LITE includes its own website generator, which independently selects design and content elements:
 
-Opening the hostname in a browser displays a working HTTPS website. Let's Encrypt certificates are issued and renewed automatically, so there is no need to install a separate web server or configure certificate renewal by hand.
+| Parameter | Number of variants |
+| --- | ---: |
+| Design templates | 6 |
+| Branding | 6 |
+| Color palettes | 4 |
+| Illustrations | 3 |
+| Copy sets | 2 |
+| **Base combinations** | **864** |
 
-The installer uses official Nginx Stable from the nginx developers' package repository.
+Programmatic variations in color shades and SVG artwork add further diversity.
 
-## VPS security
+Each selected hostname gets a complete HTTPS website with its own design, copy, navigation, artwork, favicon and custom 404 page.
 
-A compact deployment does not mean giving up server protection.
+All assets are hosted locally. The websites do not require a database, PHP, a content management system or third-party services.
 
-Xray runs under a dedicated, unprivileged user account. Internal services are not directly exposed to the internet, client subscriptions are served over HTTPS, and firewall configuration preserves SSH access.
+Let's Encrypt certificates are issued and renewed automatically. The installer uses official Nginx Stable from the nginx developers' package repository.
+
+## VPS security and automated maintenance
+
+When building LITE, we retained our main project's focus on VPS security without adding unnecessary components.
+
+Even in a basic installation, Xray runs under a dedicated, unprivileged account, internal services are not directly exposed to the internet, client subscriptions are served over HTTPS, and firewall (UFW) configuration preserves SSH access.
 
 **Enhanced security** is offered during installation and enabled by default:
 
-- Fail2ban to protect SSH against brute-force login attempts;
-- DNS-over-TLS to encrypt DNS queries from the VPS itself;
-- automatic operating system security and Nginx Stable updates;
-- swap setup when needed.
-
-LITE also configures proxy routing rules to restrict BitTorrent, access to private networks and Russian resources based on the domain and IP lists in use. These rules apply to proxy traffic, not all network activity originating from the server itself.
+- **Fail2ban.** Bans an IP address for seven days after five failed SSH login attempts within 30 minutes. Existing active administrator rules are preserved.
+- **DNS-over-TLS (DoT).** Encrypts system DNS queries to Cloudflare and Google resolvers with mandatory TLS certificate verification.
+- **Automatic OS security updates.** Installs available security fixes for the Linux kernel, system libraries and other components.
+- **Automatic Nginx Stable updates.** Uses the official Nginx developers' package repository.
+- **Automatic VPS reboot.** If required to apply updates, the server reboots at 03:30 in its local time zone. Connections are briefly interrupted during the reboot.
+- **Swap file.** Creates a 1 GiB swap file if no swap is configured and the filesystem supports it.
 
 As with our main project, we recommend [SSH keys](ssh-keys.md) instead of passwords.
+
+### Why DNS-over-TLS matters
+
+Ordinary DNS queries are sent unencrypted. DoT protects query contents against interception and tampering on the path from the VPS to the DNS resolver. LITE configures strict DoT in the global settings, without automatically falling back to unencrypted DNS.
+
+There is no need to deploy a separate DNS server: this uses the operating system's built-in capabilities. The configuration applies to the VPS's system DNS, not every DNS query from your devices. Per-interface DNS settings may override the global policy.
+
+### Why Linux kernel and Nginx updates matter
+
+Nginx accepts incoming connections from the internet, while the Linux kernel underpins the entire operating system, including its network stack. Fixing vulnerabilities in these components promptly is an essential part of VPS maintenance. A reboot is normally needed to start using an updated Linux kernel.
+
+With enhanced security enabled, LITE automates this maintenance. Xray-core, the project itself and the routing databases are updated separately through the built-in manager.
 
 ## Manage connections and clients
 
