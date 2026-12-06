@@ -1,6 +1,6 @@
 ---
 title: "XRAY AUTO LITE: your own proxy server without a web panel"
-description: "Lightweight Xray-core and Nginx installation on a VPS: VLESS REALITY Vision, XHTTP, HTTPS subscriptions, cover websites, security and comparison with 3X-UI AUTO NGINX."
+description: "Lightweight Xray-core and Nginx installation on a VPS: VLESS REALITY Vision, XHTTP, HTTPS subscriptions, backups, cover websites, security and comparison with 3X-UI AUTO NGINX."
 ---
 
 # XRAY AUTO LITE: your own proxy server without a web panel
@@ -44,14 +44,14 @@ Read more about the technologies in [VLESS REALITY, XHTTP or Hysteria2](protocol
 
 ## Preconfigured routing and server settings
 
-Right after installation, Xray uses a prepared set of routing rules:
+Xray always blocks BitTorrent and access to private networks through the proxy.
 
-- blocks access through the proxy to Russian resources matched by the GeoIP and GeoSite databases;
-- blocks BitTorrent traffic;
-- blocks access through the proxy to private networks;
-- restricts access to selected IP address lookup and geolocation services.
+Starting with v1.1.0, installation offers a separate option to block Russian IP addresses, domains and selected IP lookup services:
 
-If you need to access Russian resources, route the relevant traffic directly on the client side, bypassing the proxy.
+- **Y (default)** - enables blocking. This reduces the risk of accessing Russian resources from the VPS IP address. Configure direct routing on the client to access those resources.
+- **n** - disables this additional blocking; restrictions on BitTorrent and private networks remain in place.
+
+Blocking relies on GeoIP and GeoSite databases and cannot guarantee detection of every Russian resource. Updates and client management preserve your selection.
 
 These rules apply to proxy traffic, not all network activity originating from the VPS itself. The routing databases are updated through the built-in LITE manager.
 
@@ -119,9 +119,52 @@ Our [Xray client guide](clients.md) helps you choose an app for your computer, s
 
 When a new Xray version is released, you should not have to reinstall the server, recreate clients and send everyone new links.
 
-LITE includes a dedicated **4 - Update** option. It updates the project, Xray-core and the GeoIP / GeoSite routing databases while retaining your existing clients, connections, certificates and settings.
+LITE includes a dedicated **4 - Update** option. It updates the project, Xray-core and the GeoIP / GeoSite routing databases while retaining your existing clients, connections, certificates and settings. The manager then reports the LITE, Xray-core and GeoIP / GeoSite versions and indicates which components changed and which remained unchanged.
+
+We recommend that v1.0.0 users update to v1.1.0 to gain backup and restore support. There is no need to reinstall the VPS.
 
 With enhanced security enabled, operating system and Nginx security updates are applied separately and automatically. Xray and the routing databases are updated through the manager rather than the system's automatic updates.
+
+## Backup and restore {#backup-restore}
+
+Starting with v1.1.0, you can recover LITE after a failure or move it to another VPS while retaining existing client connections and subscription links.
+
+The archive contains LITE settings, domains, clients, connection keys and subscription tokens. Restore rebuilds configuration files, subscriptions and cover websites and obtains new TLS certificates. It is not a full VPS backup: system files, certificates, TWPM and other projects' data are excluded.
+
+!!! warning "Keep a copy outside the VPS"
+    The archive contains sensitive data, including keys and tokens. Download it to your computer and store it securely. Do not publish it or share it with anyone you do not trust.
+
+### Create a backup
+
+Connect to your running VPS over SSH as root and download the latest manager:
+
+```bash
+curl -fL https://github.com/xPROMSx/Xray-Auto-Lite/releases/latest/download/xray-latest.sh -o xray-latest.sh && bash xray-latest.sh
+```
+
+1. Select **5. Backup and Restore**.
+2. Select **1. Create backup**. The manager displays the path to the `.tar.gz` archive in `/var/backups/xray-auto-lite/`.
+3. Download the archive to your computer via SFTP (file transfer over SSH). **3. List backups** displays available local archives with their dates and sizes.
+
+### Restore on the current or a new VPS
+
+!!! danger "Restore replaces LITE data"
+    If LITE is already running on the target server, its current data will be replaced with the selected archive's contents. Save a separate backup of the current state first if you need it.
+
+A new VPS must use the same operating system, version and architecture as the original server. DNS records for the saved domains must point to the target VPS, and TCP ports 80 and 443 must be accessible for certificate issuance and connections. Upload the archive to the target via SFTP.
+
+On the target VPS, install curl if missing (`apt-get update && apt-get install -y curl`), then download the latest manager as root:
+
+```bash
+curl -fL https://github.com/xPROMSx/Xray-Auto-Lite/releases/latest/download/xray-latest.sh -o xray-latest.sh && bash xray-latest.sh
+```
+
+1. Select **5. Backup and Restore**, then **2. Restore from backup**.
+2. Enter the number of a local archive, its filename or the absolute path to the uploaded file. An empty input cancels the selection.
+3. At **“Continue restore? [y/N]:”**, enter `y` and wait for “Restore completed.” A separate clean installation is not required before Restore.
+4. Verify that HTTPS websites open, the existing subscription refreshes and connections work in your client app.
+
+AUTO NGINX archives are incompatible with LITE. TWPM is maintained and backed up separately.
 
 ## A Telegram web proxy on the same VPS
 
@@ -143,11 +186,11 @@ Both projects are free and open source, and let you run a proxy server on your o
 | Enhanced security | Optional during installation | Optional, enabled by default |
 | Updates without reinstalling | For compatible installations | Included |
 | Routing | Flexible panel configuration, including cascade | Preconfigured rules |
-| Backup and Restore | Full restoration and client transfer | Not available yet |
+| Backup and Restore | Full restoration and client transfer | Restore LITE settings and clients |
 | Personal DNS for devices | Optional AdGuard Home | Not included; DoT for the VPS itself |
 | WARP | Optional | Not available yet |
 
-**Choose AUTO NGINX** if you want a web panel, flexible traffic routing, backups, additional connections and the other features of 3x-ui.
+**Choose AUTO NGINX** if you want a web panel, flexible traffic routing, additional connections and the other features of 3x-ui.
 
 **Choose LITE** if REALITY Vision and/or XHTTP, individual subscriptions and terminal-based management are enough for you. It keeps the stack compact without a web panel.
 
@@ -160,7 +203,21 @@ You need a dedicated VPS running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13
 !!! danger "Installation and updates are different operations"
     A clean LITE installation replaces the existing proxy stack and removes its data. Migrating clients from AUTO NGINX to LITE is not supported. Use a separate VPS to try LITE, and select the update option in the manager on an existing LITE server.
 
-The project README contains the current installation commands, connection profiles and update steps. Download the latest manager from a stable release before each operation.
+Before starting, create DNS A records for your selected domains pointing to the VPS. If AAAA records exist, they must point to a working IPv6 address on the same server.
+
+Connect to the VPS over SSH as root. If curl is missing, run `apt-get update && apt-get install -y curl`. Download the latest stable manager:
+
+```bash
+curl -fL https://github.com/xPROMSx/Xray-Auto-Lite/releases/latest/download/xray-latest.sh -o xray-latest.sh && bash xray-latest.sh
+```
+
+1. On a clean VPS, select **1. Install**, then choose REALITY, XHTTP or both connections.
+2. Enter the corresponding domains.
+3. When asked **“Block Russian IP addresses, domains and selected IP check services?”**, we generally recommend keeping `Y` (Enter).
+4. When asked **“Enhance VPS security?”**, we recommend `Y` (Enter).
+5. After installation succeeds, open the HTTPS website and import the provided link or subscription into a client app. Verify the connection.
+
+For an existing LITE installation, download the manager with the same command but select **4. Update**. To restore from a backup, follow the [separate instructions](#backup-restore).
 
 [Install XRAY AUTO LITE](https://github.com/xPROMSx/Xray-Auto-Lite/blob/main/README_EN.md#installation){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer" }
 [LITE releases](https://github.com/xPROMSx/Xray-Auto-Lite/releases){ .md-button target="_blank" rel="noopener noreferrer" }
