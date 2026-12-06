@@ -61,6 +61,8 @@ def main():
                     check(not links and not switches, f'{path}: link to missing {other} translation')
             expected.add(canonical)
     check(set(locations) == expected, 'sitemap.xml does not match the generated canonical URLs')
+    check((site / 'sitemap.txt').read_bytes() == ('\n'.join(locations) + '\n').encode('utf-8'),
+          'sitemap.txt does not match sitemap.xml URLs')
     check((site / 'google8b3bf29f3d844127.html').is_file(), 'missing Google verification file')
     for language, prefix in [('ru', ''), ('en', 'en/')]:
         check((site / prefix / 'stylesheets/extra.css').is_file(), f'{language}: missing stylesheet')

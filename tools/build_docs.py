@@ -71,6 +71,8 @@ def main():
                 ru.getroot().append(entry)
         ET.register_namespace('', ns[1:-1])
         ru.write(output / 'sitemap.xml', encoding='utf-8', xml_declaration=True)
+        locations = [entry.text for entry in ru.getroot().iter(ns + 'loc')]
+        (output / 'sitemap.txt').write_text('\n'.join(locations) + '\n', encoding='utf-8')
     from check_docs import main as check_site
     check_site()
 
