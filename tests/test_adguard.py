@@ -48,13 +48,16 @@ htpasswd() {
     printf 'admin:$2y$12$'; printf '%053d\n' 0
 }
 python3() {
+    if [[ "$*" == "- ${AGH_DNS_PORT:-} local" ]]; then
+        [[ "${FAIL:-}" != native-dns ]]; return
+    fi
     [[ "${FAIL:-}" != extraction || "$*" != *extracted* ]] || return 1
     command python3 "$@"
 }
 sha256sum() {
     [[ "${FAIL:-}" != checksum ]] || { echo wrong; return; }
     if [[ "$1" == *archive ]]; then
-        echo "28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18  $1"
+        echo "5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4  $1"
     else command sha256sum "$@"; fi
 }
 systemctl() {
@@ -141,7 +144,7 @@ curl() {
         if [[ ! -s "$session" || "${FAIL:-}" == cookie-unusable || "${FAIL:-}" == auth-http ]]; then printf 401; return; fi
         if [[ "${FAIL:-}" == auth-json ]]; then printf invalid > "$output";
         elif [[ "${FAIL:-}" == auth-response ]]; then printf '{}' > "$output";
-        else printf '{"version":"v0.107.80","running":true,"http_port":%s,"dns_port":%s}' "$AGH_WEB_PORT" "$AGH_DNS_PORT" > "$output"; fi
+        else printf '{"version":"v1.0.1","running":true,"http_port":%s,"dns_port":%s}' "$AGH_WEB_PORT" "$AGH_DNS_PORT" > "$output"; fi
         printf 200; return
     fi
     if [[ "$url" == *login.html ]]; then
@@ -152,9 +155,24 @@ curl() {
     if [[ "$url" == http:* ]]; then [[ "${FAIL:-}" != backend ]] || return 1;
     else [[ "${FAIL:-}" != public ]] || return 1; fi
     printf 'Content-Type: application/dns-message\r\n' > "$headers"
-    printf '\000\000\200\000\000\001\000\001\000\000\000\000' > "$output"
+    if [[ $url == *AAABAAABAAAAAAAAC2hlYWx0aGNoZWNr* ]]; then
+        command python3 - "$output" "${url##*dns=}" <<'PYDNS'
+import base64, pathlib, sys
+query = base64.urlsafe_b64decode(sys.argv[2] + '=' * (-len(sys.argv[2]) % 4))
+pathlib.Path(sys.argv[1]).write_bytes(query[:2] + bytes.fromhex('81000001000000000000') + query[12:])
+PYDNS
+    else
+        [[ "${FAIL:-}" != upstream-down ]] || return 1
+        printf '\000\000\200\000\000\001\000\001\000\000\000\000' > "$output"
+    fi
     [[ "${FAIL:-}" != dns-body ]] || printf corrupt > "$output"
-    [[ "${FAIL:-}" != dns-failed ]] || printf '\000\000\200\002\000\001\000\001\000\000\000\000' > "$output"
+    [[ "${FAIL:-}" != local-servfail ]] || printf '\000\000\200\002\000\001\000\000\000\000\000\000' > "$output"
+    [[ "${FAIL:-}" != local-wrong-question ]] || printf '\000\000\200\000\000\001\000\000\000\000\000\000unexpected-question' > "$output"
+    [[ "${FAIL:-}" != dns-failed || $url == *AAABAAABAAAAAAAAC2hlYWx0aGNoZWNr* ]] || printf '\000\000\200\002\000\001\000\001\000\000\000\000' > "$output"
+    if [[ $url != *AAABAAABAAAAAAAAC2hlYWx0aGNoZWNr* ]]; then
+        [[ "${FAIL:-}" != dns-refused ]] || printf '\000\000\200\005\000\001\000\000\000\000\000\000' > "$output"
+        [[ "${FAIL:-}" != dns-empty ]] || printf '\000\000\200\000\000\001\000\000\000\000\000\000' > "$output"
+    fi
     printf 200
 }
 '''
@@ -175,7 +193,7 @@ else exit 1; fi
 '''
 
 
-INSTALL_BINARY = BINARY.replace('v0.107.79', 'v0.107.80').replace(' -s run --no-check-update', ' -s run')
+INSTALL_BINARY = BINARY.replace('v0.107.79', 'v1.0.1').replace(' -s run --no-check-update', ' -s run')
 FIXTURE_BINARY_SHA = hashlib.sha256(INSTALL_BINARY.encode()).hexdigest()
 LEGACY_FIXTURE_BINARY_SHA = hashlib.sha256(BINARY.encode()).hexdigest()
 
@@ -265,8 +283,26 @@ class AdGuardInstaller(unittest.TestCase):
         self.assertNotIn('$fwdport',snippet)
         self.assertNotIn('releases/latest',log)
 
+    def test_fresh_dns_defaults_exclude_unreachable_bootstrap_provider(self):
+        r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
+        self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+        config = (self.root/'opt/AdGuardHome/AdGuardHome.yaml').read_text()
+        self.assertIn('  upstream_dns:\n    - https://dns.cloudflare.com/dns-query\n    - https://dns.google/dns-query\n  bootstrap_dns:\n    - 1.1.1.1\n    - 8.8.8.8\n', config)
+
+    def test_external_servfail_preserves_installation_and_admin_access(self):
+        for failure in ('dns-failed', 'dns-refused', 'dns-empty', 'upstream-down'):
+            with self.subTest(failure=failure):
+                r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'),
+                                   'cleanup_adguard; install_adguard; echo Installation-Complete', FAIL=failure)
+                self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+                self.assertIn('Installation-Complete', r.stdout)
+                self.assertIn('upstream/bootstrap', r.stdout+r.stderr)
+                self.assertTrue((self.root/'opt/AdGuardHome/managed.json').exists())
+                self.assertTrue((self.root/'etc/nginx/snippets/x-ui-auto-optional/adguard.conf').exists())
+                self.assertTrue((self.root/'active').exists())
+                self.assertIn('/control/status', self.calls.read_text())
     def test_failure_matrix_rolls_back_without_false_success(self):
-        for failure in ('package','key-download','key-import','download','checksum','extraction','version','random','random-exit','path','bcrypt','config','service','start','nginx','reload','backend','public','admin','admin-body'):
+        for failure in ('package','key-download','key-import','download','checksum','extraction','version','random','random-exit','path','bcrypt','config','service','start','nginx','reload','backend','public','native-dns','dns-body','local-servfail','local-wrong-question','admin','admin-body'):
             with self.subTest(failure=failure):
                 self.calls.write_text(''); (self.root/'reload-failed').unlink(missing_ok=True)
                 r=self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'),
@@ -324,7 +360,7 @@ class AdGuardInstaller(unittest.TestCase):
         r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         binary = self.root/'opt/AdGuardHome/AdGuardHome'
-        binary.write_text(INSTALL_BINARY.replace('v0.107.80', 'v0.107.81'))
+        binary.write_text(INSTALL_BINARY.replace('v1.0.1', 'v1.0.2'))
         (binary.parent/'AdGuardHome.sig').write_text('fixture-signature')
         r = self.run_shell((), 'source "$HELPER_FIXTURE"; agh_config && agh_unit && echo updated')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -332,6 +368,22 @@ class AdGuardInstaller(unittest.TestCase):
         self.assertNotEqual(self.run_shell((), 'source "$HELPER_FIXTURE"; agh_config', FAIL='signature').returncode, 0)
         (binary.parent/'AdGuardHome.sig').unlink()
         self.assertNotEqual(self.run_shell((), 'source "$HELPER_FIXTURE"; agh_config').returncode, 0)
+
+    def test_initial_version_is_preserved_and_sets_the_downgrade_floor(self):
+        r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
+        self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+        root = self.root/'opt/AdGuardHome'
+        metadata = json.loads((root/'managed.json').read_text())
+        (root/'AdGuardHome.sig').write_text('fixture-signature')
+        for initial in ('v0.107.79', 'v0.107.80', 'v1.0.1'):
+            for running in ('v0.107.78', 'v0.107.79', 'v0.107.80', 'v1.0.0', 'v1.0.1', 'v1.0.2', 'v2.0.0'):
+                with self.subTest(initial=initial, running=running):
+                    (root/'managed.json').write_text(json.dumps({**metadata, 'version':initial}))
+                    (root/'AdGuardHome').write_text(INSTALL_BINARY.replace('v1.0.1', running))
+                    result = self.run_shell((), 'source "$HELPER_FIXTURE"; agh_config')
+                    numbers = lambda value: tuple(map(int, value.removeprefix('v').split('.')))
+                    self.assertEqual(result.returncode == 0, numbers(running) >= numbers(initial), result.stderr)
+                    self.assertEqual(json.loads((root/'managed.json').read_text())['version'], initial)
 
     def test_legacy_binary_accepts_explicit_native_updates(self):
         r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
@@ -693,11 +745,32 @@ main
         r = self.final_result(True)
         self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
         self.assert_core_credentials(r)
-        self.assertRegex(r.stdout, r'\[✓\] AdGuard Home +Running \(v0\.107\.80\)')
+        self.assertRegex(r.stdout, r'\[✓\] AdGuard Home +Running \(v1\.0\.1\)')
         self.assertRegex(r.stdout, r'\[✓\] DNS-over-HTTPS +Ready')
         self.assertRegex(r.stdout, r'AdGuard Home: +https://example\.com/adg-'+'A'*12+'/')
         self.assertEqual(len(re.findall(r'Password: '+' +'+'A'*32, r.stdout)), 1)
         self.assertNotIn('A'*32, self.calls.read_text())
+
+    def test_final_result_external_failure_keeps_credentials_without_ready_or_failed(self):
+        for language in ('en', 'ru'):
+            r = self.final_result(True, 'dns-failed', language=language)
+            self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+            self.assertIn('https://example.com/panel/', r.stdout)
+            self.assertIn('panel-user', r.stdout)
+            self.assertEqual(r.stdout.count('generated-panel-secret'), 1)
+            self.assertIn('upstream/bootstrap', r.stdout+r.stderr)
+            self.assertNotRegex(r.stdout, r'\[✓\] DNS-over-HTTPS +(?:Ready|Готов)')
+            self.assertNotIn('FAILED', r.stdout+r.stderr)
+            self.assertEqual(r.stdout.count('A'*32), 1)
+
+    def test_final_result_dot_external_failure_keeps_address_without_ready(self):
+        self.dot_nginx_fixture()
+        r = self.final_result(True, 'dns-failed', dot='y')
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+        self.assertIn('DNS-over-TLS:',r.stdout)
+        self.assertNotRegex(r.stdout,r'\[✓\] AdGuard Home DoT +Ready')
+        self.assertIn('upstream/bootstrap',r.stdout+r.stderr)
+        self.assertEqual(r.stdout.count('A'*32),1)
 
     def test_final_result_opt_out_keeps_only_core_credentials(self):
         r = self.final_result(False)

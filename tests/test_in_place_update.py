@@ -48,6 +48,41 @@ class InPlaceUpdate(unittest.TestCase):
                 "INSERT INTO client_inbounds VALUES(1,7,'original flow');"
             )
 
+    def test_health_external_dns_warning_preserves_success_in_both_languages(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.executescript("CREATE TABLE settings(key TEXT,value TEXT); INSERT INTO settings VALUES('webBasePath','/panel/'),('subEnable','false');")
+        original_read = Path.read_text
+        def read(path, *args, **kwargs):
+            if str(path) == '/sys/fs/cgroup/fixture/cgroup.procs':
+                return '456\n'
+            return original_read(path, *args, **kwargs)
+        def run(*args, **kwargs):
+            return b'no\n' if args[-1] == 'agh-health' else b''
+        domain = Mock()
+        domain.Operation.return_value.request.return_value = (200, {}, b'')
+        for language in ('en', 'ru'):
+            output = StringIO()
+            with (
+                patch.dict(os.environ, {'UI_LANG':language}),
+                patch.object(update, 'installation', return_value=({},None,{},[])),
+                patch.object(update, 'workers', return_value=True),
+                patch.object(update, 'versions', return_value=resources.ComponentVersions(False,False,self.root/'xray')),
+                patch.object(update, 'prop', side_effect=lambda unit, key: '123' if key == 'MainPID' else 'fixture' if key == 'ControlGroup' else 'active' if unit == 'AdGuardHome' else 'inactive'),
+                patch.object(update.os.path, 'samefile', return_value=True),
+                patch.object(update.database, 'holds_database', return_value=True),
+                patch.object(Path, 'read_text', read),
+                patch.object(update, 'run', side_effect=run) as commands,
+                patch.object(update, 'module', return_value=domain),
+                patch.object(update, 'subscription_health'),
+                redirect_stdout(output),
+            ):
+                update.health({'domains':{'panel':'panel.example.test'},'features':{'adguard':True}})
+            self.assertIn('upstream/bootstrap',output.getvalue())
+            commands.assert_any_call('bash',update.DRIVER,'agh-health')
+            self.assertNotIn('FAILED',output.getvalue())
+
     def test_ui_noop_reports_plan_and_health_without_backup_or_cutover(self):
         for lang, heading, result in (
             ('en', 'UPDATE NOT REQUIRED', 'Result: UP TO DATE'),

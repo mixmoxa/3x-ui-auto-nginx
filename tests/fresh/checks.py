@@ -320,8 +320,24 @@ def adguard_state(rewrite=None):
         return json.loads(data) if data else None
     if rewrite is not None:request('rewrite/add',rewrite)
     dns=request('dns_info')
+    # The .79/.80 API spells load balancing as an empty string; 1.0.1 names it.
+    if dns.get('upstream_mode') == '':
+        dns['upstream_mode'] = 'load_balance'
     return {'upstreams':{k:dns[k] for k in ('upstream_dns','bootstrap_dns','fallback_dns','upstream_mode') if k in dns},
             'rewrites':request('rewrite/list')}
+
+def fresh_agh_external_outage():
+    private = re.sub(r'\x1b\[[0-9;]*m', '', (ROOT/'installer.raw.log').read_text())
+    assert 'upstream/bootstrap' in private
+    assert not re.search(r'\[✓\] (?:DNS-over-HTTPS|AdGuard Home DoT) +Ready', private)
+    assert 'FAILED' not in private and 'AdGuard Home stage failed.' not in private
+    assert re.search(r'AdGuard Home: +https://', private)
+    assert re.search(r'Login: +admin\n +Password: +\S+', private)
+    run('systemctl','is-active','--quiet','AdGuardHome')
+    run('bash','-c','source /usr/local/lib/3x-ui-pro/managed-adguard.sh; agh_health && [[ $AGH_DNS_READY == no ]]')
+    adguard_state()  # Authenticated API remains usable during the outage.
+    return dict(local_health_and_admin=True, external_dns_warning=True, credentials_preserved=True)
+
 
 def cover_rate_limits(domains):
     connection=http.client.HTTPConnection('127.0.0.1',80,timeout=5,source_address=('127.0.0.42',0))
@@ -490,7 +506,13 @@ def installed(cold=False, restored=False):
     baseline=root/'backup-adguard.private.json'
     if baseline.exists():
         saved=json.loads(baseline.read_text())
-        assert adguard_state()==saved,'AGH upstream/rewrite settings changed after Backup or reboot'
+        current=adguard_state()
+        assert current['upstreams'].get('upstream_dns')==saved['upstreams'].get('upstream_dns'), 'AGH upstream_dns changed after Backup or reboot'
+        assert current['upstreams'].get('bootstrap_dns')==saved['upstreams'].get('bootstrap_dns'), 'AGH bootstrap_dns changed after Backup or reboot'
+        assert current['upstreams'].get('fallback_dns')==saved['upstreams'].get('fallback_dns'), 'AGH fallback_dns changed after Backup or reboot'
+        assert current['upstreams'].get('upstream_mode')==saved['upstreams'].get('upstream_mode'), 'AGH upstream_mode changed after Backup or reboot'
+        assert current['rewrites']==saved['rewrites'], 'AGH rewrites changed after Backup or reboot'
+        assert current==saved, 'AGH DNS state fields changed after Backup or reboot'
         rewrite=next(r for r in saved['rewrites'] if r['domain'].startswith('backup-persist-'))
         question=b''.join(bytes([len(label)])+label.encode() for label in rewrite['domain'].split('.'))+b'\0'+struct.pack('!HH',1,1)
         packet=ident+struct.pack('!5H',0x100,1,0,0,0)+question
@@ -1129,7 +1151,8 @@ def _native_agh_update():
     os.environ.update(env)
     directory=ROOT/'agh-update-acceptance';directory.mkdir(mode=0o700)
     agh=Path('/opt/AdGuardHome');metadata=agh/'managed.json'
-    expected80=hashlib.sha256((agh/'AdGuardHome').read_bytes()).digest()
+    expected_updated=hashlib.sha256((agh/'AdGuardHome').read_bytes()).digest()
+    original_user_state=adguard_state()
     def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
     protected=['/usr/local/x-ui/x-ui','/usr/bin/x-ui','/usr/sbin/nginx','/usr/bin/certbot']
     # Native setEnable/restart regenerates this startup snapshot; component
@@ -1164,6 +1187,23 @@ def _native_agh_update():
         for name in ('AdGuardHome','AdGuardHome.sig'):
             (agh/name).write_bytes(archive.extractfile('./AdGuardHome/'+name).read())
     (agh/'AdGuardHome').chmod(0o755)
+    # Build the historical fixture from the existing initial schema-34 template.
+    # v1.0.1 writes schema 35, which the official .79 cannot read. This is
+    # fixture preparation, not a downgrade/migration of an installed server.
+    from string import Template
+    yaml = (agh/'AdGuardHome.yaml').read_text()
+    password_hash = re.search(r"(?m)^ +password: ['\"]?(\$2[aby]\$12\$[./A-Za-z0-9]{53})['\"]?\s*$", yaml)[1]
+    template = re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',
+                         (ROOT/'x-ui-latest.sh').read_text(), re.S)[1]
+    ports = json.loads(metadata.read_text())
+    fixture_config=Template(template).substitute(
+        AGH_WEB_PORT=ports['web_port'], AGH_DNS_PORT=ports['dns_port'], hash=password_hash)+'\n'
+    fixture_config=re.sub(r'  upstream_dns:\n.*?(?=  trusted_proxies:)',
+        ''.join('  '+key+': '+json.dumps(value)+'\n' for key,value in original_user_state['upstreams'].items()),
+        fixture_config, flags=re.S)
+    fixture_config=fixture_config.replace('filtering:\n',
+        'filtering:\n  rewrites: '+json.dumps(original_user_state['rewrites'])+'\n')
+    (agh/'AdGuardHome.yaml').write_text(fixture_config)
     assert digest(agh/'AdGuardHome')=='7e247573e63ce771a5925d16ca4ca9344e6e888673244289dc302f0fdfdfbf4e'
     (agh/'AdGuardHome-public.gpg').unlink()
     state=json.loads(metadata.read_text());state['version']='v0.107.79';state.pop('updates_enabled',None)
@@ -1184,6 +1224,7 @@ def _native_agh_update():
         Path(path).write_bytes((directory/Path(path).name).read_bytes());Path(path).chmod(mode)
     run('systemctl','daemon-reload');run('systemctl','start','AdGuardHome');installed()
     user_state=adguard_state()
+    assert user_state==original_user_state
     # A genuine old-helper Backup/Restore and Change Domains precede enablement.
     # Restore preserves later certificates as foreign state but restores the
     # old ownership manifest. Each independent scenario needs a fresh target;
@@ -1232,7 +1273,7 @@ def _native_agh_update():
             return None
         return json.loads(data) if data else None
     version=request('version.json',{'recheck_now':True})
-    assert version['new_version']=='v0.107.80' and version['can_autoupdate'] is True
+    assert version['new_version']=='v1.0.1' and version['can_autoupdate'] is True
     pid=int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))
     request('update',{})
     deadline=time.monotonic()+15
@@ -1241,9 +1282,9 @@ def _native_agh_update():
         except FileNotFoundError:
             assert Path('/proc',str(pid)).exists(),'Native updater process disappeared'
             image=b''  # The exe link can be absent during the exec transition.
-        if hashlib.sha256(image).digest()==expected80: break
+        if hashlib.sha256(image).digest()==expected_updated: break
         time.sleep(.05)
-    else: raise AssertionError('Native AGH updater did not exec official .80')
+    else: raise AssertionError('Native AGH updater did not exec official 1.0.1')
     private_command('signed-updated-health',['bash','-c',
         'source /usr/local/lib/3x-ui-pro/managed-adguard.sh; '
         'agh_config && agh_unit || exit 1; '
@@ -1257,7 +1298,7 @@ def _native_agh_update():
     # here. The final Restore consumer phase explicitly enables core roles and
     # performs the unchanged strict installed() check.
     assert core_flags()==restored_core_flags
-    assert request('status')['version']=='v0.107.80' and adguard_state()==user_state
+    assert request('status')['version']=='v1.0.1' and adguard_state()==user_state
     negative=directory/'signed-negative';negative.mkdir(mode=0o700)
     for name in ('AdGuardHome','AdGuardHome.sig','AdGuardHome-public.gpg'):
         shutil.copy2(agh/name,negative/name)
@@ -1276,12 +1317,12 @@ def _native_agh_update():
     updated_archive=Path((ROOT/'before-domains-archive').read_text())
     assert json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(updated_archive)))['adguard_home'] is True
     with tarfile.open(updated_archive) as saved:
-        assert json.load(saved.extractfile('meta.json'))['adguard_version']=='v0.107.80'
+        assert json.load(saved.extractfile('meta.json'))['adguard_version']=='v1.0.1'
     assert {path:digest(path) for path in protected}==unchanged
     return dict(historical_79_Backup_Restore_Change_Domains=True,enablement_idempotent_and_binary_unchanged=True,
                 stopped_service_and_autostart_preserved=True,
-                historical_archive_restores_disabled_updates=True,native_79_to_80_systemd_exec_and_signed_health=True,
-                updated_80_Backup_Restore_Change_Domains=True,unrelated_component_binaries_unchanged=True,
+                historical_archive_restores_disabled_updates=True,native_79_to_101_systemd_exec_and_signed_health=True,
+                updated_101_Backup_Restore_Change_Domains=True,unrelated_component_binaries_unchanged=True,
                 invalid_real_signature_and_binary_refused_before_execution=True)
 
 

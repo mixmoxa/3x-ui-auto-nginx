@@ -3042,11 +3042,9 @@ dns:
   upstream_dns:
     - https://dns.cloudflare.com/dns-query
     - https://dns.google/dns-query
-    - https://dns.quad9.net/dns-query
   bootstrap_dns:
     - 1.1.1.1
     - 8.8.8.8
-    - 9.9.9.9
   trusted_proxies:
     - 127.0.0.1/32
 filtering:
@@ -3063,11 +3061,11 @@ schema_version: 34
 EOFAGH
     [[ $? == 0 ]] || return 1
     chmod 0600 /opt/AdGuardHome/AdGuardHome.yaml || return 1
-    python3 - /opt/AdGuardHome/managed.json "$domain" "$AGH_PATH" "$AGH_DOH_PATH" "$AGH_WEB_PORT" "$AGH_DNS_PORT" "$AGH_ARCH" <<'PY'
+    python3 - /opt/AdGuardHome/managed.json "$domain" "$AGH_PATH" "$AGH_DOH_PATH" "$AGH_WEB_PORT" "$AGH_DNS_PORT" "$AGH_ARCH" "$AGH_VERSION" <<'PY'
 import json, sys
-file, domain, path, doh_path, web, dns, arch = sys.argv[1:]
+file, domain, path, doh_path, web, dns, arch, version = sys.argv[1:]
 with open(file, 'w') as out:
-    json.dump(dict(version='v0.107.80', updates_enabled=True, domain=domain, path=path,
+    json.dump(dict(version=version, updates_enabled=True, domain=domain, path=path,
                    doh_path=doh_path, web_port=int(web), dns_port=int(dns), arch=arch), out)
 PY
     [[ $? == 0 ]] || return 1
@@ -3291,8 +3289,12 @@ show_results() {
         failed_unchanged)
             server_details_row '[!] AdGuard Home' "$(ui_text 'Failed without changes' 'Ошибка без изменений')" warn "$columns" ;;
         installed)
-            server_details_row '[✓] AdGuard Home' "$(ui_text 'Running (v0.107.80)' 'Работает (v0.107.80)')" ok "$columns"
-            server_details_row '[✓] DNS-over-HTTPS' "$(ui_text 'Ready' 'Готов')" ok "$columns" ;;
+            server_details_row '[✓] AdGuard Home' "$(ui_text 'Running (%s)' 'Работает (%s)' "${AGH_RUNNING_VERSION:-${AGH_VERSION:-}}")" ok "$columns"
+            if [[ ${AGH_DNS_READY:-no} == yes ]]; then
+                server_details_row '[✓] DNS-over-HTTPS' "$(ui_text 'Ready' 'Готов')" ok "$columns"
+            else
+                server_details_row '[!] DNS-over-HTTPS' "$(ui_text 'External DNS unverified; check upstream/bootstrap in the AGH panel' 'Внешний DNS не подтверждён; проверьте upstream/bootstrap в панели AGH')" warn "$columns"
+            fi ;;
         failed_rolled_back)
             server_details_row '[!] AdGuard Home' "$(ui_text 'Failed — rolled back' 'Ошибка — выполнен откат')" warn "$columns"
             server_details_row '[!] DNS-over-HTTPS' "$(ui_text 'Not installed' 'Не установлен')" warn "$columns" ;;
@@ -3311,7 +3313,11 @@ show_results() {
         server_details_row "$(ui_text 'Password:' 'Пароль:')" "$AGH_PASSWORD" value "$columns"
         server_details_row 'DoH:' "https://${domain}/${AGH_DOH_PATH:-dns-query}" value "$columns"
         if [[ ${INSTALL_AGH_DOT:-n} == y && -f /etc/nginx/stream-dot.d/adguard-dot.conf ]]; then
-            server_details_row '[✓] AdGuard Home DoT' "$(ui_text 'Ready' 'Готов')" ok "$columns"
+            if [[ ${AGH_DNS_READY:-no} == yes ]]; then
+                server_details_row '[✓] AdGuard Home DoT' "$(ui_text 'Ready' 'Готов')" ok "$columns"
+            else
+                server_details_row '[!] AdGuard Home DoT' "$(ui_text 'External DNS unverified' 'Внешний DNS не подтверждён')" warn "$columns"
+            fi
             server_details_row 'DNS-over-TLS:' "$(ui_text '%s, port 853 (Android Private DNS)' '%s, порт 853 (Android «Частный DNS»)' "$domain")" value "$columns"
         fi
         AGH_PASSWORD=''
@@ -4335,7 +4341,7 @@ case "$1" in
         done
         [[ "$matched" == y ]] ;;
     health) domain=$2 reality_domain=$3; check_installation maintenance ;;
-    adguard) agh_health ;;
+    adguard) agh_health; printf '%s\n' "$AGH_DNS_READY" ;;
     amneziawg) check_awg_reinstall_owner ;;
     *) exit 2 ;;
 esac
@@ -4346,7 +4352,7 @@ DOMAIN_CHECKS
 }
 
 domains_tool() {
-    /usr/bin/python3 -I "$DOMAINS_STAGE/managed.py" --checks "$DOMAINS_STAGE/checks.sh" \
+    UI_LANG="$UI_LANG" /usr/bin/python3 -I "$DOMAINS_STAGE/managed.py" --checks "$DOMAINS_STAGE/checks.sh" \
         --backup "$DOMAINS_STAGE/x-ui-backup.sh" --source "$PROJECT_SOURCE_SHA" "$@"
 }
 
@@ -5110,7 +5116,10 @@ SERVER_DETAILS
 
 server_details_row() {
     local LC_ALL=C.UTF-8 label=$1 value=$2 style=${3:-value} width=${4:-0}
-    local prefix padding=0
+    local prefix padding=0 info_color='' info_reset=''
+    if [[ $style == inf ]] && msg_color_enabled; then
+        info_color=$'\e[1;38;5;107m' info_reset=$'\e[0m'
+    fi
     if (( width > ${#label} )); then padding=$((width - ${#label})); fi
     printf -v prefix '    %s%*s' "$label" "$padding" ''
     if (( ! width )); then
@@ -5126,11 +5135,15 @@ server_details_row() {
                     local line continuation
                     printf -v continuation '%*s' "${#prefix}" ''
                     while IFS= read -r line; do
-                        "msg_$style" "$prefix$line"
+                        if [[ $style == inf ]]; then
+                            printf '%s%s%s\n' "$info_color" "$prefix$line" "$info_reset"
+                        else "msg_$style" "$prefix$line"; fi
                         prefix=$continuation
                     done < <(ui_wrap '' "$value" "$((76 - ${#prefix}))")
                 else
-                    "msg_$style" "$prefix$value"
+                    if [[ $style == inf ]]; then
+                        printf '%s%s%s\n' "$info_color" "$prefix$value" "$info_reset"
+                    else "msg_$style" "$prefix$value"; fi
                 fi
                 ;;
             plain) printf '%s%s\n' "$prefix" "$value" ;;
@@ -5435,7 +5448,7 @@ PY
     snippet=$(cat "$AGH_SNIPPET") || exit 1
     [[ "$snippet" == "$(agh_snippet)" || "$snippet" == "$(agh_snippet pre-ip-headers)" || ( $AGH_DOH_PATH == dns-query && "$snippet" == "$(agh_snippet legacy)" ) ]] || exit 1
     [[ "$AGH_ARCH" == "$(dpkg --print-architecture)" ]] || exit 1
-    if (( was_active )); then agh_health && agh_dns_probe || exit 1; fi
+    if (( was_active )); then agh_health || exit 1; fi
     if [[ -e "${targets[4]}" || -L "${targets[4]}" ]]; then
         [[ $(stat -c '%u:%g:%a' "${targets[4]}") == 0:0:600 ]] && agh_trusted_key || exit 1
         cp -a "${targets[4]}" "$AGH_TEMP/key" || exit 1
@@ -5486,7 +5499,7 @@ PY
             if (( was_active )); then
                 systemctl restart AdGuardHome && systemctl is-active --quiet AdGuardHome || rollback=1
                 for attempt in {1..20}; do agh_listeners 2>/dev/null && break; sleep 0.25; done
-                agh_health && agh_dns_probe || rollback=1
+                agh_health || rollback=1
             else
                 systemctl stop AdGuardHome || rollback=1
                 [[ $(systemctl is-active AdGuardHome) == inactive ]] || rollback=1
@@ -5510,7 +5523,7 @@ PY
     else systemctl start AdGuardHome || exit 1; fi
     local attempt
     for attempt in {1..20}; do agh_listeners 2>/dev/null && break; sleep 0.25; done
-    agh_health && agh_dns_probe || exit 1
+    agh_health || exit 1
     if (( ! was_active )); then
         systemctl stop AdGuardHome || exit 1
         [[ $(systemctl is-active AdGuardHome) == inactive ]] || exit 1

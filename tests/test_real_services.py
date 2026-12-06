@@ -77,7 +77,7 @@ class RealServices(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory(prefix='real-services-')
         self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name)
-        self.allocated=set();self.upstream_requests=[]
+        self.allocated=set();self.upstream_requests=[];self.upstream_rcode=0
         requests=self.upstream_requests
         def dns_response(packet):
             offset=12;labels=[]
@@ -86,6 +86,8 @@ class RealServices(unittest.TestCase):
                 labels.append(packet[offset:offset+length].decode('ascii'));offset+=length
             offset+=1;kind,klass=struct.unpack('!HH',packet[offset:offset+4]);end=offset+4
             name='.'.join(labels);requests.append((name,kind))
+            if self.upstream_rcode:
+                return struct.pack('!6H',int.from_bytes(packet[:2],'big'),0x8180 | self.upstream_rcode,1,0,0,0)+packet[12:end]
             address='127.0.0.1' if name in ('panel.example.test','reality.example.test','vision.example.test','broken.example.test','unrelated.example.test','example.com','reality.example.com') else '198.51.100.42'
             data=struct.pack('!6H',int.from_bytes(packet[:2],'big'),0x8180,1,1 if kind==1 else 0,0,0)+packet[12:end]
             if kind==1:data+=b'\xc0\x0c'+struct.pack('!HHIH',1,klass,60,4)+socket.inet_aton(address)
@@ -317,6 +319,106 @@ location / {{ return 404; }} }}\n'''
         finally:
             connection.close()
 
+    def test_local_health_survives_external_dns_failure_on_supported_versions(self):
+        saved_rewrites = [dict(domain='preserved.example.test', answer='198.51.100.42', enabled=True)]
+        original_config = self.config.read_text().replace('filtering:\n',
+            'filtering:\n  rewrites: '+json.dumps(saved_rewrites)+'\n')
+        nginx = None
+        key = self.root/'adguard-key.asc'
+        download('https://keys.openpgp.org/vks/v1/by-fingerprint/28645AC9776EC4C00BCE2AFC0FE641E7235E2EC6', key)
+        # gpgv is sufficient here; production fingerprint/import is exercised in Full Fresh.
+        armor = key.read_text().split('\n\n', 1)[1].split('-----END PGP PUBLIC KEY BLOCK-----', 1)[0]
+        keyring = self.work/'AdGuardHome-public.gpg'
+        keyring.write_bytes(base64.b64decode(''.join(line for line in armor.splitlines() if not line.startswith('='))))
+        for version, digest, filename in (
+            ('v0.107.79', AGH_SHA, 'agh.tar.gz'),
+            ('v0.107.80', '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18', 'agh80.tar.gz'),
+            ('v1.0.1', '5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4', 'agh101.tar.gz'),
+        ):
+            with self.subTest(version=version):
+                archive = self.root/filename
+                fetch_archive(archive, f'https://github.com/AdguardTeam/AdGuardHome/releases/download/{version}/AdGuardHome_linux_amd64.tar.gz',
+                              digest, download, os.environ.get('SERVICES_ARTIFACTS'))
+                with tarfile.open(archive) as tar:
+                    for entry in tar:
+                        if entry.isfile():
+                            (self.work/Path(entry.name).name).write_bytes(tar.extractfile(entry).read())
+                (self.work/'AdGuardHome').chmod(0o755)
+                self.config.write_text(original_config)
+                metadata = json.loads((self.work/'managed.json').read_text())
+                metadata.update(version=version)
+                (self.work/'managed.json').write_text(json.dumps(metadata))
+                if version != 'v0.107.79':
+                    verified = subprocess.run(['gpgv','--status-fd','1','--keyring',str(keyring),
+                                               str(self.work/'AdGuardHome.sig'),str(self.work/'AdGuardHome')],
+                                              capture_output=True,text=True,timeout=15)
+                    self.assertEqual(verified.returncode,0,verified.stderr)
+                    self.assertIn('28645AC9776EC4C00BCE2AFC0FE641E7235E2EC6', verified.stdout)
+                subprocess.run([self.work/'AdGuardHome','-c',self.config,'-w',self.work,'--check-config'],
+                               check=True,capture_output=True,timeout=15)
+                self.upstream_rcode = 0
+                process = self.start_agh()
+                try:
+                    if nginx is None:
+                        nginx = self.start_nginx()
+                    status, login, _ = self.request('/'+self.prefix+'/login.html')
+                    self.assertEqual(status, 200)
+                    self.assertIn(b'<html', login)
+                    self.assertIn(b'src="login.', login)
+                    client, jar = self.register_doh_client()
+                    status, rewrites, _ = self.request('/'+self.prefix+'/control/rewrite/list', options=('-b',jar))
+                    self.assertEqual(status,200)
+                    self.assertEqual(json.loads(rewrites),saved_rewrites)
+                    self.doh_matrix(client, jar)
+                    status, info, _ = self.request('/'+self.prefix+'/control/dns_info', options=('-b',jar))
+                    self.assertEqual(status,200)
+                    upstreams = {key:json.loads(info)[key] for key in ('upstream_dns','bootstrap_dns','fallback_dns','upstream_mode')}
+                    status, _, _ = self.request('/'+self.prefix+'/control/cache_clear', b'{}', ('-H','Content-Type: application/json','-b',jar))
+                    self.assertEqual(status,200)
+                    for rcode in (2, 5):
+                        self.upstream_rcode = rcode
+                        self.upstream_requests.clear()
+                        self.shell('source "$1"; AGH_DNS_PORT="$2"; agh_dns_probe local; agh_doh_probe "http://127.0.0.1:$3/dns-query" "" local',
+                                   HELPER, self.native, self.web)
+                        self.assertNotIn(('healthcheck.adguardhome.test', 1), self.upstream_requests)
+                        query = question('outage-'+os.urandom(6).hex()+'.example.test')
+                        status, body, _ = self.request(self.doh_path, query, ('-H','Content-Type: application/dns-message'))
+                        self.assertEqual(status, 200)
+                        self.assertEqual(struct.unpack('!H',body[2:4])[0] & 15, rcode)
+                        self.assertEqual(self.request('/'+self.prefix+'/control/status', options=('-b',jar))[0], 200)
+                finally:
+                    stop(process)
+                if version == 'v1.0.1':
+                    # Full Fresh must seed a real .79 fixture with initial schema 34,
+                    # rather than feed .79 the schema 35 written by v1.0.1.
+                    legacy = subprocess.run([self.agh,'-c',self.config,'-w',self.work,'--check-config'],
+                                            capture_output=True,timeout=15)
+                    self.assertNotEqual(legacy.returncode,0)
+                    self.assertRegex(self.config.read_text(), r'(?m)^schema_version: 35$')
+                    seeded = re.sub(r'  upstream_dns:\n.*?(?=  trusted_proxies:)',
+                        ''.join('  '+key+': '+json.dumps(value)+'\n' for key,value in upstreams.items()),
+                        original_config, flags=re.S)
+                    self.config.write_text(seeded)
+                    subprocess.run([self.agh,'-c',self.config,'-w',self.work,'--check-config'],
+                                   check=True,capture_output=True,timeout=15)
+                    shutil.copyfile(self.agh,self.work/'AdGuardHome')
+                    legacy_process = self.start_agh()
+                    try:
+                        _, legacy_jar = self.register_doh_client()
+                        status, info, _ = self.request('/'+self.prefix+'/control/dns_info', options=('-b',legacy_jar))
+                        self.assertEqual(status,200)
+                        restored_upstreams = {key:json.loads(info)[key] for key in upstreams}
+                        # Vendor's documented legacy API alias for load_balance.
+                        if restored_upstreams['upstream_mode'] == '':
+                            restored_upstreams['upstream_mode'] = 'load_balance'
+                        self.assertEqual(restored_upstreams,upstreams)
+                        status, info, _ = self.request('/'+self.prefix+'/control/rewrite/list', options=('-b',legacy_jar))
+                        self.assertEqual(status,200)
+                        self.assertEqual(json.loads(info),saved_rewrites)
+                    finally:
+                        stop(legacy_process)
+                self.upstream_rcode = 0
+
     def test_adguard_bad_config_and_listener_contract(self):
         original=self.config.read_text()
         self.config.write_text('http: [invalid YAML')
@@ -350,13 +452,19 @@ location / {{ return 404; }} }}\n'''
         self.assertIsNone(process.poll())
 
     def test_real_native_updater_79_to_80_through_nginx(self):
+        self.native_updater('v0.107.80', '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18', 'agh80.tar.gz')
+
+    def test_real_native_updater_79_to_101_through_nginx(self):
+        self.native_updater('v1.0.1', '5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4', 'agh101.tar.gz')
+
+    def native_updater(self, target_version, digest, filename):
         # Official release builds ignore the custom-index environment variable.
         # Use AGH's existing HTTP proxy setting and a private trusted TLS fixture
         # for the upstream boundary. The actual updater and executables remain
         # unmodified. This suite exercises exec, not native systemd management.
-        archive=self.root/'agh80.tar.gz'
-        fetch_archive(archive, 'https://github.com/AdguardTeam/AdGuardHome/releases/download/v0.107.80/AdGuardHome_linux_amd64.tar.gz',
-                      '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18',
+        archive=self.root/filename
+        fetch_archive(archive, f'https://github.com/AdguardTeam/AdGuardHome/releases/download/{target_version}/AdGuardHome_linux_amd64.tar.gz',
+                      digest,
                       download, os.environ.get('SERVICES_ARTIFACTS'))
         with tarfile.open(archive) as tar:
             expected={name:tar.extractfile('./AdGuardHome/'+name).read() for name in ('AdGuardHome','AdGuardHome.sig')}
@@ -380,7 +488,7 @@ location / {{ return 404; }} }}\n'''
             def do_GET(self):
                 requests.append(self.path)
                 if self.path=='/adguardhome/release/version.json':
-                    data=json.dumps(dict(version='v0.107.80',announcement='Fixture .79 to .80',
+                    data=json.dumps(dict(version=target_version,announcement='Fixture native update',
                         announcement_url='https://static.adtidy.org/announcement',
                         download_linux_amd64='https://static.adtidy.org/AdGuardHome_linux_amd64.tar.gz')).encode()
                 elif self.path=='/AdGuardHome_linux_amd64.tar.gz': data=package
@@ -407,7 +515,7 @@ location / {{ return 404; }} }}\n'''
         marker=self.work/'data/preserved.fixture';marker.parent.mkdir(exist_ok=True);marker.write_bytes(b'preserved data')
         old_binary=(self.work/'AdGuardHome').read_bytes()
         status,body,_=self.request(api+'version.json',b'{"recheck_now":true}',options)
-        self.assertEqual(status,200,body);self.assertEqual(json.loads(body)['new_version'],'v0.107.80')
+        self.assertEqual(status,200,body);self.assertEqual(json.loads(body)['new_version'],target_version)
         self.assertIs(json.loads(body)['can_autoupdate'],True)
         status,body,_=self.request(api+'update',b'{}',options);self.assertEqual(status,200,body)
         deadline=time.monotonic()+15
@@ -426,7 +534,7 @@ location / {{ return 404; }} }}\n'''
         else: self.fail('Official updater did not exec the new binary')
         self.ready(process,self.web)
         status,body,_=self.request(api+'status',options=('-b',jar))
-        self.assertEqual(status,200);self.assertEqual(json.loads(body)['version'],'v0.107.80')
+        self.assertEqual(status,200);self.assertEqual(json.loads(body)['version'],target_version)
         self.assertEqual((self.work/'AdGuardHome.sig').read_bytes(),expected['AdGuardHome.sig'])
         self.assertEqual((self.work/'agh-backup/AdGuardHome').read_bytes(),old_binary)
         self.assertEqual(marker.read_bytes(),b'preserved data')

@@ -1016,7 +1016,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     ssh=ssh)
                 exec(compile(ast.Module(body=functions,type_ignores=[]),'acceptance.py','exec'),env)
                 env['fresh_acceptance']('a'*40,group)
-                positive_phases=[positive[0],*positive[:6],'installed-renewal-hooks','cold-boot',*positive[6:],
+                positive_phases=[positive[0],'fresh-agh-external-outage',*positive[:6],'installed-renewal-hooks','cold-boot',*positive[6:],
                                  'dot-restore-source','dot-restore-source','dot-clean-target','dot-change-panel']
                 debian_phases=['debian-installation','debian-installed','debian-backup','debian-source-cold-boot',
                                'debian-restore','debian-restored','debian-target-cold-boot']
@@ -1025,7 +1025,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                                  (agh if group in ('all','agh') else [])+
                                  (negative if group in ('all','negative') else [])+
                                  (debian_phases if group == 'debian' else []))
-                positive_calls=['positive','checks.installed()','checks.manager_backup()','checks.transports()',
+                positive_calls=['positive','checks.fresh_agh_external_outage()','checks.installed()','checks.manager_backup()','checks.transports()',
                     'checks.amneziawg()','checks.search_domain_regression()','checks.renewal()',
                     'checks.disabled_cold_boot(prepare=True)','checks.disabled_cold_boot()',
                     'checks.installed(cold=True)','checks.transports()','checks.change_domains()',

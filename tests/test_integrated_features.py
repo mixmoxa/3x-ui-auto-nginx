@@ -44,6 +44,17 @@ curl() {
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
             self.assertEqual(json.loads(result.stdout), baseline())
 
+    def test_domain_helper_receives_selected_warning_language(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory)/'managed.py').write_text('import os; print(os.environ.get("UI_LANG", "missing"))')
+            for language in ('en', 'ru'):
+                env = {k:v for k,v in os.environ.items() if k != 'UI_LANG'}
+                script = function('domains_tool')+'\nUI_LANG=$1; DOMAINS_STAGE=$2; PROJECT_SOURCE_SHA=fixture; domains_tool inspect'
+                result = subprocess.run(['bash','-eu','-c',script,'fixture',language,directory],
+                                        env=env,capture_output=True,text=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertEqual(result.stdout.strip(),language)
+
     def test_xhttp_cdn_prompt_defaults_languages_and_exact_parameters(self):
         cdn = helper('xhttp-cdn')
         for lang, prompt in (('en', 'Add an additional CDN-compatible XHTTP connection?'),
@@ -1009,18 +1020,27 @@ sysctl() {
         import ast, base64, re, socket, struct
         source = (ROOT/'tests/fresh/fixtures.py').read_text()
         functions = [node for node in ast.parse(source).body
-                     if isinstance(node, ast.FunctionDef) and node.name in ('reply', 'answer')]
+                     if isinstance(node, ast.FunctionDef) and node.name in ('reply', 'answer', 'doh_answer')]
         namespace = {'socket': socket, 'struct': struct}
         exec(compile(ast.Module(body=functions, type_ignores=[]), 'fresh-dns', 'exec'), namespace)
-        # Use the actual install/Restore health question, not a test-only hostname.
+        # Use the production external diagnostic question, not a test-only hostname.
         managed = (ROOT/'assets/adguard/managed.sh').read_text()
-        encoded = re.search(r'\?dns=([A-Za-z0-9_-]+)', managed)[1]
+        encoded = re.search(r'local query=([A-Za-z0-9_-]+)', managed)[1]
         question = base64.urlsafe_b64decode(encoded+'='*(-len(encoded)%4))
         with patch.object(socket, 'getaddrinfo', side_effect=AssertionError('Public DNS used for managed health')):
             answer = namespace['answer'](question)
         self.assertEqual(answer[:2], question[:2])
         self.assertEqual(struct.unpack('!HHH', answer[2:8]), (0x8180, 1, 1))
         self.assertTrue(answer.endswith(socket.inet_aton('203.0.113.7')))
+        with tempfile.TemporaryDirectory() as directory:
+            namespace['ROOT'] = Path(directory)
+            with patch.object(socket, 'getaddrinfo', side_effect=AssertionError('Public DNS used for AGH outage')):
+                self.assertEqual(namespace['doh_answer'](question), answer)
+                (Path(directory)/'agh-dns-outage').touch()
+                failed = namespace['doh_answer'](question)
+                self.assertEqual(failed[:2], question[:2])
+                self.assertEqual(struct.unpack('!HHH', failed[2:8]), (0x8182, 1, 0))
+
         # Package/release hosts still need the real runner resolver.
         download = question[:12]+b'\x06github\x03com\0'+struct.pack('!HH', 1, 1)
         with patch.object(socket, 'getaddrinfo', return_value=[

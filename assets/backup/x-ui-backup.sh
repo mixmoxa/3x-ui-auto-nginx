@@ -1717,13 +1717,15 @@ agh_verify_binary() {
 }
 
 agh_binary() {
-    local version major minor patch baseline=79
+    local version major minor patch baseline_major baseline_minor baseline_patch
     agh_verify_binary "${AGH_ARCH:-$(uname -m)}" || return 1
     version=$("$AGH_DIR/AdGuardHome" --version) || return 1
     [[ "$version" =~ ^AdGuard\ Home,\ version\ v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || return 1
     major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
-    [[ "${AGH_INITIAL_VERSION:-}" != v0.107.80 ]] || baseline=80
-    (( major > 0 || minor > 107 || (minor == 107 && patch >= baseline) )) || return 1
+    IFS=. read -r baseline_major baseline_minor baseline_patch <<< "${AGH_INITIAL_VERSION:-v0.107.79}"
+    baseline_major=${baseline_major#v}
+    (( major > baseline_major || (major == baseline_major &&
+       (minor > baseline_minor || (minor == baseline_minor && patch >= baseline_patch))) )) || return 1
     AGH_RUNNING_VERSION="v${major}.${minor}.${patch}"
 }
 
@@ -1736,7 +1738,7 @@ import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 data_root = pathlib.Path(sys.argv[2])
 m = json.loads((root / 'managed.json').read_text())
-if not (m['version'] in ('v0.107.79', 'v0.107.80') and m['arch'] in ('amd64', 'arm64')):
+if not (m['version'] in ('v0.107.79', 'v0.107.80', 'v1.0.1') and m['arch'] in ('amd64', 'arm64')):
     raise ValueError('Invalid AGH version/architecture')
 enabled = m.get('updates_enabled', False)
 if type(enabled) is not bool:
@@ -1890,7 +1892,7 @@ EOFNG
 }
 
 preflight_staged_adguard() (
-    local AGH_VERSION=v0.107.80 AGH_DIR="$STAGING/files/opt/AdGuardHome"
+    local AGH_DIR="$STAGING/files/opt/AdGuardHome"
     local AGH_DATA_ROOT=/opt/AdGuardHome
     local snippet="$STAGING/files/etc/nginx/snippets/x-ui-auto-optional/adguard.conf"
     # Authenticate using trusted host-architecture hashes before ANY staged execution.

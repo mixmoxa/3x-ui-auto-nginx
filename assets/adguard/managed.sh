@@ -5,14 +5,14 @@
 # Additional attribution terms (GPL-3.0 section 7) apply to material added by xPROMSx contributors: see docs/NOTICE.md
 
 # Shared integrated AdGuard Home contract (installer and Backup v3).
-AGH_VERSION=v0.107.80
+AGH_VERSION=v1.0.1
 AGH_DIR=/opt/AdGuardHome
 AGH_SNIPPET=/etc/nginx/snippets/x-ui-auto-optional/adguard.conf
 
 agh_release() {
     case "$1" in
-        amd64|x86_64) AGH_ARCH=amd64; AGH_SHA=28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18 ;;
-        arm64|aarch64) AGH_ARCH=arm64; AGH_SHA=d5e17d0d724418ddef8b7723ed8ade7eef4e621ec5b0e43a341859cca71a3d8f ;;
+        amd64|x86_64) AGH_ARCH=amd64; AGH_SHA=5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4 ;;
+        arm64|aarch64) AGH_ARCH=arm64; AGH_SHA=65f64d207757b6335a79cae2c4de5576c61d42baefd09486dab4df8102ffd34e ;;
         *) return 1 ;;
     esac
 }
@@ -47,13 +47,15 @@ agh_verify_binary() {
 }
 
 agh_binary() {
-    local version major minor patch baseline=79
+    local version major minor patch baseline_major baseline_minor baseline_patch
     agh_verify_binary "${AGH_ARCH:-$(uname -m)}" || return 1
     version=$("$AGH_DIR/AdGuardHome" --version) || return 1
     [[ "$version" =~ ^AdGuard\ Home,\ version\ v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || return 1
     major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
-    [[ "${AGH_INITIAL_VERSION:-}" != v0.107.80 ]] || baseline=80
-    (( major > 0 || minor > 107 || (minor == 107 && patch >= baseline) )) || return 1
+    IFS=. read -r baseline_major baseline_minor baseline_patch <<< "${AGH_INITIAL_VERSION:-v0.107.79}"
+    baseline_major=${baseline_major#v}
+    (( major > baseline_major || (major == baseline_major &&
+       (minor > baseline_minor || (minor == baseline_minor && patch >= baseline_patch))) )) || return 1
     AGH_RUNNING_VERSION="v${major}.${minor}.${patch}"
 }
 
@@ -66,7 +68,7 @@ import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 data_root = pathlib.Path(sys.argv[2])
 m = json.loads((root / 'managed.json').read_text())
-if not (m['version'] in ('v0.107.79', 'v0.107.80') and m['arch'] in ('amd64', 'arm64')):
+if not (m['version'] in ('v0.107.79', 'v0.107.80', 'v1.0.1') and m['arch'] in ('amd64', 'arm64')):
     raise ValueError('Invalid AGH version/architecture')
 enabled = m.get('updates_enabled', False)
 if type(enabled) is not bool:
@@ -323,21 +325,27 @@ PY
 }
 
 agh_doh_probe() {
-    local url=$1 resolve=${2:-} directory result
+    local url=$1 resolve=${2:-} mode=${3:-external} directory result
+    local query=AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB
+    # Vendor's built-in healthcheck returns NODATA without contacting upstream.
+    [[ $mode != local ]] || query=AAABAAABAAAAAAAAC2hlYWx0aGNoZWNrC2FkZ3VhcmRob21lBHRlc3QAAAEAAQ
     directory=$(mktemp -d) || return 1
     local -a options=()
     [[ -z "$resolve" ]] || options+=(--resolve "$resolve")
     result=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 15 "${options[@]}" \
         -H 'Accept: application/dns-message' -D "$directory/headers" -o "$directory/body" -w '%{http_code}' \
-        "${url}?dns=AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB") || { rm -rf "$directory"; return 1; }
+        "${url}?dns=${query}") || { rm -rf "$directory"; return 1; }
     [[ "$result" == 200 ]] && grep -iqE '^Content-Type: application/dns-message\s*' "$directory/headers" &&
-        python3 - "$directory/body" <<'PY'
-import pathlib, struct, sys
+        python3 - "$directory/body" "$query" "$mode" <<'PY'
+import base64, pathlib, struct, sys
 packet = pathlib.Path(sys.argv[1]).read_bytes()
 if not (len(packet) >= 12):
     raise ValueError('Invalid AGH DNS response length')
 _, flags, questions, answers, _, _ = struct.unpack('!6H', packet[:12])
-if not (flags & 0x8000 and not flags & 15 and questions == 1 and answers > 0):
+query = base64.urlsafe_b64decode(sys.argv[2] + '=' * (-len(sys.argv[2]) % 4))
+local = sys.argv[3] == 'local'
+if not (packet[:2] == query[:2] and flags & 0x8000 and not flags & 0x020f and questions == 1
+        and (answers == 0 and packet[12:] == query[12:] if local else answers > 0)):
     raise ValueError('Invalid AGH successful DNS response')
 PY
     result=$?
@@ -346,10 +354,13 @@ PY
 }
 
 agh_dns_probe() {
-    python3 - "$AGH_DNS_PORT" <<'PY'
+    python3 - "$AGH_DNS_PORT" "${1:-external}" <<'PY'
 import secrets, socket, struct, sys
 ident = secrets.token_bytes(2)
-query = ident + bytes.fromhex('0100000100000000000003777777076578616d706c6503636f6d0000010001')
+local = sys.argv[2] == 'local'
+name = 'healthcheck.adguardhome.test' if local else 'www.example.com'
+query = ident + bytes.fromhex('01000001000000000000')
+query += b''.join(bytes([len(label)]) + label.encode() for label in name.split('.')) + bytes.fromhex('0000010001')
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     sock.settimeout(10)
     sock.connect(('127.0.0.1', int(sys.argv[1])))
@@ -358,7 +369,8 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
 if len(response) < 12 or response[:2] != ident:
     raise ValueError('Invalid AGH native DNS response')
 _, flags, questions, answers, _, _ = struct.unpack('!6H', response[:12])
-if not (flags & 0x8000 and not flags & 0x020f and questions == 1 and answers > 0):
+if not (flags & 0x8000 and not flags & 0x020f and questions == 1
+        and (answers == 0 and response[12:] == query[12:] if local else answers > 0)):
     raise ValueError('Invalid AGH native DNS result')
 PY
 }
@@ -370,10 +382,20 @@ agh_health() {
     [[ -f "$AGH_SNIPPET" && ! -L "$AGH_SNIPPET" ]] || return 1
     body=$(cat "$AGH_SNIPPET") || return 1
     [[ "$body" == "$expected" || "$body" == "$(agh_snippet pre-ip-headers)" || ( $AGH_DOH_PATH == dns-query && "$body" == "$(agh_snippet legacy)" ) ]] || return 1
-    agh_doh_probe "http://127.0.0.1:${AGH_WEB_PORT}/dns-query" || return 1
-    agh_doh_probe "https://${AGH_DOMAIN}/${AGH_DOH_PATH}" "${AGH_DOMAIN}:443:127.0.0.1" || return 1
+    agh_dns_probe local || return 1
+    agh_doh_probe "http://127.0.0.1:${AGH_WEB_PORT}/dns-query" "" local || return 1
+    agh_doh_probe "https://${AGH_DOMAIN}/${AGH_DOH_PATH}" "${AGH_DOMAIN}:443:127.0.0.1" local || return 1
     backend=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 15 "http://127.0.0.1:${AGH_WEB_PORT}/login.html") || return 1
     body=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 15 \
         --resolve "${AGH_DOMAIN}:443:127.0.0.1" "https://${AGH_DOMAIN}/${AGH_PATH}/login.html") || return 1
-    [[ "$body" == "$backend" && "$body" == *'<html'* && "$body" == *'src="login.'* ]]
+    [[ "$body" == "$backend" && "$body" == *'<html'* && "$body" == *'src="login.'* ]] || return 1
+    AGH_DNS_READY=yes
+    if ! agh_doh_probe "https://${AGH_DOMAIN}/${AGH_DOH_PATH}" "${AGH_DOMAIN}:443:127.0.0.1" 2>/dev/null; then
+        AGH_DNS_READY=no
+        if declare -F ui_text >/dev/null; then
+            printf '%s\n' "$(ui_text 'Warning: AdGuard Home is running, but external DNS resolution failed. Check upstream/bootstrap in the AGH panel.' 'Внимание: AdGuard Home работает, но внешнее DNS-разрешение не подтверждено. Проверьте upstream/bootstrap в панели AGH.')" >&2
+        else
+            printf '%s\n' 'Warning: AdGuard Home is running, but external DNS resolution failed. Check upstream/bootstrap in the AGH panel.' >&2
+        fi
+    fi
 }

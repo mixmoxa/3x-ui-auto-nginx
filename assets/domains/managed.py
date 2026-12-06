@@ -749,7 +749,10 @@ class Operation:
         current = self.discover(context, ignore_manifest)
         self.check('health', panel, reality)
         if context['features']['adguard']:
-            self.check('adguard')
+            if self.check('adguard').splitlines()[-1:] == ['no']:
+                print('Внимание: AdGuard Home работает, но внешний DNS не подтверждён. Проверьте upstream/bootstrap в панели AGH.'
+                      if os.environ.get('UI_LANG') == 'ru' else
+                      'Warning: AdGuard Home is running, but external DNS is unverified. Check upstream/bootstrap in the AGH panel.')
         if context['features']['amneziawg']:
             self.check('amneziawg')
         self.https_checks(current)

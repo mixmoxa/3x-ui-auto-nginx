@@ -78,7 +78,7 @@ Every confirmed bug must follow: **reproducing RED regression test → fix → s
 
 Fast regression (`nonroot`/`root`) uses fixtures, fault injection and negative paths. Real integration uses nginx, pinned/checksummed Xray from the verified 3x-ui baseline, the real private-state x-ui subscription backend and Mihomo. The integration suite downloads verified official binaries automatically; there are no silent missing-binary skips or repository secrets. For offline runs, `INTEGRATION_ARTIFACTS` may point to downloaded `x-ui.tar.gz`, `x-ui.sha256` and `mihomo.gz`, plus each `x-ui-linux-armv5/armv6/armv7.tar.gz` archive and its `.sha256` sidecar for the verified-baseline ARM checks; the same hash verification remains mandatory. All listeners and state stay local/temporary, and child processes have bounded cleanup. Most GitHub jobs have 25-minute deadlines; the full fresh-install Ubuntu 26.04 job has a 60-minute deadline, including three Change Domains operations with full Backup v3.
 
-Real services (`services`) runs on native `ubuntu-24.04` and `ubuntu-26.04` hosted runners. The existing service fixtures cover historical official AdGuard Home v0.107.79 and loopback DNS, nginx TLS DoH/admin, and Certbot HTTP-01 issuance/renewal against pinned Pebble v2.10.1 with validation enabled and local DNS. No public DNS, Let's Encrypt or secrets are used. Both native jobs also run the pinned official panel’s embedded AmneziaWG TCP/UDP, client export, restart and cryptographic-negative test; no kernel module or external VPN server is installed. `SERVICES_ARTIFACTS` can supply `agh.tar.gz`, `agh80.tar.gz` and `pebble.tar.gz` offline; the pinned hashes are still checked before execution. The same service suite also performs a real `.79 → .80` native updater/re-exec through nginx, retaining DNS, DoH, administrator access, ClientID, rewrite, data and the official signature file. Its TLS index fixture only controls the upstream announcement/download boundary; this process-level test does not claim native systemd recovery. Full Fresh separately exercises the historical released helpers, enablement, old-archive Restore, the actual systemd updater and signed `.80` Backup/Restore/Change Domains in the existing guest.
+Real services (`services`) runs on native `ubuntu-24.04` and `ubuntu-26.04` hosted runners. The existing service fixtures cover historical official AdGuard Home v0.107.79 and loopback DNS, nginx TLS DoH/admin, and Certbot HTTP-01 issuance/renewal against pinned Pebble v2.10.1 with validation enabled and local DNS. No public DNS, Let's Encrypt or secrets are used. Both native jobs also run the pinned official panel’s embedded AmneziaWG TCP/UDP, client export, restart and cryptographic-negative test; no kernel module or external VPN server is installed. `SERVICES_ARTIFACTS` can supply `agh.tar.gz`, `agh80.tar.gz`, `agh101.tar.gz` and `pebble.tar.gz` offline; the pinned hashes are still checked before execution. The same service suite also performs real `.79 → .80` and `.79 → 1.0.1` native updater/re-exec through nginx, retaining DNS, DoH, administrator access, ClientID, rewrite, data and the official signature file. Its TLS index fixture only controls the upstream announcement/download boundary; this process-level test does not claim native systemd recovery. Full Fresh separately exercises the historical released helpers, enablement, old-archive Restore, the actual systemd updater and signed `1.0.1` Backup/Restore/Change Domains in the existing guest.
 
 Enable the local release artifact cache with `mkdir -p ~/.cache/3x-ui-auto-nginx`.
 The same user can reuse downloads across test runs, branches and Git worktrees.
@@ -287,7 +287,17 @@ Promote upstream only in a separate reviewed PR: independently confirm all offic
 
 ## AdGuard Home maintenance
 
-Fresh installation pins official v0.107.80 and enables native web updates.
+Fresh installation pins official v1.0.1 and enables native web updates.
+Fresh defaults use Cloudflare/Google DoH and bootstrap 1.1.1.1/8.8.8.8.
+Mandatory local DNS/DoH health uses AGH's built-in `healthcheck.adguardhome.test`
+NODATA response; external DNS failure warns and preserves healthy integration.
+AGH 1.0.1 accepts the initial schema 34 and writes schema 35. The historical
+.79 updater fixture is seeded from the existing initial template, since .79
+cannot read schema 35; production does not downgrade or rewrite user YAML.
+Controlled positive CI still requires real domain resolution. Project Update
+preserves the AGH binary, initial metadata version and all user configuration.
+Native services exercise local health during SERVFAIL/REFUSED on .79, .80 and
+1.0.1, including real signed binaries and authenticated DNS/DoH/ClientID APIs.
 `--enable-agh-updates` is a separate maintenance entry point for recognized
 historical v0.107.79 installations; Installation remains a destructive rebuild.
 The migration refuses implicit `main`, takes both helpers from one exact
@@ -297,8 +307,8 @@ release command](docs/ADGUARD_UPDATES.md).
 
 Do not remove signature validation
 or execute an archived helper to make a new version pass Restore. Acceptance
-must distinguish a version notification from an actual upstream `.79 → .80`
-update/re-exec; require the final HEAD Full Fresh and native service results.
+must distinguish a version notification from an actual upstream `.79 → 1.0.1`
+update/re-exec in Full Fresh (the historical `.79 → .80` native services case remains); require the final HEAD Full Fresh and native service results.
 Future upstream format/API changes may require a separately reviewed fix.
 
 ## Public Git metadata

@@ -321,6 +321,36 @@ entrypoint
                             self.assertNotIn('completed',text)
                             self.assertNotIn('SUCCESS',text)
 
+    def test_final_info_rows_use_107_without_changing_other_styles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary)/'rows.sh'
+            script.write_text('source "'+str(ROOT/'x-ui-latest.sh')+'"\n'+"""
+msg_inf GLOBAL_INFO
+server_details_row '[i] Base OS' 'configured' inf 30
+server_details_row '[i] Long information' 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen' inf 30
+server_details_row '[✓] Ready' 'running' ok 30
+server_details_row '[!] Warning' 'check' warn 30
+server_details_row '[!] Error' 'broken' err 30
+""")
+            for env, colored in (({'TERM':'xterm-256color','NO_COLOR':None},True),
+                                 ({'TERM':'xterm','NO_COLOR':''},False),({'TERM':'dumb','NO_COLOR':None},False)):
+                code, text = tty_run(script, b'', env=env)
+                self.assertEqual(code,0,text)
+                plain = re.sub(r'\x1b\[[0-9;]*m','',text).replace('\r','')
+                self.assertIn('    [i] Base OS                   configured', plain)
+                self.assertTrue(all(len(line) <= 76 for line in plain.splitlines()))
+                self.assertIn('                                  nine ten eleven twelve thirteen fourteen\n                                  fifteen', plain)
+                if colored:
+                    self.assertIn('\x1b[1;38;5;167mGLOBAL_INFO',text)
+                    self.assertEqual(text.count('\x1b[1;38;5;107m'),4)
+                    for color in ('1;32','1;33','1;31'):
+                        self.assertIn('\x1b['+color+'m',text)
+                else:
+                    self.assertNotIn('\x1b[',text)
+            piped = subprocess.run(['bash',script],capture_output=True,text=True)
+            self.assertEqual(piped.returncode,0,piped.stderr)
+            self.assertNotIn('\x1b[',piped.stdout)
+
     def test_color_policy_and_ascii_sections(self):
         coral = '\x1b[38;5;167m'
         coral_bold = '\x1b[1;38;5;167m'

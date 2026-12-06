@@ -499,7 +499,14 @@ def fresh_acceptance(ref, group='all'):
         fresh_disk()
         phase = 'maximum-install'
         boot()
-        install('positive', ref)
+        (ROOT/'agh-dns-outage').touch()
+        try:
+            install('positive', ref)
+            phase = 'fresh-agh-external-outage'
+            invoke('checks.fresh_agh_external_outage()', 'fresh-agh-external-outage')
+        finally:
+            (ROOT/'agh-dns-outage').unlink(missing_ok=True)
+        phase = 'maximum-install'
         invoke('checks.installed()', 'installed')
         phase = 'manager-backup'
         invoke('checks.manager_backup()', 'manager-backup', 150, tty=True)
@@ -566,7 +573,11 @@ def fresh_acceptance(ref, group='all'):
         phase = 'update-after-cold-recovery'
         invoke('__import__("update").verify_cold_recovery()', 'cold-update-recovery', 240)
         phase = 'project-update'
-        invoke('__import__("update").project_update()', 'update', 1200, tty=True)
+        (ROOT/'agh-dns-outage').touch()
+        try:
+            invoke('__import__("update").project_update()', 'update', 1200, tty=True)
+        finally:
+            (ROOT/'agh-dns-outage').unlink(missing_ok=True)
         invoke('checks.installed()', 'installed')
         invoke('checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                'updated-transports', 300)

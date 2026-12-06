@@ -168,6 +168,18 @@ enable_agh_updates
                     self.assertNotIn('--no-check-update',(root/'etc/systemd/system/AdGuardHome.service').read_text())
                     self.assertFalse(list(root.glob('stage.*')), result.stdout+result.stderr)
 
+    def test_enablement_external_dns_failure_keeps_binary_yaml_and_service_state(self):
+        for active in (True, False):
+            fixture, run = self.enablement_fixture(active=active)
+            agh = fixture.root/'opt/AdGuardHome'
+            before = {name:(agh/name).read_bytes() for name in ('AdGuardHome','AdGuardHome.yaml')}
+            result = run(FAIL='dns-failed')
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertIn('upstream/bootstrap',result.stdout+result.stderr)
+            self.assertEqual({name:(agh/name).read_bytes() for name in before},before)
+            self.assertEqual((fixture.root/'active').exists(),active)
+            self.assertEqual(json.loads((agh/'managed.json').read_text())['version'],'v0.107.79')
+
     def test_enablement_file_failure_restores_only_touched_state(self):
         for active in (True, False):
             with self.subTest(active=active):
@@ -345,6 +357,36 @@ enable_agh_updates
                     self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                     self.assertEqual({path:path.read_bytes() for path in saved},saved)
                     self.assertEqual(hashlib.sha256(archive.read_bytes()).digest(),digest)
+                archive.unlink()
+
+    def test_80_and_101_backup_restore_preserve_initial_version_yaml_and_data(self):
+        import hashlib
+        f = self.fixture
+        trusted_script = f.script.read_text()
+        for version in ('v0.107.80', 'v1.0.1'):
+            with self.subTest(version=version):
+                self.install_fixture(doh_path='dns-AbCdEf123456')
+                binary = BINARY.replace('v0.107.79', version)
+                digest = hashlib.sha256(binary.encode()).hexdigest()
+                f.write('/opt/AdGuardHome/AdGuardHome', binary, 0o755)
+                f.write('/opt/AdGuardHome/AdGuardHome.sig', 'fixture-signature', 0o600)
+                f.write('/opt/AdGuardHome/AdGuardHome-public.gpg', 'fixture-key', 0o600)
+                f.script.write_text(trusted_script.replace(LEGACY_FIXTURE_BINARY_SHA, digest))
+                helper = f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
+                helper.write_text(helper.read_text().replace(LEGACY_FIXTURE_BINARY_SHA, digest))
+                metadata = f.path('/opt/AdGuardHome/managed.json')
+                metadata.write_text(json.dumps({**json.loads(metadata.read_text()), 'version':version}))
+                yaml = f.path('/opt/AdGuardHome/AdGuardHome.yaml')
+                yaml.write_text(yaml.read_text()+'  # custom YAML preserved\ndns_user_fixture: preserved\n')
+                paths = (metadata, yaml, f.path('/opt/AdGuardHome/AdGuardHome'), f.path('/opt/AdGuardHome/data/querylog.json'))
+                expected = {p:p.read_bytes() for p in paths}
+                archive = f.backup()
+                with tarfile.open(archive) as saved:
+                    self.assertEqual(json.load(saved.extractfile('meta.json'))['adguard_version'],version)
+                f.path('/opt/AdGuardHome/data/querylog.json').write_text('changed')
+                result = f.run_tool('restore',archive)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertEqual({p:p.read_bytes() for p in paths},expected)
                 archive.unlink()
 
     def test_absent_metadata_and_restore_remove_target_adguard(self):
