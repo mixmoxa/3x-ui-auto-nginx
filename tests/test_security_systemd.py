@@ -337,7 +337,8 @@ apt_system() {
             root=Path(directory);db=root/'x-ui.db'
             with sqlite3.connect(db) as conn:conn.execute('CREATE TABLE inbounds (protocol,tag,port,enable,listen)')
             code='set -Eeuo pipefail; die() { echo "$*" >&2; exit 1; }; warn() { echo "$*" >&2; };\n'
-            for name in ('snapshot_restore_firewall','restore_firewall','recover_restore_firewall',
+            for name in ('restore_snapshot_digest','restore_effect_digest','arm_restore_effect',
+                         'snapshot_restore_firewall','restore_firewall','recover_restore_firewall',
                          'snapshot_restore_sysctl','recover_restore_sysctl'):
                 code+=function(name,source)+'\n'
             def apply(command,rollback):
