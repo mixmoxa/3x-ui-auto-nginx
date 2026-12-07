@@ -2444,11 +2444,20 @@ read_restore_phase() {
     ROLLBACK_DIR="$BACKUP_STORE/$name"
 }
 
-# Side effects added during replacement have their own existing before-images.
-# Make each before-image durable before arming its marker and changing live state.
+restore_effect_digest() {
+    case "$1" in
+        cron) restore_snapshot_digest cron.before cron.after ;;
+        sysctl) restore_snapshot_digest sysctl.before ;;
+        ufw) restore_snapshot_digest ufw.state ufw ;;
+    esac
+}
+
+# Make the existing before-image and its checksum durable before arming the marker.
 arm_restore_effect() {
-    sync -f -- "$ROLLBACK_DIR" &&
-        touch "$ROLLBACK_DIR/$1.changed" &&
+    local effect=$1
+    restore_effect_digest "$effect" > "$ROLLBACK_DIR/$effect.tmp" &&
+        sync -f -- "$ROLLBACK_DIR" &&
+        mv -fT -- "$ROLLBACK_DIR/$effect.tmp" "$ROLLBACK_DIR/$effect.changed" &&
         sync -f -- "$ROLLBACK_DIR"
 }
 
@@ -2558,8 +2567,8 @@ snapshot_restore_target() {
 
 restore_snapshot_digest() {
     # Stream the existing snapshot to verify contents and absence, without saving another copy.
-    tar --sort=name --format=gnu --numeric-owner -C "$ROLLBACK_DIR" -cf - \
-        files acme-parent-acme acme-parent-.well-known | sha256sum
+    (( $# )) || set -- files acme-parent-acme acme-parent-.well-known
+    tar --sort=name --format=gnu --numeric-owner -C "$ROLLBACK_DIR" -cf - "$@" | sha256sum
 }
 
 verify_restore_snapshot() {
@@ -2567,10 +2576,17 @@ verify_restore_snapshot() {
         { warn "Restore rollback snapshot missing or unsafe: $ROLLBACK_DIR"; return 1; }
     [[ -f "$ROLLBACK_DIR/ready" && $(cat -- "$ROLLBACK_DIR/ready") == complete ]] ||
         { warn "Restore rollback snapshot incomplete: $ROLLBACK_DIR/ready"; return 1; }
-    local digest
+    local digest effect marker
     digest=$(restore_snapshot_digest 2>/dev/null) &&
         [[ -f "$ROLLBACK_DIR/snapshot.sha256" && "$digest" == "$(cat -- "$ROLLBACK_DIR/snapshot.sha256")" ]] ||
         { warn "Restore rollback snapshot failed integrity check: $ROLLBACK_DIR"; return 1; }
+    for effect in cron sysctl ufw; do
+        marker="$ROLLBACK_DIR/$effect.changed"
+        [[ -e "$marker" || -L "$marker" ]] || continue
+        digest=$(restore_effect_digest "$effect" 2>/dev/null) &&
+            [[ -f "$marker" && ! -L "$marker" && "$digest" == "$(cat -- "$marker")" ]] ||
+            { warn "Restore rollback $effect data failed integrity check: $marker"; return 1; }
+    done
 }
 
 verify_restored_path() {

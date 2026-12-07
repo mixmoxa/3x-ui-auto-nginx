@@ -1500,6 +1500,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         ):
             with self.subTest(message=message):
                 moved = damage.with_name(damage.name+'.saved')
+                parent_times = damage.parent.stat()
                 damage.rename(moved)
                 if damage == previous_file:
                     damage.write_bytes(b'corrupted fixture')
@@ -1512,6 +1513,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 self.assertTrue(moved.exists())
                 self.assertFalse(self.path('/etc/x-ui/x-ui.db').exists())
                 moved.replace(damage)
+                os.utime(damage.parent, ns=(parent_times.st_atime_ns, parent_times.st_mtime_ns))
         failed = self.run_tool('restore', archive, FAIL_TIMER_OPERATION='start')
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('Cannot verify certbot.timer is active', failed.stderr)
@@ -2763,7 +2765,15 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 if failure:
                     recovery=next(f.path('/var/backups/x-ui').glob('.rollback-*'))
                     self.assertEqual(stat.S_IMODE(recovery.stat().st_mode),0o700)
-                    self.assertEqual((recovery/'ufw/user.rules').read_bytes(),original['user.rules'][0])
+                    saved = recovery/'ufw/user.rules'
+                    self.assertEqual(saved.read_bytes(), original['user.rules'][0])
+                    saved.rename(recovery/'user.rules.damaged-fixture')
+                    retried = f.run_tool('backup', UFW_STATE=state)
+                    self.assertNotEqual(retried.returncode, 0)
+                    self.assertIn('ufw data failed integrity check', retried.stderr)
+                    self.assertIn('Changes are blocked', retried.stderr)
+                    self.assertEqual(f.path('/etc/ufw/user.rules').read_bytes(), original['user.rules'][0])
+                    self.assertTrue((recovery.parent/'.restore-pending').exists())
                 self.assertNotIn('Restore completed successfully',result.stdout)
 
     def test_rollback_restores_only_its_legacy_cron_edit_and_detects_conflict(self):
