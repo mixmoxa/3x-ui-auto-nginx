@@ -1949,6 +1949,14 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 self.assertFalse(config.exists())
         failed = self.run_tool('restore', archive, FAIL_SYSCTL='1')
         self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('Automatic rollback could not be verified', failed.stderr)
+        self.assertEqual(self.path(key).read_text(), '7680\n')
+        self.assertFalse(config.exists())
+
+        recovery = self.run_tool('restore', archive, FAIL_CONNTRACK_WRITE='1')
+        self.assertNotEqual(recovery.returncode, 0)
+        self.assertIn('Interrupted Restore recovery completed and verified', recovery.stderr)
+        self.assertNotIn('Restore completed successfully.', recovery.stdout)
         self.assertEqual(self.path(key).read_text(), '7680\n')
         self.assertFalse(config.exists())
 

@@ -1332,7 +1332,7 @@ manager_menu
 
     def test_pending_restore_blocks_all_locked_manager_changes(self):
         store = self.f.path('/var/backups/x-ui')
-        store.mkdir(mode=0o700)
+        store.mkdir(mode=0o700, parents=True)
         pending = store / '.restore-pending'
         pending.write_text('invalid journal fixture\n')
         pending.chmod(0o600)
