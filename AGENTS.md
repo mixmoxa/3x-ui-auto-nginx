@@ -8,65 +8,66 @@ Do not edit AGENTS.md or CLAUDE.md unless the owner's task says so.
 - A tool for ONE administrator on THEIR OWN VPS. Not a multi-user service. Not military data.
 - A Backup archive is created and restored by the same administrator: it is a TRUSTED input.
   Detect corruption, wrong OS or wrong architecture. Do not defend against a hostile archive author.
-- The goal is: it works, and it is easy to maintain. Fewer lines beat more checks.
+- The goal is a tool that works reliably and is easy to maintain.
 
-## 2. Simplicity rules (highest priority, above "be careful")
+## 2. Simplicity rules
 
-1. Before adding code ask: can I delete or simplify instead? A PR that only removes
-   redundant checks is a valid PR.
-2. A new check, guard, validation or fail-closed branch is allowed ONLY for a defect
-   reproduced on a real case or a fixture (RED test), cited in the PR.
-   "It could theoretically happen" is not a reason.
+1. Choose the least complex reliable solution that fully meets the agreed task.
+   Judge complexity by behavior, clarity and maintenance cost. Mandatory safety and data
+   preservation guarantees take precedence. Consider deleting redundant code before adding code.
+2. For a new check, validation, guard or fail-closed branch, cite the concrete scenario,
+   its consequences and why existing safeguards are insufficient in the PR. The basis
+   must be a reproduced defect, a necessary condition for an agreed feature or a specific
+   material risk. Generic warnings are insufficient. Do not duplicate adequate safeguards.
 3. Whose data is it?
    - OWN data (created by this project): validate as needed.
    - FOREIGN data (other software on the VPS: Telegram Web Proxy Manager, the admin's own
-     certificates, nginx rules, hooks): NEVER block the operation. Recognize by name or marker,
-     then skip or exclude. No byte-exact comparison of foreign generated output.
-     No pinned digests of foreign files.
+     certificates, nginx rules, hooks): preserve it unless authorized to change it.
+     Exclude it from managed operations using established ownership. Do not require it to
+     match project templates, exact bytes or pinned digests. If managed and foreign data cannot
+     be safely separated, stop the affected operation and explain the specific reason.
 4. One failure = one specific message: which check, which file, which value.
    No generic "incomplete / changed / shared" text covering many checks.
 5. One source of truth. Do not create a second copy of a contract (renderer, list of
    versions, expected config text). If a second copy already exists, prefer removing it.
 6. No hash or version pins of this project's own files inside this project's own code.
 7. No new compatibility layers for old archive or config formats without the owner's approval.
-8. If two PRs in a row fixed the same function, STOP. Do not write a third patch.
-   Report that the mechanism itself should be simplified and propose a deletion.
-9. If a diff adds more lines than it removes, explain why in the report.
+8. For recurring failures, find the cause and assess whether the mechanism can be simplified.
+   A justified targeted fix is allowed. PR count alone does not justify refactoring or deletion.
+9. Explain significant added complexity, new dependencies, new state and new safeguards
+   in the report regardless of diff size.
+10. Failure of optional diagnostics must leave healthy, independent functionality working.
+    Do not hide, downgrade to a warning or bypass a mandatory check failure without separate
+    approval to change the contract.
 
 ## 3. Keep (these protect real data, do not remove)
 
 - Secrets (panel credentials, client UUIDs, keys, tokens, subscription URLs, Backup contents)
   never go to logs, argv, commits, PR text or screenshots. The repository is public.
+- Preserve data, SSH access and working proxies.
 - Private files stay private (0600 / 0700, root-owned).
 - Backup archive integrity, SQLite quick_check, nginx -t before replacing config,
   restoring previous service states on failure, minimal tar path hygiene (no "..", no absolute paths).
 - Installation is destructive: never run it on the development machine.
 - Never touch a production VPS.
+- Do not change architecture contracts without the owner's approval.
 
 ## 4. Workflow
 
 - Work only from the owner's task: Goal / Context / Do / Do NOT / Criterion / Report.
   Do not widen scope. If the task seems to need more, say so in the report instead of doing it.
-- Feature branch, focused PR, created as Draft. Local git identity (not global):
-  user.name=xPROMSx, user.email=102687702+xPROMSx@users.noreply.github.com.
-  Verify author and committer of every new commit.
-- Commit messages and PR text contain no Co-Authored-By, Claude-Session or "Generated with" lines
-  (the repository is public). If the platform adds them by default, remove them; this rule
-  overrides the default. Re-read the PR description after creating it.
-- Mark the PR Ready for review only after the final commit is pushed and local checks pass.
+- Use a feature branch and open a focused Draft PR. Follow the
+  [Git identity and public metadata rules](CONTRIBUTING.md#public-git-metadata).
+- Follow the [PR readiness rules](CONTRIBUTING.md#development) and the task's completion criteria.
 - NEVER, without explicit owner permission: merge, create tags or releases, run Prepare Release,
   change GitHub settings or rulesets, force-push, rewrite history, operate any VPS.
-- Bug fix: reproducing RED test -> minimal fix -> same test GREEN -> full suite GREEN.
-  Do not weaken assertions, add retries or skip tests to get green.
+- Use RED/GREEN for bug fixes and choose local checks in proportion to the change.
+  Follow [Required checks](CONTRIBUTING.md#required-checks) for regression coverage,
+  the test runner and all required CI checks on the final HEAD.
 - When removing a check, remove only the tests that assert the removed behaviour, and list them
   (names and why) in the report. Keep every other test green.
-- Tests: run through tests/run_ci.py only (never unittest discover). Register every new test class
-  and run --check-completeness. Exact commands are in CONTRIBUTING.md.
-- CI, required checks and protected job names: see CONTRIBUTING.md.
-- Changes to tests and workflows always run full CI.
-- Report honestly: exact HEAD, CI state per job as PASS / FAIL / IN PROGRESS / NOT RUN,
-  what was read, what was not, which test level the change needs
-  (0: CI only; 1: one command on a ready test server; 2: full clean-VPS test).
+- Report the exact HEAD, actual CI status per job (PASS / FAIL / IN PROGRESS / NOT RUN / BLOCKED),
+  what was read or left unread and the applicable [acceptance level](CONTRIBUTING.md#acceptance-levels).
 
 ## 5. Project facts that must not drift
 
