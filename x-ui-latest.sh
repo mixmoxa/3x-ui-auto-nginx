@@ -3725,7 +3725,32 @@ acquire_stack_lock() {
                 esac ;;
         esac
     done
+    local pending=/var/backups/x-ui/.restore-pending
+    [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
+
+recover_pending_restore() (
+    local pending=$1 helper=/usr/local/bin/x-ui-backup stage=''
+    trap '[[ -z "$stage" ]] || rm -rf -- "$stage"' EXIT
+    if ! { backup_helper_path_safe &&
+        [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 &&
+           $(bash "$helper" capabilities recover-restore) == restore-recovery:1 ]]; }; then
+        if pin_project_source && stage=$(mktemp -d /run/xui-restore-recovery.XXXXXXXX) &&
+            curl -q -fsSL --connect-timeout 10 --max-time 30 "$GITHUB_RAW/assets/backup/x-ui-backup.sh" -o "$stage/x-ui-backup.sh" &&
+            bash -n "$stage/x-ui-backup.sh" &&
+            [[ $(bash "$stage/x-ui-backup.sh" capabilities recover-restore) == restore-recovery:1 ]]; then
+            helper="$stage/x-ui-backup.sh"
+        else
+            msg_err "$(ui_text 'Restore recovery helper unavailable. Changes are blocked. Keep the journal %s and rollback snapshot. Retry from SSH with the current manager.' 'Компонент восстановления Restore недоступен. Изменения заблокированы. Сохраните журнал %s и снимок отката. Повторите попытку из SSH с актуальным менеджером.' "$pending")" >&2
+            exit 1
+        fi
+    fi
+    if XUI_RESTORE_LANG="$UI_LANG" bash "$helper" recover-restore; then
+        msg_warn "$(ui_text 'Run the requested command again.' 'Запустите нужную команду повторно.')" >&2
+    fi
+    # The original stack operation must be requested again after recovery.
+    exit 1
+)
 
 main() {
     local INSTALL_ACME_ACCOUNT=''
@@ -4206,11 +4231,11 @@ select_backup_archive() {
 }
 
 backup_action() (
+    if [[ "$1" == list ]]; then backup_list; exit $?; fi
     acquire_stack_lock || exit $?
     recover_domain_operation || exit $?
     local action=$1 archive answer apt=n ufw=n RESTORE_SECURITY_DIR='' restore_warning='' selection=0
     trap '[[ -z "$RESTORE_SECURITY_DIR" ]] || rm -rf -- "$RESTORE_SECURITY_DIR"' EXIT
-    if [[ "$action" == list ]]; then backup_list; exit $?; fi
     prepare_backup_helper || exit 1
     if [[ "$action" == backup ]]; then
         local result
@@ -4396,10 +4421,7 @@ restore_clients_action() (
     IFS= read -r answer || exit 0
     case "$answer" in ''|Y|y) ;; *) exit 0 ;; esac
 
-    if ! acquire_stack_lock; then
-        ui_text '  FAILED — cannot acquire the stack lock.\n' '  FAILED — не удалось получить блокировку стека.\n'
-        exit 1
-    fi
+    acquire_stack_lock || exit $?
     if ! no_pending_domain_operation; then
         ui_text '  FAILED — finish Change Domains recovery first.\n' '  FAILED — сначала завершите восстановление после смены доменов.\n'
         exit 1
@@ -5226,6 +5248,8 @@ update_fail() {
 update_action() (
     (( EUID == 0 )) || { update_fail "$(ui_text 'Run Update as root.' 'Запустите обновление от root.')"; exit 1; }
     local manifest=/etc/x-ui/auto-nginx-managed.json answer base=/var/lib/3x-ui-auto-nginx stage status=0
+    # The worker takes its own fd 9 under systemd and checks again before applying.
+    (acquire_stack_lock) || exit $?
     if [[ -L "$base/update/source" ]] && python3 -I -c '
 import json, sys
 with open(sys.argv[1]) as file:

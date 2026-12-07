@@ -6,6 +6,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import signal
 import sqlite3
 import subprocess
 import tempfile
@@ -60,6 +61,53 @@ class Manager(unittest.TestCase):
             env={**os.environ, 'LC_ALL': 'C', 'TERM': 'xterm'}, capture_output=True, text=True, check=True)
         lines = result.stdout.splitlines()
         self.assertEqual(lines, ['  ' + ' '.join(words[:9]), '  ' + words[9], '  ' + words[10]])
+
+    def test_interrupted_restore_recovers_services_before_next_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = (ROOT/'assets/backup/x-ui-backup.sh').read_text()
+            source = source.replace('/var/backups/x-ui', str(root/'backups'))
+            source = source.replace('/var/lib/3x-ui-auto-nginx', str(root/'state'))
+            script = root/'backup.sh'
+            script.write_text(source)
+            store = root/'backups'
+            store.mkdir(mode=0o700)
+            (root/'timer').write_text('active\n')
+            lock = source.split('acquire_stack_lock() {', 1)[1].split('\n}', 1)[0]
+            guard = lock[lock.rindex('    local pending='):]
+            fixture = 'source "$1"; require_root() { :; }; acquire_stack_lock() {\n' + guard + '\n}\n'
+            fixture += r"""
+systemctl() {
+    case "$1:${*: -1}" in
+        is-active:certbot.timer)
+            if [[ $2 != --quiet ]]; then cat "$FIXTURE/timer"; fi
+            [[ $(cat "$FIXTURE/timer") == active ]] ;;
+        is-active:*) [[ $2 == --quiet ]] || printf 'inactive\n'; return 3 ;;
+        is-enabled:*) return 1 ;;
+        start:certbot.timer) printf 'active\n' > "$FIXTURE/timer" ;;
+        stop:certbot.timer) printf 'inactive\n' > "$FIXTURE/timer"; kill -KILL "$BASHPID" ;;
+        *) return 1 ;;
+    esac
+}
+cmd_restore() { save_restore_services; pause_certbot_timer; }
+cmd_backup() { touch "$FIXTURE/backup-started"; }
+main "$2"
+"""
+            def invoke(command):
+                return subprocess.run(['bash', '-c', fixture, 'fixture', str(script), command],
+                                      env={**os.environ, 'FIXTURE': temporary},
+                                      capture_output=True, text=True, timeout=15)
+            interrupted = invoke('restore')
+            self.assertEqual(interrupted.returncode, -signal.SIGKILL, interrupted.stderr)
+            self.assertEqual((root/'timer').read_text(), 'inactive\n')
+
+            recovered = invoke('backup')
+            self.assertEqual((root/'timer').read_text(), 'active\n', recovered.stderr)
+            self.assertNotEqual(recovered.returncode, 0)
+            self.assertFalse((root/'backup-started').exists())
+            self.assertIn('Run the requested command again', recovered.stderr)
+            self.assertEqual(invoke('backup').returncode, 0)
+            self.assertTrue((root/'backup-started').exists())
 
     def test_server_details_requires_root_in_both_languages(self):
         for language, expected in (('1', 'Root required'), ('2', 'Нужен root')):
@@ -1281,6 +1329,51 @@ manager_menu
         from test_personal_backup import function
         lock=function('acquire_stack_lock').replace('/run/3x-ui-auto-nginx',str(self.f.root)+'/run/3x-ui-auto-nginx')
         return lock+'\n'+tail
+
+    def test_pending_restore_blocks_all_locked_manager_changes(self):
+        store = self.f.path('/var/backups/x-ui')
+        store.mkdir(mode=0o700)
+        pending = store / '.restore-pending'
+        pending.write_text('invalid journal fixture\n')
+        pending.chmod(0o600)
+        helper = self.f.path('/usr/local/bin/x-ui-backup')
+        helper.parent.mkdir(parents=True)
+        helper.write_bytes(self.f.script.read_bytes())
+        helper.chmod(0o755)
+        manager = self.f.root/'manager.sh'
+        source = (ROOT/'x-ui-latest.sh').read_text()
+        source = source.replace('/run/3x-ui-auto-nginx', str(self.f.root/'run/3x-ui-auto-nginx'))
+        source = source.replace('/usr/local/bin/x-ui-backup', str(helper))
+        source = source.replace('/usr/local/bin;', str(helper.parent)+';')
+        source = source.replace('/usr/local ', str(helper.parent.parent)+' ')
+        source = source.replace('/var/backups/x-ui', str(store))
+        manager.write_text(source)
+        shell = r"""
+source "$1"
+prepare_backup_helper() { echo MUTATED; }
+check_os() { echo MUTATED; }
+pin_project_source() { echo MUTATED; return 1; }
+case "$2" in
+    backup|restore|list) backup_action "$2" ;;
+    update) update_action ;;
+    domains) change_domains_action ;;
+    install) run_installation -install y ;;
+    agh) enable_agh_updates ;;
+esac
+"""
+        for command in ('backup', 'restore', 'update', 'domains', 'install', 'agh', 'list'):
+            with self.subTest(command=command):
+                result = subprocess.run(['bash', '-c', shell, 'fixture', str(manager), command],
+                                        env=self.f.env, text=True, capture_output=True, timeout=15)
+                self.assertNotIn('MUTATED', result.stdout)
+                if command == 'list':
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn('Invalid or unreadable Restore journal', result.stderr)
+                    self.assertIn(str(pending), result.stderr)
+                    self.assertIn('Changes are blocked', result.stderr)
+                self.assertEqual(pending.read_text(), 'invalid journal fixture\n')
 
     def test_real_concurrent_operation_pairs_and_nested_ownership(self):
         import itertools,signal

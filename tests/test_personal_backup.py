@@ -12,6 +12,7 @@ import pwd
 from pathlib import Path
 import re
 import shutil
+import signal
 import sqlite3
 import stat
 import subprocess
@@ -1407,6 +1408,126 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertEqual(json.loads((self.root / 'services.json').read_text())['x-ui'], 'active')
         self.assertEqual(self.run_tool('list').returncode, 0)
 
+    def test_interrupted_restore_replays_each_durable_phase(self):
+        for phase in ('snapshot-incomplete', 'snapshot-ready', 'replacing', 'rolling-back', 'committed'):
+            with self.subTest(phase=phase):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive = f.backup()
+                store = f.path('/var/backups/x-ui')
+                pending = store / '.restore-pending'
+                database = f.path('/etc/x-ui/x-ui.db')
+                with sqlite3.connect(database) as db:
+                    db.execute("INSERT INTO settings VALUES ('restore-crash', 'previous')")
+                previous = database.read_bytes()
+                identity = database.stat().st_ino
+                states = f.root / 'services.json'
+                enabled = f.root / 'enabled.json'
+                states.write_text(json.dumps(dict(json.loads(states.read_text()), **{'x-ui': 'inactive'})))
+                enabled.write_text(json.dumps(dict(json.loads(enabled.read_text()), **{'mtr-backend': False})))
+                old_states, old_enabled = map(lambda path: json.loads(path.read_text()), (states, enabled))
+                source = f.script.read_text()
+                anchors = {
+                    'snapshot-incomplete': '    mkdir "$ROLLBACK_DIR/files" || die',
+                    'snapshot-ready': '    write_restore_phase replacing || die',
+                    'replacing': '        mkdir -p "$(dirname "$path")"\n        if [[ -e "$source" ]]; then',
+                    'committed': '    finish_committed_restore "$BACKUP_STORE/.restore-pending" || {',
+                }
+                anchor = anchors['replacing' if phase == 'rolling-back' else phase]
+                self.assertEqual(source.count(anchor), 1)
+                f.script.write_text(source.replace(anchor, '        kill -KILL "$BASHPID"\n' + anchor, 1))
+                interrupted = f.run_tool('restore', archive)
+                self.assertEqual(interrupted.returncode, -signal.SIGKILL, interrupted.stderr + interrupted.stdout)
+                self.assertEqual(pending.stat().st_mode & 0o777, 0o600)
+                saved_phase, rollback = pending.read_text().splitlines()[0].split()
+                self.assertEqual(saved_phase, 'services' if phase.startswith('snapshot-') else
+                                 'committed' if phase == 'committed' else 'replacing')
+                snapshot = store / rollback
+                self.assertEqual(snapshot.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((snapshot/'ready').exists(), phase != 'snapshot-incomplete')
+                if phase in ('replacing', 'rolling-back'):
+                    self.assertFalse(database.exists())
+                if phase == 'rolling-back':
+                    anchor = '        verify_restored_path "$path" ||'
+                    f.script.write_text(source.replace(anchor, '        kill -KILL "$$" "$BASHPID"\n' + anchor, 1))
+                    interrupted_again = f.run_tool('backup')
+                    self.assertEqual(interrupted_again.returncode, -signal.SIGKILL, interrupted_again.stderr)
+                    self.assertTrue(pending.read_text().startswith('rolling-back '))
+                    self.assertEqual(database.read_bytes(), previous)
+                    self.assertTrue((snapshot/'ready').is_file())
+                f.script.write_text(source)
+                (f.root/'commands').write_text('')
+                recovered = f.run_tool('backup')
+                self.assertNotEqual(recovered.returncode, 0)
+                self.assertIn('Interrupted Restore recovery completed and verified', recovered.stderr)
+                self.assertNotIn('Backup completed', recovered.stdout)
+                self.assertFalse(pending.exists())
+                self.assertFalse(snapshot.exists())
+                if phase == 'committed':
+                    kept, = store.glob('.previous-*')
+                    self.assertEqual((kept / f.member('/etc/x-ui/x-ui.db')).read_bytes(), previous)
+                    with sqlite3.connect(database) as db:
+                        self.assertIsNone(db.execute("SELECT value FROM settings WHERE key='restore-crash'").fetchone())
+                else:
+                    self.assertEqual(database.read_bytes(), previous)
+                    if phase.startswith('snapshot-'):
+                        self.assertEqual(database.stat().st_ino, identity)
+                    actual_states, actual_enabled = map(lambda path: json.loads(path.read_text()), (states, enabled))
+                    self.assertEqual(actual_states, old_states)
+                    self.assertEqual(actual_enabled, old_enabled)
+                    self.assertNotIn(['systemctl', 'start', 'x-ui'], f.commands())
+
+    def test_interrupted_restore_retains_unverified_recovery_materials(self):
+        archive = self.backup()
+        source = self.script.read_text()
+        store = self.path('/var/backups/x-ui')
+        pending = store / '.restore-pending'
+        anchor = '        mkdir -p "$(dirname "$path")"\n        if [[ -e "$source" ]]; then'
+        self.assertEqual(source.count(anchor), 1)
+        self.script.write_text(source.replace(anchor, '        kill -KILL "$BASHPID"\n' + anchor, 1))
+        interrupted = self.run_tool('restore', archive)
+        self.assertEqual(interrupted.returncode, -signal.SIGKILL, interrupted.stderr + interrupted.stdout)
+        self.script.write_text(source)
+        original = pending.read_bytes()
+        snapshot, = store.glob('.rollback-*')
+        ready = snapshot/'ready'
+        previous_file = snapshot / self.member('/etc/x-ui/x-ui.db')
+        for command, damage, message in (
+            (('backup',), ready, 'snapshot incomplete'),
+            (('restore', archive), snapshot, 'snapshot missing or unsafe'),
+            (('backup',), previous_file, 'snapshot failed integrity check'),
+        ):
+            with self.subTest(message=message):
+                moved = damage.with_name(damage.name+'.saved')
+                damage.rename(moved)
+                if damage == previous_file:
+                    damage.write_bytes(b'corrupted fixture')
+                result = self.run_tool(*command)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertIn('Changes are blocked', result.stderr)
+                self.assertIn(str(snapshot), result.stderr)
+                self.assertEqual(pending.read_bytes(), original)
+                self.assertTrue(moved.exists())
+                self.assertFalse(self.path('/etc/x-ui/x-ui.db').exists())
+                moved.replace(damage)
+        failed = self.run_tool('restore', archive, FAIL_TIMER_OPERATION='start')
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('Cannot verify certbot.timer is active', failed.stderr)
+        self.assertIn('Changes are blocked', failed.stderr)
+        self.assertTrue(pending.read_text().startswith('rolling-back '))
+        self.assertTrue(ready.is_file())
+        self.assertTrue(previous_file.is_file())
+        for args in (('list',), ('inspect', archive)):
+            result = self.run_tool(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        resumed = self.run_tool('backup')
+        self.assertNotEqual(resumed.returncode, 0)
+        self.assertIn('Interrupted Restore recovery completed and verified', resumed.stderr)
+        self.assertFalse(pending.exists())
+        self.assertFalse(snapshot.exists())
+
     def test_same_host_restore_keeps_existing_cutover_snapshots(self):
         archive = self.backup()
         database = self.path('/etc/x-ui/x-ui.db')
@@ -1418,6 +1539,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 db.execute("INSERT INTO settings(key,value) VALUES('restore-fixture',?)", (value,))
             result = self.run_tool('restore', archive)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertFalse((store / '.restore-pending').exists())
             kept, = set(store.glob('.previous-*')) - previous
             previous.add(kept)
             self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
@@ -1586,6 +1708,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         cases.append((unsafe_location, {}))
         marker = self.path('/etc/x-ui/preserved')
         marker.write_text('untouched')
+        pending = self.path('/var/backups/x-ui/.restore-pending')
         for file, meta in cases:
             with self.subTest(metadata=meta, file=file.name):
                 (self.root / 'commands').write_text('')
@@ -1593,11 +1716,13 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 result = self.run_tool('restore', candidate)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(marker.read_text(), 'untouched')
+                self.assertFalse(pending.exists())
                 self.assertFalse(any(c[:2] == ['systemctl', 'stop'] or c[0] == 'apt-get' for c in self.commands()))
         bad_db = self.changed_archive(archive, db=b'corrupt')
         result = self.run_tool('restore', bad_db)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(marker.read_text(), 'untouched')
+        self.assertFalse(pending.exists())
 
     def test_archive_paths_and_links_are_validated(self):
         archive = self.backup()
