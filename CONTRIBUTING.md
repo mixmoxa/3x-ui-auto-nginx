@@ -4,13 +4,17 @@
 
 `main` is the maintained production line. Create `feat/*`, `fix/*`, `docs/*` or `chore/*` branches and open pull requests against `main`. Upstream is a reference source; do not automatically synchronize it.
 
-Create all new PRs as **Draft**. The agent may mark its own PR **Ready for review** when implementation is complete, the final commit is pushed, necessary local checks pass, and no further changes are planned. Do not wait for long-running GitHub CI first: Full Fresh already starts automatically on every push. Waiting for Full Fresh in the working session is unnecessary; report the exact HEAD and actual **PASS**, **FAIL**, **IN PROGRESS** or **NOT RUN** states at handoff. Switching Draft to Ready does not start a new Full Fresh run. If another commit is needed, push it; no Draft round-trip is required. This permission does not authorize merge, actual tags/releases, Prepare Release dispatch, publication, Settings/Rulesets changes or VPS operations.
+Create all new PRs as **Draft**. Unless the task requires keeping the PR in Draft, the agent may mark its own PR **Ready for review** when implementation is complete, the final commit is pushed, necessary local checks pass, and no further changes are planned. Hosted CI may still be running. Switching Draft to Ready does not start a new Full Fresh run. If another commit is needed, push it; no Draft round-trip is required.
+
+Task completion follows the agreed criteria. If the task requires successful hosted CI, wait for those results on the final HEAD before reporting completion. Merge requires explicit owner permission. Review readiness authorizes no tags or releases, Prepare Release dispatch, publication, Settings/Rulesets changes or VPS operations.
 
 Review product wording with the maintainer in Russian (`README.md`) first, then adapt all seven languages; Russian is the default GitHub landing page (`README.md`), and the full English adaptation is in `README_EN.md`. `README_RU.md` preserves older Russian links. Preserve exact commands, safety warnings and upstream attribution in every full translation. The maintainer has adopted `GPL-3.0-only` for original xPROMSx developments and changes. Follow the partial scope in `LICENSE` and `THIRD_PARTY_NOTICES.md`; do not claim permission to relicense inherited material. Additional attribution terms (GPL-3.0 section 7) are in docs/NOTICE.md; keep them in every document and installer screen that carries the credit.
 
 ## Required checks
 
-The required checks are defined in the repository Rulesets on GitHub.
+The repository Rulesets on GitHub define the required checks for the final HEAD.
+Changes to tests or workflows require full hosted CI. Eligible changes use
+[documentation-only CI](#documentation-only-ci).
 
 The ordinary checks retain their unique names and run for pushes to `main`,
 pull requests targeting `main`, and manual `workflow_dispatch`. Full Fresh runs
@@ -23,7 +27,13 @@ decision and the failed jobs. PR runs receive no automatic retries.
 For a confirmed temporary infrastructure failure, rerun only the failed jobs
 on the current PR head SHA. Fix a reproducible defect before running it again.
 
-Reproduce the full suites on a disposable Ubuntu 24.04 test environment:
+Choose local checks in proportion to the changed behavior, affected contracts and
+specific risks. Run broader local suites or Full Fresh locally when justified or
+required by the contract. Repeat a passed check only when the candidate or a relevant
+dependency changes, the contract requires it, or a specific concern puts the result
+in doubt.
+
+To reproduce the full suites when needed, use a disposable Ubuntu 24.04 test environment:
 
 ```bash
 sudo apt-get update
@@ -40,13 +50,14 @@ NGINX_BIN=/usr/sbin/nginx python3 tests/run_ci.py --suite services
 git diff --check
 ```
 
-The canonical runner collects only TestCase classes defined in each `tests/test_*.py` module, so imported classes run once. Assign every new TestCase to exactly one suite in `tests/run_ci.py`; completeness fails for unassigned classes or stale/duplicate entries. New test methods in an existing class are included automatically. Do not use `unittest discover` as the CI entry point: existing imports would execute tests twice.
+Run test suites and targeted tests through the canonical runner `tests/run_ci.py`.
+It collects only TestCase classes defined in each `tests/test_*.py` module, so imported classes run once. Assign every new TestCase to exactly one suite and run `--check-completeness`; completeness fails for unassigned classes or stale/duplicate entries. New test methods in an existing class are included automatically. Do not use `unittest discover` because existing imports would execute tests twice.
 
 For targeted development checks, repeat `--test` with exact class or method IDs.
 The runner validates the full registry first and runs each selected method once
 in its registered suite. Empty or unknown IDs fail. Targeted runs require
 `--suite`, follow its EUID rules, and cannot be combined with shards or
-`--check-completeness`. Required CI still runs the complete suites.
+`--check-completeness`. Full hosted CI still runs the complete suites.
 
 ```bash
 python3 tests/run_ci.py --suite nonroot --test test_release_asset.ReleaseAsset
@@ -74,7 +85,10 @@ The `nonroot`, `integration` and `services` suites require EUID != 0; the `root`
 
 CI checks every tracked shell script with `bash -n` and ShellCheck **error-only**. Existing warning/info/style findings are not suppressed or claimed clean. All tracked workflow YAML is checked with actionlint 1.7.12, downloaded from its official release with a pinned SHA-256 verified before extraction; the workflow records the exact download and checksum.
 
-Every confirmed bug must follow: **reproducing RED regression test → fix → same test PASS → full suite PASS**.
+For a bug fix, run a reproducing RED test, apply the smallest fix to the cause,
+run the same test GREEN, then run the necessary regression checks. Add tests for
+material uncovered scenarios and reuse adequate existing coverage. Do not weaken
+assertions, skip required checks or use retries to mask reproducible defects.
 
 Fast regression (`nonroot`/`root`) uses fixtures, fault injection and negative paths. Real integration uses nginx, pinned/checksummed Xray from the verified 3x-ui baseline, the real private-state x-ui subscription backend and Mihomo. The integration suite downloads verified official binaries automatically; there are no silent missing-binary skips or repository secrets. For offline runs, `INTEGRATION_ARTIFACTS` may point to downloaded `x-ui.tar.gz`, `x-ui.sha256` and `mihomo.gz`, plus each `x-ui-linux-armv5/armv6/armv7.tar.gz` archive and its `.sha256` sidecar for the verified-baseline ARM checks; the same hash verification remains mandatory. All listeners and state stay local/temporary, and child processes have bounded cleanup. Most GitHub jobs have 25-minute deadlines; the full fresh-install Ubuntu 26.04 job has a 60-minute deadline, including three Change Domains operations with full Backup v3.
 
@@ -114,7 +128,19 @@ unit limits and within-operation failure/rollback checks remain unchanged.
 
 See [v2 audit scope](docs/V2_AUDIT.md) for option states, ownership, portable Restore and remaining live acceptance boundaries.
 
-Live VPS acceptance is still required for public DNS, Let's Encrypt, provider kernel/firewall behavior, external-network acceptance and full recovery. Do not run `x-ui-latest.sh` to test syntax: it removes an existing installation. The controlled VM test below covers fresh installation and cold boot, not arbitrary provider/VPS acceptance. Use a disposable VPS for live checks.
+### Acceptance levels
+
+- **0** — CI for eligible documentation changes and changes adequately covered by CI that require no live acceptance.
+- **1** — A justified, targeted check on a prepared test VPS.
+- **2** — Full acceptance on a clean test VPS for prescribed release-candidate acceptance and changes to critical Backup/Restore, Security/DNS/firewall or first-boot behavior. Assign this level based on behavior, regardless of the file names in the diff.
+
+Complete the agreed pre-release acceptance on the exact `main` SHA. Obtain owner
+authorization before operating a VPS and use a disposable test VPS for live checks.
+Do not waive required live acceptance, substitute mocks for it or report partial
+checks as full acceptance. Public ACME/DNS, provider kernel/firewall and network
+behavior, and full recovery of a real VPS require live acceptance. Local and
+hosted Full Fresh exercise controlled VMs, including fresh installation and cold boot.
+Do not run `x-ui-latest.sh` to test syntax: it removes an existing installation.
 
 ## Full fresh installation acceptance
 
@@ -130,8 +156,8 @@ There is no branch-push or manual-dispatch trigger. A newer launch cancels an ol
 order) or `debian` (Debian 13 amd64 Installation, Backup v3 and Restore).
 Set `XUI_UPDATE_BASE_REF` to select the Update source revision. The target is the PR head.
 
-For local acceptance, publish the committed candidate first so its exact SHA is
-available from GitHub, then run `bash tests/fresh/run-local.sh --all` or select
+When a local Full Fresh run is justified or required, push the committed candidate
+so its exact SHA is available from GitHub. Run `bash tests/fresh/run-local.sh --all` or select
 one group, for example `bash tests/fresh/run-local.sh agh`. The worktree must be
 clean and KVM must be usable. Independent groups use separate containers and
 4 vCPU/4096 MiB guests; concurrency is bounded by available CPU and RAM with
@@ -313,9 +339,21 @@ Future upstream format/API changes may require a separately reviewed fix.
 
 ## Public Git metadata
 
-Before committing, set repository-local `git config user.name xPROMSx` and
-`git config user.email 102687702+xPROMSx@users.noreply.github.com` (never global).
-Verify both author and committer in `git log --format=fuller <base>..HEAD`.
+Use the standard repository-local identity, including in Codex:
+
+```bash
+git config --local user.name xPROMSx
+git config --local user.email 102687702+xPROMSx@users.noreply.github.com
+```
+
+Outside Codex, `Proms` is allowed for the author or committer only when the
+connector cannot set `xPROMSx`, and only with the exact noreply address above.
+Verify both author and committer of every new commit with
+`git log --format=fuller <base>..HEAD`.
+
+Keep `Co-Authored-By`, `Claude-Session` and `Generated with` lines out of public
+commit messages and PR text. Remove any such lines added by the platform and
+re-read the PR description after creating it.
 
 The existing XHTTP job checks only commits introduced by a PR: head reachable
 commits excluding everything reachable from the actual event base. Historical
