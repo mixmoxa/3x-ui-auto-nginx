@@ -919,17 +919,17 @@ curl() {
     printf '%s' "${BODY-fixture}" > "${@: -1}"
     return "${DOWNLOAD_EXIT:-0}"
 }
-bash() { [[ $# == 1 ]] || return 91; cat "$1" > "$MARKER"; return "${BOOTSTRAP_EXIT:-0}"; }
+bash() { [[ $# == 3 && $2 == --version && $3 == v1.3.6 ]] || return 91; cat "$1" > "$MARKER"; return "${BOOTSTRAP_EXIT:-0}"; }
 telegram_manager_action
 '''
-        for body in ('current-main-1','current-main-2'):
+        for body in ('installed-1.x-first-run','installed-1.x-repeat'):
             result=subprocess.run(['bash','-c',script],input='',text=True,capture_output=True,
                 env={**os.environ,'MARKER':str(marker),'NETWORK':str(network),'BODY':body})
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(marker.read_text(),body)
             self.assertEqual(launcher.read_bytes(),original)
         self.assertEqual(len(network.read_text().splitlines()),2)
-        self.assertIn('/telegram-web-proxy-manager/main/install.sh',network.read_text())
+        self.assertTrue(all('https://raw.githubusercontent.com/xPROMSx/telegram-web-proxy-manager/852786ebb93c2e6ca0702f34e9da424a512beb3c/install.sh' in line.split() for line in network.read_text().splitlines()))
         for env,code in (({'DOWNLOAD_EXIT':'23'},23),({'BODY':''},1),({'BOOTSTRAP_EXIT':'42'},42)):
             marker.unlink(missing_ok=True)
             result=subprocess.run(['bash','-c',script],text=True,capture_output=True,
@@ -960,10 +960,9 @@ nginx() {
     [[ ${NGINX_EXIT:-0} == 0 ]] || { echo nginx-real-error >&2; return "$NGINX_EXIT"; }
 }
 curl() { printf '%s\n' "$*" > "$NETWORK"; [[ ${DOWNLOAD_EXIT:-0} == 0 ]] || return "$DOWNLOAD_EXIT"; printf fixture > "${@: -1}"; }
-bash() { [[ $# == 1 && -f $1 ]] || return 91; printf bootstrap > "$MARKER"; return "${EXTERNAL_EXIT:-0}"; }
+bash() { [[ $# == 3 && -f $1 && $2 == --version && $3 == v1.3.6 ]] || return 91; printf bootstrap > "$MARKER"; return "${EXTERNAL_EXIT:-0}"; }
 telegram_manager_action
 '''
-        self.assertIn('/telegram-web-proxy-manager/main/install.sh',source)
         def run(answer='y\n',**env):
             marker.unlink(missing_ok=True);network.unlink(missing_ok=True)
             return subprocess.run(['bash','-c',setup],input=answer,text=True,capture_output=True,
@@ -973,7 +972,7 @@ telegram_manager_action
                 self.assertEqual(run(answer).returncode,0)
                 self.assertTrue(network.exists())
                 self.assertEqual(marker.read_text(),'bootstrap')
-        self.assertNotIn('--version',network.read_text())
+        self.assertIn('https://raw.githubusercontent.com/xPROMSx/telegram-web-proxy-manager/852786ebb93c2e6ca0702f34e9da424a512beb3c/install.sh',network.read_text().split())
         for answer in ('','y','n\n','N\n','unexpected\n'):
             with self.subTest(answer=answer):
                 self.assertEqual(run(answer).returncode,0)
