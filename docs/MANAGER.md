@@ -60,6 +60,20 @@ Restore, the existing pre-replacement snapshot stays under
 `/var/backups/x-ui/.previous-*`. The manager prints its path and leaves older
 snapshots in place.
 
+After an interrupted full Restore, the next stack-changing command attempts
+recovery under the shared lock and exits. Before file replacement, recovery
+restores the services and Certbot timer. After replacement starts, it verifies
+and uses the original rollback snapshot. When recovery reports success, run the
+requested command again. Backup List, standalone `inspect` and **My server
+details** remain available during pending Restore recovery.
+
+If verification fails, stack changes stay blocked. Keep the original archive,
+`/var/backups/x-ui/.restore-pending` and the reported private rollback directory.
+Use SSH to investigate the specific failure. After correcting it, retry from
+the current manager or run `x-ui-backup recover-restore` as root. A snapshot
+retained after successful Restore under `.previous-*` is available for
+inspection and does not block operations.
+
 Successful Installation, Change Domains and Restore finish at their result and
 exit to the shell. Installation ends with the credential-saving notice and,
 only when required, the manual reboot instruction. Create and List return to

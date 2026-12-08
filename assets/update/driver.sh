@@ -13,12 +13,12 @@ case "$action" in
     worker|recover|boot|close-retained)
         export UI_LANG=$update_lang
         if [[ $action == boot ]] && /usr/bin/python3 -I "$src/assets/update/managed.py" boot-ready >/dev/null; then exit 0; fi
-        acquire_stack_lock 2>/dev/null || {
+        acquire_stack_lock 2>&1 || {
             status=$?
             if (( status == 75 )); then
                 message=$(ui_text '  Result: FAILED — another stack or Backup operation is running (exit %d).' '  Результат: FAILED — выполняется другая операция со стеком или резервной копией (код %d).' "$status")
             else
-                message=$(ui_text '  Result: FAILED — cannot acquire /run/3x-ui-auto-nginx/operation.lock (exit %d).' '  Результат: FAILED — не удалось получить блокировку /run/3x-ui-auto-nginx/operation.lock (код %d).' "$status")
+                message=$(ui_text '  Result: FAILED — cannot begin under /run/3x-ui-auto-nginx/operation.lock (exit %d).' '  Результат: FAILED — не удалось начать работу под блокировкой /run/3x-ui-auto-nginx/operation.lock (код %d).' "$status")
             fi
             # The manager has already evaluated TERM and NO_COLOR.
             if [[ ${XUI_UPDATE_COLOR:-0} == 1 ]]; then TERM=xterm msg_err "$message"

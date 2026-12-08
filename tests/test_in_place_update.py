@@ -413,6 +413,7 @@ class InPlaceUpdate(unittest.TestCase):
 source "$1"
 UI_LANG=ru
 check_os() { echo checking-os; }
+acquire_stack_lock() { :; }
 recover_domain_operation() { :; }
 curl() { echo fetching-source >&3; return 22; }
 PROJECT_REF=main
@@ -440,7 +441,7 @@ update_action "$@"
         action = action.replace('(( EUID == 0 ))', ':', 1)
         action = action.replace('manifest=/etc/x-ui/auto-nginx-managed.json', 'manifest="$2"', 1)
         action = action.replace('base=/var/lib/3x-ui-auto-nginx', 'base="$3"', 1)
-        script = 'source "$1"\nUI_LANG=$4\nupdate_action() (\n' + action + '\n)\nupdate_action "$@"'
+        script = 'source "$1"\nUI_LANG=$4\nacquire_stack_lock() { :; }\nupdate_action() (\n' + action + '\n)\nupdate_action "$@"'
         for language, failed, restore in (
             ('en', 'Result: FAILED', 'Restore clients and subscriptions'),
             ('ru', 'Результат: FAILED', 'Восстановить клиентов и подписки'),

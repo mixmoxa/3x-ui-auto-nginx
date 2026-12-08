@@ -191,6 +191,8 @@ If you kept the panel domain, open the previously issued subscription link in th
 
 Before any operation, keep the original Backup separately. Full Restore includes nginx validation and recovery of managed data if a failure is detected. Do not delete the archive or diagnostic data; read the specific error and rollback status first.
 
+If a full Restore is interrupted, the next command that changes the stack attempts recovery and exits. Once recovery is verified, run your requested command again. If verification fails, stack changes stay blocked. Keep the original archive, the journal at `/var/backups/x-ui/.restore-pending` and the reported snapshot directory. Investigate the reported error over SSH. After correcting it, retry from the current manager or run `x-ui-backup recover-restore` as root. You can still list backups and check an archive with `x-ui-backup inspect`.
+
 Client import adds data to an existing panel rather than replacing the entire stack. If you need to return to the initial state of the new installation, use a separately saved backup of that installation.
 
 [Getting started](../start.md) · [Change domains](domains.md) · [All guides](index.md)

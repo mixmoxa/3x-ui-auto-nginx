@@ -5,7 +5,7 @@
 # Additional attribution terms (GPL-3.0 section 7) apply to material added by xPROMSx contributors: see docs/NOTICE.md
 
 # Managed 3x-ui Auto Nginx backup: same-host rollback or clean-host recovery, same OS/arch.
-# Usage: x-ui-backup {backup [--json]|inspect <archive>|restore <archive>|extract <archive> <new-directory>|list|update-hooks}
+# Usage: x-ui-backup {backup [--json]|inspect <archive>|restore <archive>|recover-restore|extract <archive> <new-directory>|list|update-hooks}
 set -Eeuo pipefail
 umask 077
 
@@ -30,7 +30,10 @@ STAGING= OUTPUT= STAGE=preflight
 BACKUP_FINISHED=0 RESUME_XUI=0 APT_UPDATED=0
 RESUME_CERTBOT_TIMER=0
 RESUME_AGH=0 ADGUARD_HOME=false AGH_ARCH=
-RESTORE_RECOVERY=0 RESTORE_MUTATED=0 ROLLBACK_DIR=
+RESTORE_RECOVERY=0 ROLLBACK_DIR=
+RESTORE_SERVICES=(x-ui mtr-backend AdGuardHome nginx certbot.timer)
+RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"
+               /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge /var/www/diagnostics)
 declare -A OLD_ACTIVE=() OLD_ENABLED=()
 declare -A RESTORED_ACTIVE=() RESTORED_ENABLED=()
 BACKUP_SERVICE_STATES= RESTORE_DOT_WARNING=
@@ -73,7 +76,7 @@ require_root() { [[ $EUID -eq 0 ]] || die 'Run x-ui-backup as root.'; }
 cleanup() {
     local result=$?
     trap - EXIT ERR
-    if [[ ${1:-} == restore && -z $ROLLBACK_DIR ]] && (( result && ! RESTORE_MUTATED )); then
+    if [[ ${1:-} == restore && -z $ROLLBACK_DIR ]] && (( result )); then
         if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
             warn 'Данные проекта не изменены. Папка восстановления не создавалась.'
         else
@@ -84,12 +87,8 @@ cleanup() {
         # Retain the original restore failure even when recovery succeeds.
         result=1
         set +e
-        if recover_restore_target; then
-            warn 'Previous managed state/service states restored and checked; restore failed.'
-            [[ -z "$ROLLBACK_DIR" ]] || rm -rf -- "$ROLLBACK_DIR"
-        else
-            warn 'Automatic rollback could not be verified. Inspect nginx -t and systemctl status x-ui/nginx/AdGuardHome before retrying.'
-        fi
+        finish_pending_restore "$BACKUP_STORE/.restore-pending" failure ||
+            warn_restore_blocked "$BACKUP_STORE/.restore-pending"
         RESUME_CERTBOT_TIMER=0
     fi
     if (( result )) && [[ -n $ROLLBACK_DIR && -d $ROLLBACK_DIR ]]; then
@@ -1241,7 +1240,7 @@ remove_legacy_certbot_cron() {
         if [[ -n "$ROLLBACK_DIR" ]]; then
             cp -- "$directory/current" "$ROLLBACK_DIR/cron.before" &&
                 cp -- "$directory/new" "$ROLLBACK_DIR/cron.after" &&
-                touch "$ROLLBACK_DIR/cron.changed" || { rm -rf "$directory"; return 1; }
+                arm_restore_effect cron || { rm -rf "$directory"; return 1; }
         fi
         crontab - < "$directory/new" && crontab -l > "$directory/verified" &&
             cmp -s "$directory/new" "$directory/verified" || { rm -rf "$directory"; return 1; }
@@ -1387,12 +1386,13 @@ snapshot_restore_firewall() {
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         if [[ -e "$path" || -L "$path" ]]; then cp -a -- "$path" "$ROLLBACK_DIR/ufw/" || return 1; fi
     done
-    touch "$ROLLBACK_DIR/ufw.changed"
+    arm_restore_effect ufw
 }
 
 recover_restore_firewall() {
     [[ -f "$ROLLBACK_DIR/ufw.changed" ]] || return 0
     local path saved status expected failed=0
+    [[ -d "$ROLLBACK_DIR/ufw" && ! -L "$ROLLBACK_DIR/ufw" ]] || return 1
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         saved="$ROLLBACK_DIR/ufw/${path##*/}"
         if [[ -e "$saved" || -L "$saved" ]]; then
@@ -2399,12 +2399,66 @@ EOF
 
 save_restore_services() {
     local service state
-    for service in x-ui nginx mtr-backend AdGuardHome certbot.timer; do
+    for service in "${RESTORE_SERVICES[@]}"; do
         state=$(systemctl is-active "$service") || :
         case "$state" in active|inactive|failed) OLD_ACTIVE[$service]=$state ;; *) die "Unknown original $service state." ;; esac
         if systemctl is-enabled --quiet "$service"; then OLD_ENABLED[$service]=1; else OLD_ENABLED[$service]=0; fi
     done
+    ROLLBACK_DIR=$(mktemp -d "$BACKUP_STORE/.rollback-XXXXXX") || die 'Cannot create private rollback directory.'
+    write_restore_phase services || die 'Cannot save Restore journal before stopping services.'
     RESTORE_RECOVERY=1
+}
+
+write_restore_phase() {
+    local phase=$1 pending="$BACKUP_STORE/.restore-pending" temporary service
+    temporary=$(mktemp "$pending.XXXXXX") || return 1
+    if ! (
+        printf '%s %s\n' "$phase" "${ROLLBACK_DIR##*/}" || exit 1
+        for service in "${RESTORE_SERVICES[@]}"; do
+            printf '%s %s %s\n' "$service" "${OLD_ACTIVE[$service]}" "${OLD_ENABLED[$service]}" || exit 1
+        done
+    ) > "$temporary" || ! sync -- "$temporary" || ! mv -fT -- "$temporary" "$pending"; then
+        rm -f -- "$temporary"
+        return 1
+    fi
+    sync -f -- "$BACKUP_STORE"
+}
+
+read_restore_phase() {
+    local pending=$1 name service state enabled extra expected index=0
+    local -a lines
+    [[ -d "$BACKUP_STORE" && ! -L "$BACKUP_STORE" && $(stat -c '%u:%a' -- "$BACKUP_STORE") == "$EUID:700" &&
+       -f "$pending" && ! -L "$pending" && $(stat -c '%u:%a:%h' -- "$pending") == "$EUID:600:1" ]] || return 1
+    mapfile -t lines < "$pending" || return 1
+    (( ${#lines[@]} == ${#RESTORE_SERVICES[@]} + 1 )) || return 1
+    read -r restore_phase name extra <<< "${lines[0]}"
+    [[ $name =~ ^\.rollback-[a-zA-Z0-9]{6}$ && -z $extra ]] || return 1
+    case "$restore_phase" in services|replacing|rolling-back|committed) ;; *) return 1 ;; esac
+    for expected in "${RESTORE_SERVICES[@]}"; do
+        index=$((index + 1))
+        read -r service state enabled extra <<< "${lines[$index]}"
+        [[ "$service" == "$expected" && $state =~ ^(active|inactive|failed)$ && $enabled =~ ^[01]$ && -z $extra ]] || return 1
+        OLD_ACTIVE[$service]=$state
+        OLD_ENABLED[$service]=$enabled
+    done
+    ROLLBACK_DIR="$BACKUP_STORE/$name"
+}
+
+restore_effect_digest() {
+    case "$1" in
+        cron) restore_snapshot_digest cron.before cron.after ;;
+        sysctl) restore_snapshot_digest sysctl.before ;;
+        ufw) restore_snapshot_digest ufw.state ufw ;;
+    esac
+}
+
+# Make the existing before-image and its checksum durable before arming the marker.
+arm_restore_effect() {
+    local effect=$1
+    restore_effect_digest "$effect" > "$ROLLBACK_DIR/$effect.tmp" &&
+        sync -f -- "$ROLLBACK_DIR" &&
+        mv -fT -- "$ROLLBACK_DIR/$effect.tmp" "$ROLLBACK_DIR/$effect.changed" &&
+        sync -f -- "$ROLLBACK_DIR"
 }
 
 # Capture only keys about to be applied; old file contents are not runtime state.
@@ -2425,7 +2479,7 @@ snapshot_restore_sysctl() {
             warn 'Cannot snapshot unsupported managed sysctl assignment.'; return 1
         fi
     done < "$SYSCTL_FILE" || return 1
-    touch "$ROLLBACK_DIR/sysctl.changed"
+    arm_restore_effect sysctl
 }
 
 recover_restore_sysctl() {
@@ -2468,8 +2522,7 @@ recover_restore_acme_parents() {
 
 snapshot_restore_target() {
     local path
-    ROLLBACK_DIR=$(mktemp -d "$BACKUP_STORE/.rollback-XXXXXX") || die 'Cannot create private rollback directory.'
-    chmod 0700 "$ROLLBACK_DIR" || die 'Cannot protect private rollback directory.'
+    mkdir "$ROLLBACK_DIR/files" || die 'Cannot prepare rollback files directory.'
     for path in /var/www/acme /var/www/acme/.well-known; do
         if [[ -e "$path" || -L "$path" ]]; then
             [[ -d "$path" && ! -L "$path" ]] || die "Cannot snapshot ACME parent directory: $path"
@@ -2478,8 +2531,8 @@ snapshot_restore_target() {
             printf 'absent\n' > "$ROLLBACK_DIR/acme-parent-${path##*/}" || die "Cannot snapshot ACME parent absence: $path"
         fi
     done
-    local -a owned=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}" /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge)
-    for path in "${owned[@]}"; do
+    for path in "${RESTORE_PATHS[@]}"; do
+        [[ "$path" != /var/www/diagnostics ]] || continue
         if [[ -e "$path" || -L "$path" ]]; then
             mkdir -p "$ROLLBACK_DIR/files$(dirname "$path")" || die "Cannot prepare rollback copy: $path"
             if [[ "$path" == /etc/nginx ]]; then
@@ -2505,27 +2558,91 @@ snapshot_restore_target() {
         [[ ! -e "$path" || -f "$ROLLBACK_DIR/files$path" ]] || die "Missing rollback file: $path"
     done
     if [[ -f "$DB" ]]; then quick_check "$ROLLBACK_DIR/files$DB"; fi
-    # Successful copies and SQLite validation must precede the first deletion.
-    printf 'complete\n' > "$ROLLBACK_DIR/ready" || die 'Cannot mark rollback snapshot ready.'
+    restore_snapshot_digest > "$ROLLBACK_DIR/snapshot.sha256" &&
+        sync -f -- "$ROLLBACK_DIR" &&
+        printf 'complete\n' > "$ROLLBACK_DIR/ready" &&
+        sync -f -- "$ROLLBACK_DIR" ||
+        die 'Cannot make rollback snapshot durable and mark it ready.'
+}
+
+restore_snapshot_digest() {
+    # Stream the existing snapshot to verify contents and absence, without saving another copy.
+    (( $# )) || set -- files acme-parent-acme acme-parent-.well-known
+    tar --sort=name --format=gnu --numeric-owner -C "$ROLLBACK_DIR" -cf - "$@" | sha256sum
+}
+
+verify_restore_snapshot() {
+    [[ -d "$ROLLBACK_DIR" && ! -L "$ROLLBACK_DIR" && $(stat -c '%u:%a' -- "$ROLLBACK_DIR") == "$EUID:700" ]] ||
+        { warn "Restore rollback snapshot missing or unsafe: $ROLLBACK_DIR"; return 1; }
+    [[ -f "$ROLLBACK_DIR/ready" && $(cat -- "$ROLLBACK_DIR/ready") == complete ]] ||
+        { warn "Restore rollback snapshot incomplete: $ROLLBACK_DIR/ready"; return 1; }
+    local digest effect marker
+    digest=$(restore_snapshot_digest 2>/dev/null) &&
+        [[ -f "$ROLLBACK_DIR/snapshot.sha256" && "$digest" == "$(cat -- "$ROLLBACK_DIR/snapshot.sha256")" ]] ||
+        { warn "Restore rollback snapshot failed integrity check: $ROLLBACK_DIR"; return 1; }
+    for effect in cron sysctl ufw; do
+        marker="$ROLLBACK_DIR/$effect.changed"
+        [[ -e "$marker" || -L "$marker" ]] || continue
+        digest=$(restore_effect_digest "$effect" 2>/dev/null) &&
+            [[ -f "$marker" && ! -L "$marker" && "$digest" == "$(cat -- "$marker")" ]] ||
+            { warn "Restore rollback $effect data failed integrity check: $marker"; return 1; }
+    done
+}
+
+verify_restored_path() {
+    local path=$1 saved="$ROLLBACK_DIR/files$1" relative=stream-dot.d/adguard-dot.conf
+    local -a diff_options=(-qr --no-dereference)
+    case "$path" in
+        /var/www/diagnostics) diff_options+=(--exclude=testfiles) ;;
+        /etc/nginx)
+            # Compare the owned DoT fragment separately from its foreign neighbors.
+            diff_options+=(--exclude=stream-dot.d)
+            if [[ -f "$saved/$relative" || ( -f "$path/$relative" && ! -L "$path/$relative" ) ]]; then
+                [[ ! -L "$path/$relative" ]] && cmp -s -- "$saved/$relative" "$path/$relative" || return 1
+            fi
+            if [[ ! -e "$saved" && -d "$path" ]]; then
+                local entry
+                entry=$(find "$path" -mindepth 1 -maxdepth 1 ! -name stream-dot.d -print -quit) || return 1
+                [[ -z "$entry" ]]
+                return
+            fi ;;
+    esac
+    if [[ -e "$saved" || -L "$saved" ]]; then
+        diff "${diff_options[@]}" -- "$saved" "$path" >/dev/null 2>&1
+    else
+        [[ ! -e "$path" && ! -L "$path" ]]
+    fi
 }
 
 recover_restore_target() {
-    local service path failed=0
-    if (( RESTORE_MUTATED )); then
-        [[ -f "$ROLLBACK_DIR/ready" ]] || return 1
-        for service in nginx x-ui mtr-backend AdGuardHome; do
-            if systemctl cat "$service" >/dev/null 2>&1; then systemctl stop "$service" || failed=1; fi
+    local phase=$1 service path state enabled failed=0
+    if [[ "$phase" != services ]]; then
+        verify_restore_snapshot || return 1
+        write_restore_phase rolling-back || { warn 'Cannot save the rollback phase.'; return 1; }
+        # An interrupted attempt may have restarted the timer and applications.
+        (pause_certbot_timer) || return 1
+        for service in "${RESTORE_SERVICES[@]}"; do
+            [[ "$service" != certbot.timer ]] || continue
+            state=$(systemctl is-active "$service") || :
+            if [[ "$state" != inactive && "$state" != failed ]]; then
+                systemctl stop "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
+                state=$(systemctl is-active "$service") || :
+            fi
+            [[ "$state" == inactive || "$state" == failed ]] ||
+                { warn "Cannot confirm $service is stopped for Restore rollback (state: ${state:-unknown})."; return 1; }
         done
-        (( ! failed )) || return 1
-        for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}" /var/www/diagnostics /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge; do
+        for path in "${RESTORE_PATHS[@]}"; do
             if [[ "$path" == /etc/nginx ]]; then
-                replace_nginx_state "$ROLLBACK_DIR/files$path" rollback || failed=1
-                continue
+                replace_nginx_state "$ROLLBACK_DIR/files$path" rollback ||
+                    { warn "Cannot copy original $path"; failed=1; }
+            elif ! rm -rf -- "$path"; then
+                warn "Cannot remove incomplete Restore files at $path"
+                failed=1
+            elif [[ -e "$ROLLBACK_DIR/files$path" || -L "$ROLLBACK_DIR/files$path" ]]; then
+                mkdir -p "$(dirname "$path")" && cp -aT -- "$ROLLBACK_DIR/files$path" "$path" ||
+                    { warn "Cannot copy original $path"; failed=1; }
             fi
-            rm -rf -- "$path" || failed=1
-            if [[ -e "$ROLLBACK_DIR/files$path" || -L "$ROLLBACK_DIR/files$path" ]]; then
-                mkdir -p "$(dirname "$path")" && cp -aT -- "$ROLLBACK_DIR/files$path" "$path" || failed=1
-            fi
+            verify_restored_path "$path" || { warn "Cannot verify restored files at $path"; failed=1; }
         done
         # The snapshot has no testfiles; failing to create them again must not fail the rollback.
         if [[ -d "$ROLLBACK_DIR/files/var/www/diagnostics" ]]; then
@@ -2533,28 +2650,126 @@ recover_restore_target() {
             [[ $(stat -c %s /var/www/diagnostics/testfiles/test-1g.bin 2>/dev/null) == 1073741824 ]] ||
                 warn $'Файлы для speedtest не созданы заново (например, нет места на диске). Остальное состояние откатано.\nspeedtest files were not recreated (for example, the disk is full). The rest of the previous state was rolled back.'
         fi
+        if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then (quick_check "$DB") || failed=1; fi
+        if [[ "${OLD_ACTIVE[nginx]}" == active ]]; then nginx -t || { warn 'nginx -t failed during Restore rollback.'; failed=1; }; fi
+        local files_failed=$failed
         recover_restore_acme_parents || { warn 'Cannot verify original ACME parent directories; independent contents retained.'; failed=1; }
         recover_restore_firewall || { warn 'Cannot verify original UFW rules/state.'; failed=1; }
         recover_restore_cron || { warn 'Cannot verify original root crontab.'; failed=1; }
         recover_restore_sysctl || { warn 'Cannot verify original runtime sysctl values.'; failed=1; }
-        systemctl daemon-reload || failed=1
-        if [[ "${OLD_ACTIVE[nginx]}" == active ]]; then nginx -t || failed=1; fi
-        rm -f -- "$XHTTP_SOCKET" || failed=1
+        systemctl daemon-reload || { warn 'Cannot reload systemd during Restore rollback.'; return 1; }
+        rm -f -- "$XHTTP_SOCKET" || { warn "Cannot remove stale socket $XHTTP_SOCKET"; return 1; }
+        (( ! files_failed )) || return 1
     fi
-    for service in x-ui mtr-backend AdGuardHome nginx certbot.timer; do
+    for service in "${RESTORE_SERVICES[@]}"; do
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
             systemctl is-active --quiet "$service" || systemctl start "$service" || failed=1
-            systemctl is-active --quiet "$service" || failed=1
-        else
-            if systemctl is-active --quiet "$service"; then systemctl stop "$service" || failed=1; fi
+        elif systemctl is-active --quiet "$service"; then
+            systemctl stop "$service" || failed=1
         fi
-        if [[ "${OLD_ENABLED[$service]}" == 1 ]]; then
+        if systemctl is-enabled --quiet "$service"; then
+            [[ "${OLD_ENABLED[$service]}" == 1 ]] || systemctl disable "$service" || failed=1
+        elif [[ "${OLD_ENABLED[$service]}" == 1 ]]; then
             systemctl enable "$service" || failed=1
-        elif systemctl is-enabled --quiet "$service"; then
-            systemctl disable "$service" || failed=1
+        fi
+    done
+    # Verify the final set after all starts, stops and changes to enablement.
+    for service in "${RESTORE_SERVICES[@]}"; do
+        if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
+            if ! systemctl is-active --quiet "$service"; then
+                warn "Cannot verify $service is active after Restore rollback."
+                failed=1
+            fi
+        else
+            state=$(systemctl is-active "$service") || :
+            if [[ "$state" != inactive && "$state" != failed ]]; then
+                warn "Cannot verify $service is inactive after Restore rollback (state: ${state:-unknown})."
+                failed=1
+            fi
+        fi
+        enabled=0
+        if systemctl is-enabled --quiet "$service"; then enabled=1; fi
+        if [[ "$enabled" != "${OLD_ENABLED[$service]}" ]]; then
+            warn "Cannot verify original $service enablement after Restore rollback."
+            failed=1
         fi
     done
     (( ! failed ))
+}
+
+retire_restore_journal() {
+    rm -- "$1" && sync -f -- "$BACKUP_STORE" ||
+        { warn "Cannot retire Restore journal: $1"; return 1; }
+}
+
+finish_committed_restore() {
+    local pending=$1 previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
+    # The durable commit precedes the rename, so either name can exist on retry.
+    if [[ -e "$previous" || -L "$previous" ]]; then
+        [[ ! -e "$ROLLBACK_DIR" && ! -L "$ROLLBACK_DIR" ]] ||
+            { warn "Cannot retain rollback snapshot: $previous already exists."; return 1; }
+        ROLLBACK_DIR=$previous
+    elif [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
+        mv -T -- "$ROLLBACK_DIR" "$previous" && sync -f -- "$BACKUP_STORE" ||
+            { warn "Cannot retain rollback snapshot at $previous"; return 1; }
+        ROLLBACK_DIR=$previous
+    fi
+    retire_restore_journal "$pending" || return 1
+    if [[ "$ROLLBACK_DIR" == "$previous" ]]; then
+        if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
+            ok "Снимок заменённой установки сохранён в $ROLLBACK_DIR"
+        else
+            ok "Snapshot of the replaced installation retained at $ROLLBACK_DIR"
+        fi
+    else
+        rm -rf -- "$ROLLBACK_DIR" || warn "Cannot remove temporary snapshot: $ROLLBACK_DIR"
+    fi
+    ROLLBACK_DIR=''
+}
+
+finish_pending_restore() {
+    local pending=$1 restore_phase
+    if ! read_restore_phase "$pending"; then
+        warn "Invalid or unreadable Restore journal: $pending"
+        return 1
+    fi
+    if [[ "$restore_phase" == committed ]]; then
+        local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
+        (if [[ -e "$previous" || -L "$previous" ]]; then ROLLBACK_DIR=$previous; fi
+         verify_restore_snapshot) || return 1
+        finish_committed_restore "$pending"
+        return
+    fi
+    recover_restore_target "$restore_phase" || {
+        warn "Restore rollback data retained at $ROLLBACK_DIR"
+        return 1
+    }
+    sync || { warn 'Cannot synchronize verified Restore rollback.'; return 1; }
+    retire_restore_journal "$pending" || return 1
+    rm -rf -- "$ROLLBACK_DIR" || warn "Cannot remove temporary snapshot: $ROLLBACK_DIR"
+    ROLLBACK_DIR=''
+    if [[ ${2:-} == failure ]]; then
+        warn 'Previous managed state/service states restored and checked; restore failed.'
+    fi
+}
+
+warn_restore_blocked() {
+    warn "Automatic rollback could not be verified. Changes are blocked. Keep $1 and the snapshot under $BACKUP_STORE."
+    warn 'Diagnose the reported failure from SSH, correct it, then retry recovery with the current x-ui-backup recover-restore.'
+}
+
+recover_pending_restore() {
+    if (export LC_ALL=C; finish_pending_restore "$1"); then
+        if [[ ${2:-} == recover-restore ]]; then
+            ok 'Interrupted Restore recovery completed and verified.'
+            return 0
+        fi
+        warn 'Interrupted Restore recovery completed and verified. Run the requested command again.'
+    else
+        warn_restore_blocked "$1"
+    fi
+    # Stop the original operation even when recovery succeeded.
+    return 1
 }
 
 # Shared with fresh installation via the installed, sourceable Backup helper.
@@ -2702,10 +2917,7 @@ cmd_restore() {
         fi
     done
     snapshot_restore_target
-    if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
-        sync -f -- "$ROLLBACK_DIR" || die 'Cannot synchronize the snapshot of the current installation.'
-    fi
-    RESTORE_MUTATED=1
+    write_restore_phase replacing || die 'Cannot arm rollback before replacing managed state.'
     cleanup_adguard || die 'Cannot clean target AdGuard Home; core state was not replaced.'
     stage 'Stopping services and restoring managed state'
     replace_managed_state
@@ -2736,23 +2948,14 @@ cmd_restore() {
     rm -f -- "$XHTTP_SOCKET"
     restore_service_states
     check_health
-    trap cleanup EXIT
-    RESTORE_RECOVERY=0 RESTORE_MUTATED=0
-    if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then
-        local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
-        if mv -T -- "$ROLLBACK_DIR" "$previous"; then
-            ROLLBACK_DIR=$previous
-            sync -f -- "$BACKUP_STORE" || warn 'Could not synchronize the retained snapshot directory name.'
-        fi
-        if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
-            ok "Снимок заменённой установки сохранён в $ROLLBACK_DIR"
-        else
-            ok "Snapshot of the replaced installation retained at $ROLLBACK_DIR"
-        fi
-    else
-        rm -rf -- "$ROLLBACK_DIR"
-    fi
-    ROLLBACK_DIR=''
+    sync || die 'Cannot synchronize verified Restore.'
+    write_restore_phase committed || die 'Cannot save the verified Restore result.'
+    RESTORE_RECOVERY=0
+    RESUME_CERTBOT_TIMER=0
+    finish_committed_restore "$BACKUP_STORE/.restore-pending" || {
+        warn_restore_blocked "$BACKUP_STORE/.restore-pending"
+        return 1
+    }
     tune_conntrack || warn 'Conntrack: shared tuning helper could not run.'
     printf '\nRestore completed successfully.\n'
     warn 'Recovery uses the saved domains. On a new VPS, point their DNS to this VPS separately.'
@@ -2878,12 +3081,17 @@ acquire_stack_lock() {
                 esac ;;
         esac
     done
+    local pending=/var/backups/x-ui/.restore-pending
+    [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
 
 main() {
     local BACKUP_JSON=0
     case ${1:-} in
-        capabilities) printf '%s\n' 'xui-backup:1 inspect backup-json lock-fd9'; return ;;
+        capabilities)
+            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:1\n'
+            else printf '%s\n' 'xui-backup:1 inspect backup-json lock-fd9'; fi
+            return ;;
         telemt-check)
             # Exit 10 when TWPM is found: lets the installer menu show the same refusal in Russian first.
             local found=0
@@ -2906,8 +3114,8 @@ main() {
         return
     fi
     require_root
-    case ${1:-} in backup|restore|update-hooks|lock-check) acquire_stack_lock || return $? ;; esac
-    [[ ${1:-} != lock-check ]] || return 0
+    case ${1:-} in backup|restore|update-hooks|lock-check|recover-restore) acquire_stack_lock "$1" || return $? ;; esac
+    case ${1:-} in lock-check|recover-restore) return 0 ;; esac
     case ${1:-} in backup|restore|update-hooks)
         [[ ! -e /var/lib/3x-ui-auto-nginx/change-domains/journal.json && ! -L /var/lib/3x-ui-auto-nginx/change-domains/journal.json &&
            ! -L /var/lib/3x-ui-auto-nginx/change-domains && ! -L /var/lib/3x-ui-auto-nginx ]] ||
@@ -2934,7 +3142,7 @@ run_backup_command() {
         restore) trap 'cleanup restore' EXIT; cmd_restore "${2:-}" ;;
         list) cmd_list ;;
         update-hooks) cmd_update_hooks ;;
-        *) die 'Usage: x-ui-backup {backup [--json]|inspect <archive>|restore <archive>|extract <archive> <new-directory>|list|update-hooks}' ;;
+        *) die 'Usage: x-ui-backup {backup [--json]|inspect <archive>|restore <archive>|recover-restore|extract <archive> <new-directory>|list|update-hooks}' ;;
     esac
 }
 
