@@ -4554,10 +4554,10 @@ telegram_manager_action() (
     trap 'rm -rf -- "$stage"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
-    # Trust the official current main bootstrap; it owns pair/update validation.
+    # The pinned official bootstrap owns pair/update validation.
     status=0
     curl --proto '=https' --tlsv1.2 -fsS --connect-timeout 10 --max-time 60 \
-        https://raw.githubusercontent.com/xPROMSx/telegram-web-proxy-manager/main/install.sh \
+        https://raw.githubusercontent.com/xPROMSx/telegram-web-proxy-manager/852786ebb93c2e6ca0702f34e9da424a512beb3c/install.sh \
         -o "$stage/install.sh" || status=$?
     if (( status )); then
         msg_err "$(ui_text 'Cannot download Telegram Manager bootstrap from GitHub.' 'Не удалось загрузить bootstrap Telegram Manager с GitHub.')" >&2
@@ -4566,7 +4566,7 @@ telegram_manager_action() (
     [[ -s $stage/install.sh ]] || {
         msg_err "$(ui_text 'Telegram Manager bootstrap download is empty.' 'Загружен пустой bootstrap Telegram Manager.')" >&2; exit 1;
     }
-    bash "$stage/install.sh"
+    bash "$stage/install.sh" --version v1.3.6
     status=$?
     if (( status == 0 )); then ui_complete
     else msg_err "$(ui_text 'Telegram Manager bootstrap failed (exit %d).' 'Bootstrap Telegram Manager завершился с ошибкой (код %d).' "$status")" >&2; fi
