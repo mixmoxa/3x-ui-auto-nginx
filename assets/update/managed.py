@@ -776,9 +776,7 @@ def apply_update(sha):
         cdn = state['xhttp_cdn']
         cdn['snippet'] = (NGINX / 'snippets/x-ui-auto-optional/xhttp-cdn.conf').read_text()
         with closing(connect()) as db:
-            db.row_factory = sqlite3.Row
-            hid = cdn['host']['id']
-            cdn['host'] = dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone())
+            # Keep the original Host snapshot for Change Domains.
             row = database.read_roles(db, state)['xhttp_cdn']
             cdn.update(port=row['port'], path=row['stream_settings']['xhttpSettings']['path'])
     if any(Path(n).is_relative_to(NGINX) for n in files):

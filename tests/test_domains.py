@@ -897,6 +897,68 @@ class Domains(unittest.TestCase):
                     for table in ('clients','users','client_inbounds','client_traffics'):self.assertEqual(f.state()[table],before[table])
                 finally:stop(process)
 
+    def test_change_domains_uses_host_roles_id_and_refuses_lookalike(self):
+        for case in ('historical', 'exact', 'lookalike', 'missing row', 'other inbound',
+                     'missing map', 'missing role', 'invalid id', 'oversized id', 'changed port', 'changed security'):
+            with self.subTest(case=case):
+                f = self.fixture()
+                context = f.operation.discover()
+                host = context['hosts']['xhttp']
+                role_ids = {name: row['id'] for name, row in context['hosts'].items()}
+                if case != 'historical':
+                    marker = json.loads(f.p(f.module.MANIFEST).read_text())
+                    marker.update(update_contract=1, host_roles=role_ids,
+                                  diagnostics=dict(diag_path='/fixture/', diag_token='fixture', mtr_backend_port=12345),
+                                  install_options=dict(adguard_dot=False, security=False))
+                    if case == 'missing map':
+                        del marker['host_roles']
+                    if case == 'missing role':
+                        del role_ids['xhttp']
+                    if case == 'invalid id':
+                        role_ids['xhttp'] = str(host['id'])
+                    if case == 'oversized id':
+                        role_ids['xhttp'] = 2**63
+                    if case == 'other inbound':
+                        role_ids['xhttp'] = role_ids['reality']
+                    f.write(f.module.MANIFEST, json.dumps(marker), 0o600)
+
+                with sqlite3.connect(f.p(f.module.DB)) as db:
+                    if case == 'lookalike':
+                        db.execute("UPDATE hosts SET address='user.example' WHERE id=?", (host['id'],))
+                        lookalike = dict(host, id=501, group_id='other-group')
+                        columns = ','.join(lookalike)
+                        values = ','.join('?' for _ in lookalike)
+                        db.execute(f'INSERT INTO hosts ({columns}) VALUES ({values})', tuple(lookalike.values()))
+                    if case == 'missing row':
+                        db.execute('DELETE FROM hosts WHERE id=?', (host['id'],))
+                    if case == 'changed port':
+                        db.execute('UPDATE hosts SET port=444 WHERE id=?', (host['id'],))
+                    if case == 'changed security':
+                        db.execute("UPDATE hosts SET security='same' WHERE id=?", (host['id'],))
+
+                if case in ('historical', 'exact'):
+                    f.change('new.example')
+                    actual = f.operation.discover()['hosts']['xhttp']
+                    self.assertEqual(actual, dict(host, address='new.example'))
+                    continue
+
+                def files():
+                    return {path: os.readlink(path) if path.is_symlink() else path.read_bytes()
+                            for directory in ('/etc/nginx', '/etc/letsencrypt', '/root/cert', '/var/lib')
+                            for path in f.p(directory).rglob('*') if path.is_symlink() or path.is_file()}
+
+                before = f.state()
+                before_files = files()
+                f.calls.clear()
+                with self.assertRaises(f.module.Refusal):
+                    f.operation.change('new.example', f.reality, f.panel, f.reality, SOURCE)
+                self.assertEqual(f.operation.stage, 'recognizing managed configuration')
+                self.assertTrue(f.state() == before, 'Refusal changed SQLite')
+                self.assertTrue(files() == before_files, 'Refusal changed nginx, certificates or journal')
+                self.assertFalse(any(args[:3] == ['bash', 'fixture-backup', 'backup'] or args[0] == 'certbot'
+                                     for _, args in f.calls))
+                self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
     def test_cdn_initial_host_updates_but_custom_and_additional_hosts_are_preserved(self):
         for custom in (False, True):
             with self.subTest(custom=custom):

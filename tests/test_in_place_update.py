@@ -10,11 +10,13 @@ import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, closing, redirect_stdout
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from release_contract import baseline
+from test_domains import DomainFixture
 
 SOURCE = Path(__file__).resolve().parents[1] / 'assets/update/managed.py'
 INSTALLER = SOURCE.parents[2] / 'x-ui-latest.sh'
@@ -869,6 +871,125 @@ os._exit(0)
             run.return_value = b'Database initialization failed\n'
             with self.assertRaisesRegex(RuntimeError, 'did not complete SQLite schema initialization'):
                 update.migrate_schema(binary, self.root)
+
+    def test_update_preserves_initial_cdn_host_snapshot(self):
+        for custom in (False, True):
+            with self.subTest(custom=custom), ExitStack() as fixtures:
+                root = self.root / str(custom)
+                real_stat = Path.stat
+
+                def fixture_stat(path, **kwargs):
+                    info = real_stat(path, **kwargs)
+                    if not path.is_relative_to(root):
+                        return info
+                    fields = {key: getattr(info, key) for key in ('st_atime_ns', 'st_mtime_ns', 'st_ctime_ns')}
+                    return os.stat_result((*info[:4], 0, 0, *info[6:]), fields)
+
+                # This nonroot suite emulates root ownership only for the private fixture.
+                fixtures.enter_context(patch.object(Path, 'stat', fixture_stat))
+                fixtures.enter_context(patch.object(os, 'chown'))
+                fixtures.enter_context(patch.object(os, 'fchown'))
+                f = DomainFixture(root)
+                f.cdn(legacy=True)
+                manifest = f.p(f.module.MANIFEST)
+                state = json.loads(manifest.read_text())
+                state.update(update_contract=1,
+                             host_roles={name: row['id'] for name, row in f.operation.discover()['hosts'].items()},
+                             diagnostics=dict(diag_path='/fixture/', diag_token='fixture', mtr_backend_port=12345),
+                             install_options=dict(adguard_dot=False, security=False))
+                manifest.write_text(json.dumps(state))
+                original = state['xhttp_cdn']
+                hid = original['host']['id']
+                iid = state['inbound_roles']['xhttp_cdn']
+                port, path = 23456, '/UpdatedEndpoint123/cookie'
+                with closing(f.operation.connection()) as db, db:
+                    db.execute("UPDATE inbounds SET port=?, stream_settings=json_set(stream_settings,"
+                               "'$.xhttpSettings.path', ?) WHERE id=?", (port, path, iid))
+                    if custom:
+                        db.execute("UPDATE hosts SET address='edge.example', sni='custom.example', "
+                                   "host_header='origin.example', fingerprint='chrome' WHERE id=?", (hid,))
+                    live_host = dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone())
+
+                route = f.p('/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf')
+                expected_snippet = update.module('xhttp-cdn').nginx(port, path)
+                self.assertNotEqual(original['snippet'], expected_snippet)
+                system = f.p('/etc/systemd/system')
+                (system / 'multi-user.target.wants').mkdir()
+                archive = f.p('/var/backups/x-ui/fixture.tar.gz')
+                archive.write_bytes(b'fixture backup')
+                source = root / 'source'
+                source.mkdir()
+                services = {**f.services, 'certbot.service': 'inactive'}
+
+                def run(*args, **kwargs):
+                    if args[0] == 'systemctl':
+                        _, action, *command = args
+                        if action == 'show':
+                            unit, _, key, _ = command
+                            if key == 'MainPID':
+                                return b'54321' if services[unit] == 'active' else b'0'
+                            if key == 'ControlGroup':
+                                return b''
+                            return services[unit].encode()
+                        if action in ('start', 'stop'):
+                            services[command[0]] = 'active' if action == 'start' else 'inactive'
+                        return b''
+                    if args[0] == 'cp':
+                        return resources.run(*args, **kwargs)
+                    raise AssertionError('Unexpected Update fixture command')
+
+                def render_cdn(directory, state, rows, params, release, components):
+                    # Only the CDN nginx leaf changes in this fixture.
+                    staged = directory / 'files' / str(route).lstrip('/')
+                    staged.parent.mkdir(parents=True)
+                    row = rows['xhttp_cdn']
+                    staged.write_text(update.module('xhttp-cdn').nginx(
+                        row['port'], row['stream_settings']['xhttpSettings']['path']))
+                    return [str(route)]
+
+                db_path = f.p(f.module.DB)
+                for target, name, value in (
+                    (resources, 'MANIFEST', manifest),
+                    (update, 'MANIFEST', manifest),
+                    (update, 'DB', db_path),
+                    (update, 'NGINX', f.p('/etc/nginx')),
+                    (update, 'ROOT', source),
+                    (update, 'BASE', root),
+                    (update, 'WORK', root / 'update'),
+                    (update, 'JOURNAL', root / 'update-journal.json'),
+                    (update, 'SYSTEM', system),
+                ):
+                    fixtures.enter_context(patch.object(target, name, value))
+                for boundary in (
+                    patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, root / 'xray')),
+                    patch.object(database, 'holds_database', return_value=True),
+                    patch.object(database, 'stopped_database',
+                                 partial(database.stopped_database, holders=lambda path: None)),
+                    patch.object(update, 'backup', return_value=str(archive)),
+                    patch.object(update, 'render', side_effect=render_cdn),
+                    patch.object(update, 'candidate_nginx'),
+                    patch.object(update, 'reload_nginx'),
+                    patch.object(update, 'verified_health'),
+                    patch.object(update, 'run', side_effect=run),
+                    redirect_stdout(StringIO()),
+                ):
+                    fixtures.enter_context(boundary)
+
+                sha = 'a' * 40
+                update.apply_update(sha)
+                updated = json.loads(manifest.read_text())
+                self.assertEqual(updated['source_ref'], sha)
+                self.assertEqual(updated['xhttp_cdn']['host'], original['host'])
+                self.assertEqual(updated['xhttp_cdn'], dict(original, snippet=expected_snippet, port=port, path=path))
+                self.assertEqual(route.read_text(), expected_snippet)
+                with closing(f.operation.connection(True)) as db:
+                    self.assertEqual(dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone()), live_host)
+
+                new_panel = 'second.example'
+                f.change(new_panel)
+                with closing(f.operation.connection(True)) as db:
+                    actual = dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone())
+                self.assertEqual(actual, live_host if custom else dict(live_host, address=new_panel, sni=new_panel))
 
     def test_update_merges_owned_fields_without_replacing_client_data(self):
         clients = [{'id': 'original', 'flow': 'individual'}]

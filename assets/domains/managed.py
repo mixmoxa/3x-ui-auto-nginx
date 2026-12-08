@@ -130,7 +130,7 @@ def validate_schema(db):
 
 
 def database_context(db, panel, reality, manifest=None):
-    """Read roles by structure; names/tags alone never establish identity."""
+    """Validate the inbound topology and resolve Host identities."""
     validate_schema(db)
     require(tuple(db.execute('PRAGMA quick_check').fetchone()) == ('ok',), 'SQLite integrity check failed.')
     pairs = db.execute('SELECT key,value FROM settings').fetchall()
@@ -199,6 +199,13 @@ def database_context(db, panel, reality, manifest=None):
         require(not awg_settings.get('kernelMode', False) and not awg_settings.get('server', {}).get('kernelMode', False),
                 'Kernel AmneziaWG is outside Change Domains support.')
         roles['amneziawg'] = row['id']
+    host_roles = None
+    contract = (manifest or {}).get('update_contract')
+    if type(contract) is int and contract == 1:
+        host_roles = manifest.get('host_roles')
+        require(isinstance(host_roles, dict), 'Missing or invalid host_roles in auto-nginx-managed.json.')
+        inbound_roles = manifest.get('inbound_roles')
+        require(isinstance(inbound_roles, dict), 'Missing or invalid inbound_roles in auto-nginx-managed.json.')
     cdn = (manifest or {}).get('xhttp_cdn')
     cdn_hosts = []
     if cdn is not None:
@@ -220,8 +227,25 @@ def database_context(db, panel, reality, manifest=None):
             continue
         address = vision if name == 'vision' else hy_domain if name == 'hysteria2' else panel
         security = 'same' if name in ('reality', 'hysteria2', 'vision') else 'tls'
-        hosts[name] = single([dict(h) for h in db.execute('SELECT * FROM hosts WHERE inbound_id=? AND address=? AND port=443 AND security=?',
-                                                      (iid, address, security))], 'Missing or ambiguous managed Host: '+name)
+        if host_roles is None:
+            hosts[name] = single([dict(h) for h in db.execute(
+                'SELECT * FROM hosts WHERE inbound_id=? AND address=? AND port=443 AND security=?',
+                (iid, address, security))], 'Missing or ambiguous managed Host: '+name)
+            continue
+        saved_iid = inbound_roles.get(name)
+        require(type(saved_iid) is int and saved_iid == iid,
+                f'Manifest inbound_roles.{name} does not identify SQLite inbound {iid}.')
+        hid = host_roles.get(name)
+        require(type(hid) is int and 0 < hid < 2**63, f'Missing or invalid manifest host_roles.{name} ID.')
+        row = db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone()
+        require(row is not None, f'Managed Host {name} ({hid}) is missing from SQLite.')
+        require(row['inbound_id'] == saved_iid, f'Managed Host {name} ({hid}) does not belong to inbound {saved_iid}.')
+        for field, expected in (('address', address), ('port', 443), ('security', security)):
+            require(row[field] == expected, f'Managed Host {name} ({hid}) has an unexpected {field} in SQLite.')
+        hosts[name] = dict(row)
+    if host_roles is not None:
+        for name in host_roles.keys() - hosts.keys():
+            raise Refusal(f'Unexpected manifest host_roles entry: {name}.')
     managed_ids = {h['id'] for h in (*hosts.values(), *cdn_hosts)}
     require(all(h['id'] in managed_ids for h in db.execute('SELECT id FROM hosts WHERE address IN (?,?)', (panel, reality if cover else panel))),
             'Additional Hosts depend on Panel; ownership is ambiguous.')
