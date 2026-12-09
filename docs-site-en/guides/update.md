@@ -67,6 +67,8 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
 2. Choose **7. Update**, read the warning and answer **y** at the **Continue? [y/N]** prompt.
 3. Wait for the final report. The manager prepares the update, creates a backup, applies the changes and verifies that the services work.
 
+If AdGuard Home is enabled and running, Update checks its service and confirms the sign-in page is reachable over HTTPS through nginx. This check sends no DNS or DoH queries.
+
 On success, you will see **Result: SUCCESS** and the path to the archive. If you see **Result: UP TO DATE**, your project is already up to date and nothing was changed.
 
 Update retains Xray if its version is equal to or newer than the verified version. For a newer core, the manager displays both versions and checks the stack with the installed Xray. If the 3x-ui panel is newer than the version verified for the latest manager, Update will stop. Wait for a compatible project release. If the manager reports that Update support is not confirmed (the `update_contract=1` contract), follow the [fresh installation and client recovery procedure](#prepare).

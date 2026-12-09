@@ -552,12 +552,7 @@ def health(state, target=True):
             )
         subscription_health(op, settings, panel, cert, mtr)
     if state['features'].get('adguard') and prop('AdGuardHome', 'ActiveState') == 'active':
-        if run('bash', DRIVER, 'agh-health').splitlines()[-1:] == [b'no']:
-            ui.say(
-                '  [!] AdGuard Home is running, but external DNS is unverified. Check upstream/bootstrap in the AGH panel.',
-                '  [!] AdGuard Home работает, но внешний DNS не подтверждён. Проверьте upstream/bootstrap в панели AGH.',
-                ui.WARNING,
-            )
+        run('bash', DRIVER, 'agh-health')
 
 
 def verified_health(state, target=True):

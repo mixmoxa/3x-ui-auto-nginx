@@ -76,7 +76,14 @@ Backup v3 includes both private JSON files under `/etc/x-ui` and restores the ar
 - The panel listens on loopback HTTPS behind nginx; subscriptions use their configured loopback TLS backend. RAW, JSON and Clash/Mihomo public endpoints contain no internal listener ports or loopback addresses. The native Hysteria2 JSON may keep its masquerade pointing at the fixed UDS cover path. The panel-domain HTTPS API-token/multi-node path and native node mTLS are used as is.
 - nginx stream supplies PROXY information to trusted backends. HTTP real-IP handling trusts loopback only. Vision terminates native TLS and forwards fallback HTTP with PROXY to a restricted static nginx listener. Client-supplied forwarding headers are not treated as verified identity.
 - AGH HTTP and native DNS are loopback-only with native TLS off; nginx terminates TLS on the existing panel domain. Routing: exact DoH, single-segment ClientID, GET/POST limits, random `/adg-.../` admin path, cookie path/Secure policy, authenticated install probe. Public TCP/UDP 53 is never opened. See [ADGUARD_UPDATES.md](ADGUARD_UPDATES.md).
-- AGH mandatory local health uses the vendor's `healthcheck.adguardhome.test` NODATA over native DNS and backend/nginx DoH, independent of upstream. External DNS remains a strict diagnostic: failure warns without rolling back healthy integration or claiming DNS Ready. Fresh defaults are Cloudflare/Google DoH with bootstrap 1.1.1.1/8.8.8.8; maintenance preserves user YAML, initial version and binary. The signed-binary minimum is the installation's initial version (.79, .80 or 1.0.1).
+- Strict AGH health uses the vendor's `healthcheck.adguardhome.test` NODATA over native DNS
+  and backend/nginx DoH, independent of upstream. External DNS failure warns without rolling
+  back healthy integration or claiming DNS Ready. For enabled, running AGH, Project Update
+  checks the managed configuration, verified binary, systemd unit, owned listeners and nginx
+  integration, including the local and certificate-verified HTTPS admin page. Update sends no
+  DNS or DoH queries. Fresh defaults are Cloudflare/Google DoH with bootstrap 1.1.1.1/8.8.8.8.
+  Maintenance preserves user YAML, initial version and binary. The signed-binary minimum is
+  the installation's initial version (.79, .80 or 1.0.1).
 - VPS Security's strict `systemd-resolved` DoT is separate from AGH's upstreams: no plaintext fallback, project-scoped drop-ins, effective policy checks and verified failure recovery. Unrelated host network/SSH policy is not rewritten. UFW keeps existing rules/policy; enabling an inactive UFW requires detected/allowed SSH access; Restore never activates UFW.
 
 ## Certificates

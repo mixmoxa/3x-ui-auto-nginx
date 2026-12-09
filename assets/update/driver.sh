@@ -73,6 +73,6 @@ case "$action" in
         fi
         ;;
     unit) install_panel_unit "$1" "$2" ;;
-    agh-health) source "$src/assets/adguard/managed.sh"; agh_health; printf '%s\n' "$AGH_DNS_READY" ;;
+    agh-health) source "$src/assets/adguard/managed.sh"; agh_health update ;;
     *) exit 2 ;;
 esac

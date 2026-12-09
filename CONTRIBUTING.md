@@ -315,13 +315,17 @@ Promote upstream only in a separate reviewed PR: independently confirm all offic
 
 Fresh installation pins official v1.0.1 and enables native web updates.
 Fresh defaults use Cloudflare/Google DoH and bootstrap 1.1.1.1/8.8.8.8.
-Mandatory local DNS/DoH health uses AGH's built-in `healthcheck.adguardhome.test`
-NODATA response; external DNS failure warns and preserves healthy integration.
+Strict AGH health requires the built-in `healthcheck.adguardhome.test` NODATA
+response over local DNS and backend/nginx DoH. External DNS failure warns and
+preserves healthy integration.
 AGH 1.0.1 accepts the initial schema 34 and writes schema 35. The historical
 .79 updater fixture is seeded from the existing initial template, since .79
 cannot read schema 35; production does not downgrade or rewrite user YAML.
 Controlled positive CI still requires real domain resolution. Project Update
 preserves the AGH binary, initial metadata version and all user configuration.
+For an enabled, active AGH service, Update verifies the configuration, binary,
+unit, listeners and admin page locally and through nginx HTTPS with certificate
+verification. Update sends no DNS or DoH queries.
 Native services exercise local health during SERVFAIL/REFUSED on .79, .80 and
 1.0.1, including real signed binaries and authenticated DNS/DoH/ClientID APIs.
 `--enable-agh-updates` is a separate maintenance entry point for recognized

@@ -31,6 +31,7 @@ from test_real_integration import download, port, stop
 AGH_VERSION = 'v0.107.79'
 PEBBLE_VERSION = 'v2.10.1'
 AGH_SHA = 'c48f4a43000665484c5ec28177de11a004759b620dae8f77b2aabefc9ef3687f'
+AGH_101_SHA = '5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4'
 PEBBLE_SHA = '4f2fcb5bca8c85c9cf73ad140fccfc0d2be40bd81ab99879c79b7b8a0b4f70ed'
 HELPER = ROOT/'assets/adguard/managed.sh'
 
@@ -319,21 +320,93 @@ location / {{ return 404; }} }}\n'''
         finally:
             connection.close()
 
+    def adguard_keyring(self):
+        key = self.root/'adguard-key.asc'
+        download('https://keys.openpgp.org/vks/v1/by-fingerprint/28645AC9776EC4C00BCE2AFC0FE641E7235E2EC6', key)
+        armor = key.read_text().split('\n\n', 1)[1].split('-----END PGP PUBLIC KEY BLOCK-----', 1)[0]
+        keyring = self.work/'AdGuardHome-public.gpg'
+        keyring.write_bytes(base64.b64decode(''.join(line for line in armor.splitlines() if not line.startswith('='))))
+        return keyring
+
+    def test_update_health_preserves_clientid_access_without_dns_queries(self):
+        archive = self.root/'agh101.tar.gz'
+        fetch_archive(archive, 'https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.1/AdGuardHome_linux_amd64.tar.gz',
+                      AGH_101_SHA, download, os.environ.get('SERVICES_ARTIFACTS'))
+        with tarfile.open(archive) as tar:
+            for name in ('AdGuardHome', 'AdGuardHome.sig'):
+                (self.work/name).write_bytes(tar.extractfile('./AdGuardHome/'+name).read())
+        (self.work/'AdGuardHome').chmod(0o755)
+        self.adguard_keyring()
+        metadata = self.work/'managed.json'
+        metadata.write_text(json.dumps({**json.loads(metadata.read_text()), 'version': 'v1.0.1'}))
+        self.use_random_doh()
+        client_ids = ['fixture-client-one', 'fixture-client-two', 'fixture-client-three']
+        clients = [dict(name=client_id, ids=[client_id], use_global_settings=True) for client_id in client_ids]
+        self.config.write_text(self.config.read_text().replace(
+            '\ndns:\n', '\ndns:\n  allowed_clients: '+json.dumps(client_ids)+'\n')
+            + 'clients:\n  persistent: '+json.dumps(clients)+'\n')
+        gnupg = self.root/'gnupg'
+        gnupg.mkdir(mode=0o700)
+        self.shell('source "$1"; AGH_DIR="$2"; export GNUPGHOME="$3"; agh_config', HELPER, self.work, gnupg)
+        process = self.start_agh()
+        self.start_nginx()
+
+        def check_access(label):
+            query = question(label+'.example.test')
+            headers = ('-H', 'Content-Type: application/dns-message')
+            for client_id in client_ids:
+                status, body, _ = self.request(self.doh_path+'/'+client_id, query, headers)
+                self.assertEqual(status, 200)
+                self.dns_answer(query, body)
+            status, body, _ = self.request(self.doh_path, query, headers)
+            self.assertEqual(status, 200)
+            self.assertEqual(struct.unpack('!H', body[2:4])[0] & 15, 5)  # REFUSED
+
+        check_access('before-update-health')
+        saved_config = self.config.read_bytes()
+        saved_metadata = metadata.read_bytes()
+        snippet = self.root/'adguard.conf'
+        snippet.write_text(self.adguard_snippet())
+        result = subprocess.run(['bash', '-c', r'''
+            source "$1"
+            AGH_DIR="$2" AGH_SNIPPET="$3"
+            fixture_pid="$4" https_port="$5" ca="$6" fixture_domain="$7"
+            systemctl() {
+                case "$*" in
+                    'cat AdGuardHome')
+                        printf 'ExecStart=%s/AdGuardHome -c %s/AdGuardHome.yaml -w %s --no-check-update -s run\n' \
+                            "$AGH_DIR" "$AGH_DIR" "$AGH_DIR" ;;
+                    'is-active --quiet AdGuardHome') return 0 ;;
+                    'show -p MainPID --value AdGuardHome') printf '%s\n' "$fixture_pid" ;;
+                    *) return 1 ;;
+                esac
+            }
+            curl() {
+                command curl --cacert "$ca" --connect-to "$fixture_domain:443:127.0.0.1:$https_port" "$@"
+            }
+            unset AGH_DNS_READY
+            agh_health update && [[ ! -v AGH_DNS_READY ]]
+        ''', 'fixture', HELPER, self.work, snippet, str(process.pid), str(self.https), self.cert, self.domain],
+            capture_output=True, text=True, timeout=30, env={**os.environ, 'GNUPGHOME': str(gnupg)})
+        output = (result.stdout + result.stderr).replace(self.password, '[redacted]')
+        self.assertEqual(result.returncode, 0, output)
+        for text in ('DNS Ready', 'external DNS', 'upstream/bootstrap'):
+            self.assertNotIn(text, output)
+        self.assertTrue(self.config.read_bytes() == saved_config, 'AGH YAML changed')
+        self.assertTrue(metadata.read_bytes() == saved_metadata, 'AGH metadata changed')
+        check_access('after-update-health')
+
     def test_local_health_survives_external_dns_failure_on_supported_versions(self):
         saved_rewrites = [dict(domain='preserved.example.test', answer='198.51.100.42', enabled=True)]
         original_config = self.config.read_text().replace('filtering:\n',
             'filtering:\n  rewrites: '+json.dumps(saved_rewrites)+'\n')
         nginx = None
-        key = self.root/'adguard-key.asc'
-        download('https://keys.openpgp.org/vks/v1/by-fingerprint/28645AC9776EC4C00BCE2AFC0FE641E7235E2EC6', key)
         # gpgv is sufficient here; production fingerprint/import is exercised in Full Fresh.
-        armor = key.read_text().split('\n\n', 1)[1].split('-----END PGP PUBLIC KEY BLOCK-----', 1)[0]
-        keyring = self.work/'AdGuardHome-public.gpg'
-        keyring.write_bytes(base64.b64decode(''.join(line for line in armor.splitlines() if not line.startswith('='))))
+        keyring = self.adguard_keyring()
         for version, digest, filename in (
             ('v0.107.79', AGH_SHA, 'agh.tar.gz'),
             ('v0.107.80', '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18', 'agh80.tar.gz'),
-            ('v1.0.1', '5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4', 'agh101.tar.gz'),
+            ('v1.0.1', AGH_101_SHA, 'agh101.tar.gz'),
         ):
             with self.subTest(version=version):
                 archive = self.root/filename
@@ -455,7 +528,7 @@ location / {{ return 404; }} }}\n'''
         self.native_updater('v0.107.80', '28593bc761d71469abdbc6f39ca42cbed763ec92b63082c729177b037ed51d18', 'agh80.tar.gz')
 
     def test_real_native_updater_79_to_101_through_nginx(self):
-        self.native_updater('v1.0.1', '5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4', 'agh101.tar.gz')
+        self.native_updater('v1.0.1', AGH_101_SHA, 'agh101.tar.gz')
 
     def native_updater(self, target_version, digest, filename):
         # Official release builds ignore the custom-index environment variable.

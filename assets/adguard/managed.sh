@@ -376,19 +376,23 @@ PY
 }
 
 agh_health() {
+    local mode=${1-} expected body backend
+    [[ $# -eq 0 || ( $# -eq 1 && "$mode" == update ) ]] || return 1
     agh_config && agh_unit && systemctl is-active --quiet AdGuardHome && agh_listeners || return 1
-    local expected body backend
     expected=$(agh_snippet) || return 1
     [[ -f "$AGH_SNIPPET" && ! -L "$AGH_SNIPPET" ]] || return 1
     body=$(cat "$AGH_SNIPPET") || return 1
     [[ "$body" == "$expected" || "$body" == "$(agh_snippet pre-ip-headers)" || ( $AGH_DOH_PATH == dns-query && "$body" == "$(agh_snippet legacy)" ) ]] || return 1
-    agh_dns_probe local || return 1
-    agh_doh_probe "http://127.0.0.1:${AGH_WEB_PORT}/dns-query" "" local || return 1
-    agh_doh_probe "https://${AGH_DOMAIN}/${AGH_DOH_PATH}" "${AGH_DOMAIN}:443:127.0.0.1" local || return 1
+    if [[ "$mode" != update ]]; then
+        agh_dns_probe local || return 1
+        agh_doh_probe "http://127.0.0.1:${AGH_WEB_PORT}/dns-query" "" local || return 1
+        agh_doh_probe "https://${AGH_DOMAIN}/${AGH_DOH_PATH}" "${AGH_DOMAIN}:443:127.0.0.1" local || return 1
+    fi
     backend=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 15 "http://127.0.0.1:${AGH_WEB_PORT}/login.html") || return 1
     body=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 15 \
         --resolve "${AGH_DOMAIN}:443:127.0.0.1" "https://${AGH_DOMAIN}/${AGH_PATH}/login.html") || return 1
     [[ "$body" == "$backend" && "$body" == *'<html'* && "$body" == *'src="login.'* ]] || return 1
+    [[ "$mode" != update ]] || return 0
     AGH_DNS_READY=yes
     if ! agh_doh_probe "https://${AGH_DOMAIN}/${AGH_DOH_PATH}" "${AGH_DOMAIN}:443:127.0.0.1" 2>/dev/null; then
         AGH_DNS_READY=no

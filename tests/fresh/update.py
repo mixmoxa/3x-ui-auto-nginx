@@ -1102,7 +1102,7 @@ def project_update():
     ]
     positions = [output.index(step) for step in steps]
     assert positions == sorted(positions) and '\x1b[' not in output
-    assert 'upstream/bootstrap' in output
+    assert 'upstream/bootstrap' not in output and 'DNS Ready' not in output
     assert {name:(agh/name).read_bytes() for name in agh_before} == agh_before
     assert checks.adguard_state() == agh_user and marker.read_bytes() == b'preserved AGH data'
     assert (agh/'AdGuardHome.yaml').read_bytes() == agh_yaml

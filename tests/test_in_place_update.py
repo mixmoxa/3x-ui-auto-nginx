@@ -50,24 +50,30 @@ class InPlaceUpdate(unittest.TestCase):
                 "INSERT INTO client_inbounds VALUES(1,7,'original flow');"
             )
 
-    def test_health_external_dns_warning_preserves_success_in_both_languages(self):
-        from types import SimpleNamespace
+    def test_health_uses_agh_exit_status_without_dns_warning_in_both_languages(self):
         from unittest.mock import Mock
         with closing(sqlite3.connect(self.db)) as db, db:
             db.executescript("CREATE TABLE settings(key TEXT,value TEXT); INSERT INTO settings VALUES('webBasePath','/panel/'),('subEnable','false');")
+        driver = self.root/'driver.sh'
+        driver.write_text('[[ "$1" == agh-health ]] || exit 99\nprintf "%s" "$AGH_FIXTURE_OUTPUT"\nexit "$AGH_FIXTURE_STATUS"\n')
+        state = {'domains': {'panel': 'panel.example.test'}, 'features': {'adguard': True}}
         original_read = Path.read_text
         def read(path, *args, **kwargs):
             if str(path) == '/sys/fs/cgroup/fixture/cgroup.procs':
                 return '456\n'
             return original_read(path, *args, **kwargs)
         def run(*args, **kwargs):
-            return b'no\n' if args[-1] == 'agh-health' else b''
+            return resources.run(*args, **kwargs) if args[-1] == 'agh-health' else b''
         domain = Mock()
         domain.Operation.return_value.request.return_value = (200, {}, b'')
-        for language in ('en', 'ru'):
-            output = StringIO()
+        for language, failure in (
+            ('en', 'Update failed: driver.sh agh-health exited 17'),
+            ('ru', 'Не удалось выполнить обновление: driver.sh agh-health завершилась с кодом 17'),
+        ):
             with (
                 patch.dict(os.environ, {'UI_LANG':language}),
+                patch.object(update, 'DRIVER', driver),
+                patch.object(resources, 'DRIVER', driver),
                 patch.object(update, 'installation', return_value=({},None,{},[])),
                 patch.object(update, 'workers', return_value=True),
                 patch.object(update, 'versions', return_value=resources.ComponentVersions(False,False,self.root/'xray')),
@@ -78,12 +84,28 @@ class InPlaceUpdate(unittest.TestCase):
                 patch.object(update, 'run', side_effect=run) as commands,
                 patch.object(update, 'module', return_value=domain),
                 patch.object(update, 'subscription_health'),
-                redirect_stdout(output),
             ):
-                update.health({'domains':{'panel':'panel.example.test'},'features':{'adguard':True}})
-            self.assertIn('upstream/bootstrap',output.getvalue())
-            commands.assert_any_call('bash',update.DRIVER,'agh-health')
-            self.assertNotIn('FAILED',output.getvalue())
+                for payload, status in (('', '0'), ('yes\n', '0'), ('no\n', '0'), ('yes\n', '17')):
+                    with self.subTest(language=language, payload=payload, status=status):
+                        commands.reset_mock()
+                        output = StringIO()
+                        with (
+                            patch.dict(os.environ, {'AGH_FIXTURE_OUTPUT': payload, 'AGH_FIXTURE_STATUS': status}),
+                            redirect_stdout(output),
+                        ):
+                            if status == '0':
+                                update.health(state)
+                            else:
+                                with self.assertRaises(RuntimeError) as error:
+                                    update.health(state)
+                                update.ui.failed(error.exception)
+                        calls = [call for call in commands.call_args_list if call.args[-1] == 'agh-health']
+                        self.assertEqual([call.args for call in calls], [('bash', driver, 'agh-health')])
+                        if status == '0':
+                            self.assertEqual(output.getvalue(), '')
+                        else:
+                            self.assertIn(failure, output.getvalue())
+                            self.assertNotIn('upstream/bootstrap', output.getvalue())
 
     def test_ui_noop_reports_plan_and_health_without_backup_or_cutover(self):
         for lang, heading, result in (
