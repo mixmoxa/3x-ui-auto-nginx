@@ -27,6 +27,13 @@
 
 [📣 قناة تيليجرام](https://t.me/promsdev) · [📚 جميع أدلة المشروع و3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
+    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="تعرّف على VPS PREMIUM MANAGER">
+  </picture>
+</a>
+
 </div>
 
 **3X-UI AUTO NGINX** أداة مجانية لتثبيت [3x-ui](https://github.com/MHSanaei/3x-ui) وXray على VPS خاص بك. أدخل نطاقين وشغّل أمرًا واحدًا. يجهّز المثبّت Nginx وشهادات HTTPS واتصالات REALITY وXHTTP وHysteria2 ورابط الاشتراك وموقع التمويه. ومن القائمة يمكنك تغيير النطاقات، إدارة النسخ الاحتياطية، إعداد اتصال متسلسل بين خادمين وتشغيل خادم DNS شخصي. يمكن الآن تحديث التثبيتات المتوافقة مباشرةً دون إعادة تثبيت الخادم.
@@ -681,6 +688,19 @@ AdGuard Home مستقل عن DNS الخاص بنظام VPS. لا يؤدي تثب
 
 <a id="-support-development"></a>
 <a id="️-support-development"></a>
+
+## 💎 VPS PREMIUM MANAGER
+
+أدر خادم VPS من قائمة واحدة تجمع بين 3X-UI AUTO NGINX وXRAY AUTO LITE وTelegram Web Proxy Manager.
+
+- ميزات حصرية لمشتركي Premium
+- وصول مبكر إلى التحديثات الرئيسية
+- مجتمع خاص ودعم فني
+- المشاركة في اختيار الميزات القادمة
+
+تظل الإصدارات المستقلة متاحة مجانًا دون اشتراك.
+
+[**تعرّف على VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
 
 <a id="support-development"></a>
 

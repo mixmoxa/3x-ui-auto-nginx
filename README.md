@@ -27,6 +27,13 @@
 
 [📣 Telegram-канал](https://t.me/promsdev) · [📚 Все инструкции и гайды по проекту и 3X-UI](https://xpromsx.github.io/3x-ui-auto-nginx/guides/)
 
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/premium/">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-ru-mobile.svg">
+    <img src="docs-site/assets/readme/premium-ru.svg" width="900" alt="Подробнее о VPS PREMIUM MANAGER">
+  </picture>
+</a>
+
 </div>
 
 **3X-UI AUTO NGINX** - бесплатный установщик [3x-ui](https://github.com/MHSanaei/3x-ui) и Xray для вашего VPS. Два домена, чистый сервер и одна команда: установщик настроит nginx, сертификаты, несколько способов подключения и личную ссылку подписки. Дальнейшие операции доступны через единый менеджер, без ручного редактирования штатных конфигураций. Начиная с v3.0.0 совместимую установку можно обновлять без переустановки сервера.
@@ -516,6 +523,19 @@ TWPM не входит в базовую установку и управляе�
 ## 🖥️ Флаги стран в Windows 11
 
 Если при открытии панели **3x-ui** в **Chrome, Edge или Brave** на Windows 11 вместо флагов стран отображаются буквенные коды (`FI`, `DE`, `US`), воспользуйтесь нашим небольшим проектом [**Flag Emojis Windows Installer**](https://github.com/xPROMSx/flag-emojis-windows-installer). Он помогает вернуть отображение флагов, сохраняет оригинальный шрифт Windows и имеет возможность отката.
+
+## 💎 VPS PREMIUM MANAGER
+
+Управляй VPS из одного меню. VPS PREMIUM MANAGER объединяет 3X-UI AUTO NGINX, XRAY AUTO LITE и Telegram Web Proxy Manager.
+
+- Эксклюзивные возможности Premium
+- Ранний доступ к крупным обновлениям
+- Закрытое сообщество и техническая поддержка
+- Участие в выборе следующих функций
+
+Бесплатные версии проектов остаются доступны без подписки.
+
+[**Подробнее о VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/premium/)
 
 <a id="-поддержать-разработку"></a>
 <a id="-support-development"></a>

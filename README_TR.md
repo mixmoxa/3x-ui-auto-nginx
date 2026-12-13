@@ -27,6 +27,13 @@
 
 [📣 Telegram kanalı](https://t.me/promsdev) · [📚 Tüm proje ve 3x-ui kılavuzları](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
+    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="VPS PREMIUM MANAGER hakkında daha fazla bilgi">
+  </picture>
+</a>
+
 </div>
 
 **3X-UI AUTO NGINX**, kendi VPS sunucunuzda [3x-ui](https://github.com/MHSanaei/3x-ui) ve Xray kurmak için ücretsiz bir araçtır. İki alan adı girip tek komut çalıştırmanız yeterlidir. Kurulum aracı Nginx'i, HTTPS sertifikalarını, REALITY, XHTTP ve Hysteria2 bağlantılarını, abonelik bağlantısını ve kamuflaj sitesini hazırlar. Menüden alan adlarını değiştirebilir, yedekleri yönetebilir, iki sunucuyu Kaskad olarak bağlayabilir ve kişisel DNS sunucusu kurabilirsiniz. Uyumlu kurulumlar artık sunucuyu yeniden kurmadan yerinde güncellenebilir.
@@ -679,6 +686,19 @@ Windows 11'de **3x-ui** panelini **Chrome, Edge veya Brave** ile açtığınızd
 
 <a id="-support-development"></a>
 <a id="️-support-development"></a>
+
+## 💎 VPS PREMIUM MANAGER
+
+VPS’inizi tek bir menüden yönetin. VPS PREMIUM MANAGER, 3X-UI AUTO NGINX, XRAY AUTO LITE ve Telegram Web Proxy Manager projelerini bir araya getirir.
+
+- Premium üyelerine özel özellikler
+- Büyük güncellemelere erken erişim
+- Özel topluluk ve teknik destek
+- Gelecek özelliklerin seçiminde söz hakkı
+
+Projelerin bağımsız sürümlerini abonelik olmadan ücretsiz kullanmaya devam edebilirsiniz.
+
+[**VPS PREMIUM MANAGER hakkında daha fazla bilgi**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
 
 <a id="support-development"></a>
 

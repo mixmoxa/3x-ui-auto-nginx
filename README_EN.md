@@ -26,6 +26,13 @@
 
 [📣 Telegram channel](https://t.me/promsdev) · [📚 All project and 3x-ui guides](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
+    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="Explore VPS PREMIUM MANAGER">
+  </picture>
+</a>
+
 </div>
 
 **3X-UI AUTO NGINX** is a free installer for [3x-ui](https://github.com/MHSanaei/3x-ui) and Xray on your own VPS. Two domains, a clean server and one command: the installer configures nginx, HTTPS certificates, several connection options and a personal subscription link. Manage the server through a single menu without manually editing standard configuration files. Compatible installations from v3.0.0 onward can be updated without reinstalling the server.
@@ -514,6 +521,19 @@ If you want to distribute, translate or adapt our articles, see the [terms of us
 ## 🖥️ Country flags on Windows 11
 
 If Chrome, Edge or Brave on Windows 11 displays country codes (`FI`, `DE`, `US`) instead of flags in the 3x-ui panel, use our small [**Flag Emojis Windows Installer**](https://github.com/xPROMSx/flag-emojis-windows-installer) project. It restores flag display, preserves the original Windows font and supports rollback.
+
+## 💎 VPS PREMIUM MANAGER
+
+Manage your VPS from one menu. VPS PREMIUM MANAGER brings together 3X-UI AUTO NGINX, XRAY AUTO LITE, and Telegram Web Proxy Manager.
+
+- Exclusive Premium features
+- Early access to major updates
+- A private community and technical support
+- A say in which features come next
+
+You can still use each standalone project for free without a subscription.
+
+[**Explore VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
 
 <a id="-support-development"></a>
 <a id="support-development"></a>

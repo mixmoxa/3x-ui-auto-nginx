@@ -27,6 +27,13 @@
 
 [📣 Telegram 频道](https://t.me/promsdev) · [📚 项目与 3x-ui 的全部指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
+    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="了解 VPS PREMIUM MANAGER">
+  </picture>
+</a>
+
 </div>
 
 **3X-UI AUTO NGINX** 是一款免费的安装工具，可在自己的 VPS 上部署 [3x-ui](https://github.com/MHSanaei/3x-ui) 和 Xray。只需填写两个域名并运行一条命令。脚本会配置 Nginx、HTTPS 证书、REALITY、XHTTP、Hysteria2、订阅链接及伪装网站。通过菜单还可更换域名、管理备份、配置两台 VPS 的级联，以及部署个人 DNS 服务器。 现在，兼容的安装可以直接就地更新，无需重装服务器。
@@ -679,6 +686,19 @@ xPROMSx 贡献者原创的开发内容和修改部分以 [GNU GPL-3.0-only](LICE
 
 <a id="-support-development"></a>
 <a id="️-support-development"></a>
+
+## 💎 VPS PREMIUM MANAGER
+
+通过一个菜单管理 VPS。VPS PREMIUM MANAGER 集成了 3X-UI AUTO NGINX、XRAY AUTO LITE 和 Telegram Web Proxy Manager。
+
+- Premium 专属功能
+- 抢先体验重大更新
+- 私享社区和技术支持
+- 参与决定优先开发哪些功能
+
+各项目的独立版本仍可免费使用，无需订阅。
+
+[**了解 VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
 
 <a id="support-development"></a>
 

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="150" viewBox="0 0 900 150" font-family="Arial, Helvetica, sans-serif" fill="#fff">
+  <title>VPS PREMIUM MANAGER</title>
+  <defs>
+    <linearGradient id="surface"><stop stop-color="#0c0e13"/><stop offset="1" stop-color="#1d1e23"/></linearGradient>
+    <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#f6d28a"/><stop offset="1" stop-color="#dba244"/></linearGradient>
+    <clipPath id="frame"><rect width="900" height="150" rx="13"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="900" height="150" fill="url(#surface)"/>
+    <g transform="translate(435 162)" fill="none" stroke="#efbb60" stroke-width=".85">
+      <path opacity="0.460" d="M0 0 C95 -67 139 6 218 -90 S390 -215 488 -139"/>
+      <path opacity="0.435" d="M0 6 C95 -62 139 9 218 -84 S390 -205 488 -129"/>
+      <path opacity="0.410" d="M0 12 C95 -57 139 12 218 -78 S390 -195 488 -119"/>
+      <path opacity="0.385" d="M0 18 C95 -52 139 15 218 -72 S390 -185 488 -109"/>
+      <path opacity="0.360" d="M0 24 C95 -47 139 18 218 -66 S390 -175 488 -99"/>
+      <path opacity="0.335" d="M0 30 C95 -42 139 21 218 -60 S390 -165 488 -89"/>
+      <path opacity="0.310" d="M0 36 C95 -37 139 24 218 -54 S390 -155 488 -79"/>
+      <path opacity="0.285" d="M0 42 C95 -32 139 27 218 -48 S390 -145 488 -69"/>
+      <path opacity="0.260" d="M0 48 C95 -27 139 30 218 -42 S390 -135 488 -59"/>
+      <path opacity="0.235" d="M0 54 C95 -22 139 33 218 -36 S390 -125 488 -49"/>
+      <path opacity="0.210" d="M0 60 C95 -17 139 36 218 -30 S390 -115 488 -39"/>
+      <path opacity="0.185" d="M0 66 C95 -12 139 39 218 -24 S390 -105 488 -29"/>
+      <path opacity="0.160" d="M0 72 C95 -7 139 42 218 -18 S390 -95 488 -19"/>
+      <path opacity="0.135" d="M0 78 C95 -2 139 45 218 -12 S390 -85 488 -9"/>
+      <path opacity="0.110" d="M0 84 C95 3 139 48 218 -6 S390 -75 488 1"/>
+    </g>
+  </g>
+  <g transform="translate(32 39) scale(.9)">
+    <path d="M0 0H24L62 80H38Z"/>
+    <path fill="url(#gold)" d="M76 0H100L62 80H38Z"/>
+  </g>
+  <text x="148" y="45" font-size="32" font-weight="bold">VPS <tspan fill="#efc36b">PREMIUM</tspan> MANAGER</text>
+  <text x="148" y="78" font-weight="bold" font-size="19">Three projects. One manager. One subscription.</text>
+  <g font-size="16" fill="#d5d8df">
+    <text x="148" y="106">Manage your VPS in one place. Get early access to</text>
+    <text x="148" y="127">updates and exclusive features.</text>
+  </g>
+  <g transform="translate(670 53)" fill="#efc36b">
+    <rect width="206" height="44" rx="9" fill="#111319" stroke="#efbd66" stroke-width="2"/>
+    <text x="93" y="28" text-anchor="middle" font-size="17" font-weight="bold">Explore Premium</text>
+    <path transform="translate(174 16)" d="M0 11L11 0M1 0H11V10" fill="none" stroke="#efc36b" stroke-width="2.2"/>
+  </g>
+</svg>
