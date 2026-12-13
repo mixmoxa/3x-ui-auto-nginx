@@ -200,8 +200,7 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 
 @media (max-width: 60em) {
   .md-typeset .landing-hero { grid-template-columns: 1fr; margin-top: .3rem; }
-  .md-typeset .landing-hub { grid-column: 1; grid-row: 1; }
-  .md-typeset .landing-intro { grid-column: 1; grid-row: 2; }
+  .md-typeset .landing-hub { grid-column: 1; grid-row: 2; }
   .md-typeset .landing-hub-items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .md-typeset .landing-hub-card { flex-wrap: wrap; align-content: flex-start; }
   .md-typeset .landing-hub-copy { flex-basis: calc(100% - 2.75rem); }
@@ -225,3 +224,108 @@ body:has(.landing-hero) .md-grid { max-width: 77rem; }
 /* The language control is part of the page, so instant navigation updates it. */
 .language-switch { text-align: right; font-weight: 700; }
 .language-switch a { padding: .35em; }
+
+/* VPS PREMIUM MANAGER */
+.md-typeset .landing-hub-card--premium {
+  grid-column: 1 / -1;
+  border-color: #65543a;
+  background: #191a1e;
+  color: white;
+}
+.md-typeset .landing-hub-card--premium:is(:hover, :focus-visible) {
+  color: white;
+  border-color: #e5c68e;
+}
+.md-typeset .landing-hub-card--premium .landing-hub-mark {
+  background: #35302a;
+  color: #e5c68e;
+  font-size: 1.1rem;
+}
+.md-typeset .landing-hub-card--premium small { color: #e1e2e6; }
+.md-typeset .landing-hub-card--premium small:last-child { color: #e5c68e; font-weight: 700; }
+
+.md-typeset .vpm-hero { display: flex; align-items: center; gap: 1rem; }
+.md-typeset :is(.vpm-hero, .vpm-closing) {
+  background: #191a1e;
+  color: #e1e2e6;
+  border: 1px solid #43444a;
+  border-radius: .9rem;
+  padding: clamp(1rem, 3vw, 2.4rem);
+}
+.md-typeset .vpm-closing {
+  margin: 2rem 0 1.5rem;
+  padding: 1.5rem;
+}
+.md-typeset .vpm-closing h2 { margin-top: 0; color: white; }
+.md-typeset .vpm-hero li::marker { content: "✦  "; color: #e5c68e; }
+.md-typeset .vpm-brand {
+  color: #dbbd82;
+  font-size: .72rem;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+.md-typeset .vpm-brand .twemoji { margin-right: .35rem; }
+.md-typeset :is(.vpm-hero, .vpm-closing) p:first-child { margin-top: 0; }
+.md-typeset :is(.vpm-hero, .vpm-closing) p:last-child { margin-bottom: 0; }
+.md-typeset .vpm-hero > p { flex: 0 0 35%; margin: 0; }
+.md-typeset .vpm-hero h1 {
+  color: white;
+  font-size: clamp(1.55rem, 3.7vw, 2.45rem);
+  max-width: 22ch;
+  text-wrap: balance;
+  font-weight: 790;
+  line-height: 1.1;
+  letter-spacing: -.03em;
+  margin: 1rem 0;
+}
+.md-typeset :is(.vpm-hero, .vpm-closing) .md-button {
+  padding: .55em 1em;
+  border: 1px solid #e5c68e;
+  background: #e5c68e;
+  color: #191a1e;
+  border-radius: .45rem;
+  text-align: center;
+}
+.md-typeset .vpm-hero .md-button + .md-button {
+  background: transparent;
+  color: white;
+  border-color: #888991;
+}
+.md-typeset .vpm-hero div > p:last-child { display: flex; gap: .6rem; flex-wrap: wrap; }
+.md-typeset :is(.vpm-hero, .vpm-closing) .md-button:hover { background: white; color: #191a1e; }
+.md-typeset :is(.vpm-hero, .vpm-closing) .md-button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+.md-typeset .vpm-foundations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.md-typeset .vpm-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.md-typeset .vpm-benefits > ul > li:last-child { grid-column: 1 / -1; }
+.md-typeset .grid:is(.vpm-foundations, .vpm-benefits) > ul > li {
+  border-radius: .7rem;
+  padding: 1rem;
+}
+.md-typeset :is(.vpm-foundations, .vpm-benefits) .twemoji {
+  color: #906825;
+  font-size: 1.2rem;
+  vertical-align: middle;
+}
+[data-md-color-scheme="slate"] .md-typeset :is(.vpm-foundations, .vpm-benefits) .twemoji {
+  color: #dbbd82;
+}
+.md-typeset .vpm-open { border-left: .15rem solid #bd9959; padding-left: 1rem; }
+.md-typeset .vpm-roadmap {
+  border: 1px solid #bd9959;
+  border-radius: .7rem;
+  background: color-mix(in srgb, #bd9959 8%, var(--md-default-bg-color));
+  padding: .25rem 1.1rem;
+}
+.md-typeset .vpm-roadmap li::marker { font-weight: 700; }
+
+@media (max-width: 45em) {
+  .md-typeset .vpm-hero > p { display: none; }
+  .md-typeset .vpm-hero { padding: .85rem; line-height: 1.48; }
+  .md-typeset .vpm-hero h1 { margin: .65rem 0; font-size: clamp(1.3rem, 7.5vw, 1.55rem); }
+  .md-typeset .vpm-hero div :is(p, ul):not(:first-child, :last-child) { margin-block: .65em; }
+  .md-typeset :is(.vpm-foundations, .vpm-benefits) { grid-template-columns: 1fr; }
+  .md-typeset .vpm-hero .md-button { width: 100%; }
+}

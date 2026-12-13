@@ -12,6 +12,7 @@ Here you will find step-by-step guides to installing, securing and maintaining y
 **New server?** Start with the dedicated guide, which takes you from preparing your VPS to your first working connection.
 
 [Getting started: step-by-step installation](../start.md){ .md-button .md-button--primary }
+[Prepare your VPS and domain](vps-domain.md){ .md-button }
 [Update an existing VPS](update.md){ .md-button }
 
 ## All guides in alphabetical order
@@ -77,6 +78,12 @@ Here you will find step-by-step guides to installing, securing and maintaining y
     AdGuard Home, ad blocking, DNS-over-HTTPS in Happ, optional ClientID and Private DNS on Android.
 
     [Set up AdGuard Home and DNS](dns.md)
+
+-   :material-dns:{ .lg .middle } **Prepare your VPS and domain**
+
+    Choose a VPS, register one domain, create subdomains, and point DNS records to your server.
+
+    [Prepare your VPS and domain](vps-domain.md)
 
 -   :material-key-variant:{ .lg .middle } **SSH keys**
 

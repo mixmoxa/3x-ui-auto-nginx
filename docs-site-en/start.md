@@ -9,6 +9,9 @@ This is a self-contained guide for beginners. You will prepare your server and d
 
 If you want your own Xray server without a web panel, see [XRAY AUTO LITE and the project comparison](guides/xray-auto-lite.md). The guide below covers 3X-UI AUTO NGINX specifically.
 
+!!! tip "VPS or domain not ready yet?"
+    Start with our [VPS and domain preparation guide](guides/vps-domain.md). It explains what to choose when ordering a server and how to point subdomains to it.
+
 !!! danger "Installation is for a new VPS or a deliberate reinstallation only"
     On an existing server, download the latest manager and use the [project update](guides/update.md). The **1. Installation** option deletes existing managed data after confirmation. Save a Backup outside the VPS before reinstalling.
 
@@ -20,7 +23,7 @@ If you want your own Xray server without a web panel, see [XRAY AUTO LITE and th
 
 - **A fresh VPS** running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13. A VPS (Virtual Private Server) is a virtual server you rent from a hosting provider.
 - **SSH access** - a remote terminal. You need to log in as `root` or as a user with `sudo` privileges.
-- **Two distinct domains or subdomains**: one for the panel and subscriptions, and another for REALITY.
+- **One registered domain and two different subdomains**: one for the panel and subscriptions, and another for the connection. You do not need to buy two domains.
 - **Internet-accessible ports** TCP 80 and 443, UDP 443. Some hosting providers require you to open them in their control panel as well. TCP 853 is needed only if you enable DoT for your devices.
 
 !!! tip "Which operating system should you choose?"
@@ -33,7 +36,7 @@ Suppose you own `example.com`:
 | Purpose | Subdomain | DNS record |
 | --- | --- | --- |
 | Panel, subscriptions and HTTPS | `panel.example.com` | A → your VPS's IPv4 address |
-| REALITY connection | `reality.example.com` | A → the same IPv4 address |
+| Second connection | `connect.example.com` | A → the same IPv4 address |
 
 These are fictional names; replace them with your own. An **A record** maps a domain to an IPv4 address. If your domain has **AAAA records** for IPv6, they must point to a working IPv6 address on the same VPS. Otherwise, some devices will reach the wrong address.
 

@@ -47,14 +47,16 @@ This method is suitable if your VPS connects directly to Telegram servers. Every
 
 ### Step 1. Prepare the VPS and domain
 
+If your VPS and domain are not ready yet, start with our [VPS and domain preparation guide](vps-domain.md).
+
 - A VPS running Ubuntu 24.04 or 26.04, x86_64 or ARM64, with working 3X-UI AUTO NGINX. [Getting started](../start.md).
 - SSH access with root privileges.
-- An unused domain or subdomain for TWPM, for example `tg.example.com`. Replace this example with your own.
+- An unused subdomain for TWPM, such as `tg.example.com`. If you already own a domain, create a subdomain under it. You do not need to buy another domain.
 - The domain's DNS A record must point to the public IPv4 of the VPS where you install TWPM. If an AAAA record exists, verify that it points to the same server. For direct VPS access through Cloudflare, select **DNS only** (gray cloud).
 - Externally reachable TCP/80 for certificate issuance and TCP/443 for the website and proxy. TWPM does not change firewall settings itself.
 - A Telegram app version that supports the WEB proxy type.
 
-The TWPM domain must differ from the panel, REALITY and Vision domains and other existing nginx websites.
+The TWPM address must be different from the addresses of other apps already served by Nginx on this VPS.
 
 ### Step 2. Connect to the VPS and check direct access to Telegram
 

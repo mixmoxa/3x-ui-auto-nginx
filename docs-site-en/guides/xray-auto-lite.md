@@ -198,7 +198,7 @@ If your existing AUTO NGINX server meets your needs, there is no reason to switc
 
 ## Getting started with LITE
 
-You need a dedicated VPS running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13 on amd64, root SSH access, one or two domains and accessible TCP ports 80 and 443.
+You need a dedicated VPS running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13 on amd64, root SSH access, one registered domain with one or two subdomains, and accessible TCP ports 80 and 443. If your server and domain are not ready yet, follow our [VPS and domain preparation guide](vps-domain.md).
 
 !!! danger "Installation and updates are different operations"
     A clean LITE installation replaces the existing proxy stack and removes its data. Migrating clients from AUTO NGINX to LITE is not supported. Use a separate VPS to try LITE, and select the update option in the manager on an existing LITE server.

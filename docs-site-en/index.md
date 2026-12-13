@@ -7,12 +7,36 @@ hide:
 
 <div class="landing-hero" markdown>
 
-<aside class="landing-hub" aria-label="Community, hosting and support">
+<section class="landing-intro" markdown>
+
+<p class="landing-eyebrow">Free · Open source · Your own VPS</p>
+
+# Your own proxy server, without the complicated setup.
+
+**3X-UI AUTO NGINX** helps you deploy your own proxy server, even if you are new to Linux. The installer sets up the 3x-ui panel, Xray, nginx, HTTPS certificates and the main connection options. It also helps secure your VPS, configure personal DNS and protect your settings.
+
+**You stay in control of your server.** We automate the setup that would otherwise take hours of configuration and searching for instructions.
+
+[Install on a new VPS](start.md){ .md-button .md-button--primary }
+[Update the project](guides/update.md){ .md-button }
+[All guides](guides/index.md){ .md-button }
+
+<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough.</p>
+
+[Prepare your VPS and domain](guides/vps-domain.md){ .landing-intro-foot }
+
+</section>
+
+<aside markdown class="landing-hub" aria-label="Community, hosting and support">
   <div class="landing-hub-heading">
     <span class="landing-eyebrow">Around the project</span>
     <strong>Community and useful links</strong>
   </div>
-  <div class="landing-hub-items">
+  <div class="landing-hub-items" markdown="span">
+    <a class="landing-hub-card landing-hub-card--premium" href="premium/">
+      <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>A new level of VPS management.</small><small>Explore Premium →</small></span>
+    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">TG</span>
       <span class="landing-hub-copy"><strong>Project Telegram channel</strong><small>News, releases and discussions</small></span>
@@ -31,24 +55,6 @@ hide:
   </div>
   <p class="landing-hub-note">The HSVDS link is a referral link. The hosting provider sets the <a href="https://hsvds.ru/referral/" target="_blank" rel="noopener noreferrer">bonus terms</a>.</p>
 </aside>
-
-<section class="landing-intro" markdown>
-
-<p class="landing-eyebrow">Free · Open source · Your own VPS</p>
-
-# Your own proxy server, without the complicated setup.
-
-**3X-UI AUTO NGINX** helps you deploy your own proxy server, even if you are new to Linux. The installer sets up the 3x-ui panel, Xray, nginx, HTTPS certificates and the main connection options. It also helps secure your VPS, configure personal DNS and protect your settings.
-
-**You stay in control of your server.** We automate the setup that would otherwise take hours of configuration and searching for instructions.
-
-[Install on a new VPS](start.md){ .md-button .md-button--primary }
-[Update the project](guides/update.md){ .md-button }
-[All guides](guides/index.md){ .md-button }
-
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · Usually just two domains and seven installer prompts</p>
-
-</section>
 
 </div>
 
