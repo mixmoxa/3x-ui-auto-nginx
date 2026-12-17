@@ -1,208 +1,298 @@
 ---
-title: "VPS PREMIUM MANAGER"
-description: "Manage your VPS from one menu. Explore Premium features, early access to updates, a private community, and subscription options."
+title: "VPS Premium Manager (VPM)"
+description: "VPS Premium Manager (VPM) automates setup, updates and backups for 3X-UI, Xray, Telegram Proxy and AdGuard Home on Ubuntu."
 hide:
   - navigation
   - toc
 ---
 
-<div class="vpm-hero" markdown>
-
-<div markdown>
-
-:lucide-crown: VPS PREMIUM MANAGER
-{ .vpm-brand }
-
-# A new level of VPS management.
-
-3X-UI AUTO NGINX, XRAY AUTO LITE, and Telegram Web Proxy Manager in one evolving ecosystem.
-
-Install the apps you need, manage them, and get updates from a single menu.
-
-- Exclusive Premium features
-- Get major updates first
-- Help shape the product
-- A private community, guides, and technical support
-
-[Subscribe](https://web.tribute.tg/s/1fBI){ .md-button }
-[Premium benefits](#benefits){ .md-button }
-[Start from scratch](../guides/vps-domain.md){ .md-button }
-
+<div class="vpm2">
+<vpm-init></vpm-init>
+<div class="hero">
+<canvas aria-hidden="true">
+</canvas>
+<div class="wrap split">
+<div>
+<h1 class="label">
+<span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
+<div class="slogan">Your server.<br>Your rules.<br>
+<em>One menu.</em>
 </div>
-
-![](../assets/vpm.png)
-
+<p class="lead">VPS Premium Manager (VPM) sets up your own proxy, Telegram WEB proxy and personal DNS. Choose your apps and VPM will configure NGINX and HTTPS for you.</p>
+<div class="actions">
+<a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
+<a href="#apps">Explore the apps ↓</a>
+<a href="#join">Get started</a>
 </div>
-
-## Three projects. One ecosystem. {#foundations}
-
-<span id="profiles"></span>Premium builds on familiar projects from xPROMSx. Use the tools that fit your server.
-
-<div class="grid cards vpm-foundations" markdown>
-
--   :lucide-panels-top-left:
-
-    **3X-UI AUTO NGINX**
-
-    Your own proxy server with a 3X-UI web panel for managing connections. Includes Xray, Nginx, backups, and personal DNS with AdGuard Home.
-
--   :lucide-terminal:
-
-    **XRAY AUTO LITE**
-
-    A lightweight proxy server built on Xray and Nginx. Manage it from the terminal without a web panel.
-
--   :lucide-send:
-
-    **Telegram Web Proxy Manager**
-
-    Your own Telegram proxy powered by Telemt. Run it on its own or add it to AUTO NGINX or LITE.
-
 </div>
-
-<div class="vpm-open" markdown>
-
-**The free projects remain open source.** You can still use [3X-UI AUTO NGINX](../start.md), [XRAY AUTO LITE](../guides/xray-auto-lite.md), and [Telegram Web Proxy Manager](../guides/telegram-web-proxy.md) as standalone projects without a subscription. Premium builds on that foundation.
-
+<div class="fit">
+<div class="term" id="demo">
+<div class="bar">vpm · Ubuntu 24.04</div>
+<div class="screen" id="screen">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
-
-## What Premium gives you {#benefits}
-
-<div class="grid cards vpm-benefits" id="included" markdown>
-
--   :lucide-terminal: **One manager**
-
-    Install and manage apps from a single menu in English or Russian. Just run `vpm` to open it.
-
--   :lucide-key-round: **One subscription**
-
-    Access to every product in VPS PREMIUM MANAGER, including new products as they're introduced.
-
--   :lucide-send: **Easy setup**
-
-    VPM Assistant helps you get started with Premium. Get your installation command and activation code directly in Telegram.
-
--   :lucide-arrow-up-circle: **Early access to updates**
-
-    Be among the first to get major updates and new Premium features.
-
--   :lucide-messages-square: **Help shape the product**
-
-    Discuss new features, share ideas, and help guide the development of Premium.
-
+<div class="caption">Interactive demo · Choose a menu item</div>
 </div>
-
-## Where Premium is headed {#roadmap}
-
-We want to make managing your VPS even easier. Together with the community, we'll improve existing features and introduce new ones.
-
-<div class="vpm-roadmap" markdown>
-
-**What we're planning for future updates**
-
-1. **Manage apps without rebuilding your VPS.** We plan to let you remove AUTO NGINX or XRAY AUTO LITE and replace one with the other, install and remove AdGuard Home independently, and work with Telegram Web Proxy Manager more flexibly.
-2. **Easier server cascades.** Simplify setups that link multiple VPS instances, including cascades with AUTO NGINX on one server and XRAY AUTO LITE on another.
-3. **A growing knowledge base.** More practical guides, tested configurations, and useful instructions for the private community.
-4. **Up-to-date settings.** Work together to find and discuss the best settings for different networks, devices, and clients.
-5. **New features.** Develop features users actually need, guided by your feedback and suggestions.
-
 </div>
-
-## More than a manager. A private community. {#community}
-
-In the private Telegram group, you can find guides and talk about real challenges in setting up and maintaining your VPS.
-
-- Practical guides and step-by-step instructions.
-- Discussions about current configurations.
-- Recommendations for different networks and setups.
-- Technical support and shared experiences.
-- Discussions about updates and new features.
-- Ideas and suggestions for improving Premium.
-
-## How to get started {#join}
-
-<span id="start"></span>Before installing, [check the VPS requirements](#requirements). If you still need a VPS or domain, start with our [setup guide](../guides/vps-domain.md). You'll get everything you need to activate Premium in Telegram.
-
-1. [Subscribe through Tribute](https://web.tribute.tg/s/1fBI).
-2. Join the private Telegram group.
-3. Open the pinned "Getting started" section and follow the link to **VPM Assistant**.
-4. Copy the installation command from the bot. Connect to your VPS over SSH, obtain root privileges, and run the command.
-5. When the terminal asks for an activation code, get it from the bot and enter it in the terminal.
-6. After installation, run `vpm` to open the manager and choose the app you want to install.
-
-## VPS requirements {#requirements}
-
-To get started with Premium, you'll need a VPS with a clean installation of Ubuntu.
-
-- Ubuntu 24.04 LTS or 26.04 LTS on amd64 (x86_64).
-- SSH access with the ability to obtain root privileges.
-- One registered domain and the subdomains your apps need. You do not need to buy a separate domain for each app.
-- A Telegram account and an active Premium subscription.
-
-**What can you install on one VPS?** AUTO NGINX and XRAY AUTO LITE serve the same purpose, so you can only use one of them on a given VPS. Choose AUTO NGINX if you want a web panel, or LITE if you prefer the terminal.
-
-Telegram Web Proxy Manager can run on a separate VPS or alongside AUTO NGINX or LITE. If you want to use them together, install AUTO NGINX or LITE first, then Telegram Web Proxy Manager.
-
-## Subscription terms {#subscription}
-
-One subscription gives you access to all Premium features. Current pricing and terms are available on Tribute. VPS hosting and domains are paid for separately.
-
-[Subscribe](https://web.tribute.tg/s/1fBI){ .md-button .md-button--primary }
-
-Prefer Telegram? [Open the subscription page in Telegram](https://t.me/tribute/app?startapp=s1fBI).
-
-During the beta, you can use one subscription on as many VPS instances of your own as you need.
-
-If your subscription expires, the Premium menu and updates will become unavailable. Your data stays on the server, and installed services keep running.
-
-To use Premium again, renew your subscription and rejoin the private group. Activate the manager again through the bot if needed.
-
-## Frequently asked questions {#faq}
-
-??? question "How does Premium differ from the free projects?"
-    Premium lets you manage apps from one menu and gives you access to new features, early access to updates, and a private community.
-
-??? question "Will the free versions of the projects still be available?"
-    Yes. You can still use the standalone projects without a subscription.
-
-??? question "Do I need to pay separately for each product?"
-    No. One subscription covers all products in VPS PREMIUM MANAGER.
-
-??? question "Can I use my subscription on multiple servers?"
-    Yes. During the beta, there's no limit on how many VPS instances of your own you can use with one subscription.
-
-??? question "Should I choose AUTO NGINX or XRAY AUTO LITE?"
-    Choose AUTO NGINX to manage connections through the 3X-UI web panel, or LITE if you prefer the terminal. Use one of these two projects per VPS. For now, switching between them requires a clean system.
-
-??? question "Can I install a Telegram proxy on the same VPS?"
-    Yes. Install AUTO NGINX or LITE first, then Telegram Web Proxy Manager. If you only need a Telegram proxy, you can install it on its own on a clean VPS.
-
-??? question "Can I install Premium on a server that's already set up?"
-    No. You'll need a VPS with a clean installation of Ubuntu. Premium doesn't currently migrate settings from existing setups.
-
-??? question "How do I get an activation code?"
-    When the terminal asks for a code, open VPM Assistant, get an activation code, and enter it in the terminal.
-
-??? question "What happens when my subscription expires?"
-    The Premium menu and updates become unavailable. Installed services keep running, and your data stays on the VPS.
-
-??? question "How do I regain access?"
-    Renew your subscription and restore access to the private group. Then run `vpm` again. Activate the manager again if needed.
-
-??? question "How do I get updates?"
-    Open `vpm` and choose the manager update option. You can update individual server apps separately from their menus.
-
-??? question "Where can I get help?"
-    Ask questions in the private Telegram group. You'll also find guides, setup recommendations, and advice from other users.
-
-<div class="vpm-closing" markdown>
-
-## Join VPS PREMIUM MANAGER
-
-Manage your VPS, get new features, and help us shape the future of Premium.
-
-[Subscribe](https://web.tribute.tg/s/1fBI){ .md-button }
-
+</div>
+<section id="apps">
+<span id="foundations"></span>
+<span id="profiles"></span>
+<div class="wrap">
+<div class="label">Premium apps</div>
+<h2>Build the server you want</h2>
+<p>Start with one app. Add the others in any order without reinstalling Ubuntu.</p>
+<div class="tabs" id="tabs">
+</div>
+<div class="box split app-panel">
+<div>
+<div class="label">3X-UI</div>
+<h3>From a clean VPS to your first connection</h3>
+<p>Create two subdomains under one domain and choose your connections. VPM sets up the panel, Xray, websites, NGINX and HTTPS. VLESS REALITY Vision and VLESS XHTTP are included.</p>
+<p>Let VPM create the first client. You’ll get a subscription link and, if the terminal is large enough, a QR code. Scan it in a compatible app to connect without opening the panel.</p>
+<p>Manage users, change domains, route traffic via Cloudflare WARP and check speed and network paths.</p>
+<details>
+<summary>Additional connections</summary>
+<p>During setup, choose Hysteria2, AmneziaWG 3.1, VLESS WebSocket paired with Trojan gRPC, or XHTTP for CDN. Create a separate AmneziaWG client. Configure and enable CDN in the panel. VPM cannot add skipped types later.</p>
+</details>
+</div>
+<div class="show" hidden>
+</div>
+</div>
+<div class="box split app-panel">
+<div>
+<div class="label">XRAY</div>
+<h3>One domain and a budget VPS</h3>
+<p>Standalone Xray runs without a web panel or its database. It’s a good fit for a personal server with limited memory.</p>
+<p>REALITY Vision or XHTTP needs just one address. For both, create two subdomains under the same domain. VPM creates the sites, sets up NGINX and obtains certificates.</p>
+<details>
+<summary>Terminal controls</summary>
+<p>Add or disable users, get individual links and QR codes, and share Xray and Clash subscriptions. Update the core and geodata while keeping clients and subscriptions.</p>
+</details>
+</div>
+<div class="show" hidden>
+</div>
+</div>
+<div class="box split app-panel">
+<div>
+<div class="label">Telegram Proxy</div>
+<h3>Your own Telegram WEB proxy</h3>
+<p>Visitors see a working website in their browser. Telegram uses a personal link to send traffic over a real HTTPS connection to the same domain.</p>
+<p>VPM installs Telemt, deploys the website, configures NGINX and TLS, checks WEB and generates a link. Open it in Telegram and add the proxy. No separate VPN app is required.</p>
+<details>
+<summary>How WEB works</summary>
+<p>The web transport preserves MTProto encryption. The connection resembles a visit to an HTTPS site. Choose a direct connection or SOCKS5.</p>
+</details>
+</div>
+<div class="show" hidden>
+</div>
+</div>
+<div class="box split app-panel">
+<div>
+<div class="label">AdGuard Home</div>
+<h3>Personal DNS at home and on the go</h3>
+<p>Filter ad and tracking domains on your phone, computer and router. Set individual rules and exceptions for each device.</p>
+<p>VPM sets up AdGuard Home and its web panel, then provides a DNS-over-HTTPS address. You can also enable DNS-over-TLS for Android Private DNS.</p>
+<details>
+<summary>Filters and statistics</summary>
+<p>Choose upstream DNS servers, add filter lists and review queries in the panel. DNS blocks entire domains, so some ads embedded in content may remain.</p>
+</details>
+</div>
+<div class="show" hidden>
+</div>
+</div>
+<div class="gallery">
+<h2>A website in your browser. XRAY on your server.</h2>
+<p class="lead">Visit your domain in a browser to see a working website. Use the same address for your connections.</p>
+<p>VPM creates individual sites when you install 3X-UI or XRAY. Here are two examples from the project’s site generator.</p>
+<div class="vpm-grid block">
+<button>
+<img alt="Signalbay Operations" src="../assets/vpm-signal.png">
+<span>Signalbay Operations　↗</span></button>
+<button>
+<img alt="Sundayline Studio" src="../assets/vpm-studio.png">
+<span>Sundayline Studio　↗</span></button>
+</div>
+</div>
+</div>
+</section>
+<section id="benefits">
+<span id="included"></span>
+<div class="wrap">
+<div class="label">Premium features</div>
+<h2>One VPS, multiple uses</h2>
+<div class="vpm-grid block">
+<div class="box wide split">
+<div>
+<h3>Choose your apps</h3>
+<p>VPM assigns ports and configures a shared NGINX server. Telegram Proxy and AdGuard Home work on their own or alongside other apps.</p>
+<p>3X-UI already includes Xray. Choose either 3X-UI or standalone XRAY on each VPS.</p>
+</div>
+<div>
+<h3>One domain is enough</h3>
+<p>Create subdomains in your DNS settings. You don’t need to buy a domain for each app.</p>
+<br>
+<div id="choices">
+</div>
+<div id="combo" aria-live="polite">
+</div>
+</div>
+</div>
+<div class="box">
+<div class="label">Update center</div>
+<h3>Update on your schedule</h3>
+<p>Compare installed and available versions in one place. Choose an app, review the changes, and confirm the update.</p>
+<p>Updating VPM leaves your apps running. Standalone XRAY updates include geodata. For AdGuard Home, VPM checks the latest stable release and verifies the application signature.</p>
+</div>
+<div class="box">
+<div class="label">Reliability</div>
+<h3>If your connection drops</h3>
+<p>VPM checks configuration and service health during app updates. If a new version fails to start, VPM can roll back the changes.</p>
+<p>Reopen VPM after an interruption. For supported operations, VPM offers local recovery before checking your subscription.</p>
+</div>
+<div class="box wide split" id="backup">
+<div>
+<div class="label">Backups</div>
+<h3>All your apps in one archive</h3>
+<p>Save every installed app, its version, users, subscriptions, settings, websites, keys, and certificates in one archive. VPM detects which apps to include.</p>
+<p>Keep your domains and connections when switching providers, even if your new VPS has a different IP address.</p>
+</div>
+<div>
+<div class="flow" id="transfer">
+<div>
+<i>▤</i>Your VPS</div>
+<b>→</b>
+<div>
+<i>▣</i>VPM archive</div>
+<b>→</b>
+<div>
+<i>▤</i>New VPS</div>
+</div>
+<details>
+<summary>Move to another server</summary>
+<p>Create and download a backup. Activate VPM on the new amd64 VPS running the same Ubuntu version. Point your existing domains to the new IP, upload the archive, and start the restore.</p>
+<p>Restoring replaces the entire set of apps on the destination server. The archive contains private keys and is not encrypted. Store it securely off the VPS.</p>
+</details>
+</div>
+</div>
+<div class="box wide split" id="settings">
+<div>
+<div class="label">VPS settings</div>
+<h3>Simpler server maintenance</h3>
+<p>Enable automatic Ubuntu security updates and NGINX stable updates. Choose when to reboot if Ubuntu requires it.</p>
+<p>You decide when to update your apps.</p>
+</div>
+<div>
+<details open>
+<summary>Network optimization</summary>
+<p>VPM configures XHTTP transfers and NGINX settings. When installing a proxy, VPM can enable TCP BBR if the kernel supports it and the server uses the default CUBIC configuration.</p>
+</details>
+<details>
+<summary>UFW firewall</summary>
+<p>During app installation VPM checks SSH access and configures the required ports. Review the current rules in the menu.</p>
+</details>
+<details>
+<summary>Swap file</summary>
+<p>On a low-memory VPS, use the menu to create a 1 or 2 GB swap file, resize it, or remove it.</p>
+</details>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="join">
+<span id="start"></span>
+<span id="requirements"></span>
+<div class="wrap split top">
+<div>
+<div class="label">Getting started</div>
+<h2>How to start using Premium</h2>
+<p class="lead">Use a clean Ubuntu 24.04 or 26.04 LTS VPS with amd64 architecture, a public IPv4 address, and root access over SSH.</p>
+<p>One domain with subdomains is enough. Point your A records to the server’s public IPv4 address. For Telegram Proxy and AdGuard Home, use one A record and no AAAA record for each name.</p>
+<br>
+<a class="link" href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/">Prepare your VPS and domain ↗</a>
+</div>
+<div class="steps">
+<div class="step">
+<h3>Subscribe</h3>
+<p>After paying through <a class="link" href="https://web.tribute.tg/s/1fBI">Tribute</a> join the private Telegram group. Stay in the group to keep access to VPM.</p>
+</div>
+<div class="step">
+<h3>Open VPM Assistant</h3>
+<p>Start <a class="link" href="https://t.me/VPManagerApp">@VPManagerApp</a>, select a language and choose "Install on VPS" → "Copy command".</p>
+</div>
+<div class="step">
+<h3>Install VPM</h3>
+<p>Connect over SSH and run the command in Bash as root. Select the interface language.</p>
+</div>
+<div class="step">
+<h3>Activate Premium</h3>
+<p>When prompted in the terminal, choose "Get activation code" → "Copy code" in the bot. Paste the code and press Enter. Your input is hidden. Each code works once and expires after 10 minutes.</p>
+</div>
+<div class="step">
+<h3>Open the main menu</h3>
+<p>Run this command and select your first app. Use the same command whenever you want to open VPM.</p>
+<div class="code line">
+<code>vpm</code>
+<button class="link" id="copy">Copy</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="faq">
+<span id="community"></span>
+<span id="roadmap"></span>
+<div class="wrap split top">
+<div>
+<div class="label">FAQ</div>
+<h2>Frequently asked questions</h2>
+<p>Join the private Telegram group for guides, CDN tutorials, setup help, and early discussions about new features. Share your ideas and vote on development priorities.</p>
+</div>
+<div>
+<details>
+<summary>How does Premium differ from the free projects?</summary>
+<p>The free projects remain available. Premium brings app management, VPS settings, updates and backups together.</p>
+</details>
+<details>
+<summary>Should I choose 3X-UI or XRAY?</summary>
+<p>Choose 3X-UI for browser controls and more protocols, or XRAY for a lightweight installation managed from the terminal.</p>
+</details>
+<details>
+<summary>Can I switch from 3X-UI to XRAY?</summary>
+<p>Yes. Back up first, remove 3X-UI and install XRAY. Other apps stay in place. Users are not transferred automatically between the two apps.</p>
+</details>
+<details>
+<summary>How do I move from VPM 1.x?</summary>
+<p>Version 2.0 requires a clean Ubuntu installation. In-place upgrades and imports of 1.x archives are unsupported. Save your data off the VPS before reinstalling.</p>
+</details>
+<details>
+<summary>What happens when my subscription expires?</summary>
+<p>Apps keep running and your settings and data stay on the VPS. To restore access to the Premium menu and updates, renew, rejoin the group and run vpm.</p>
+</details>
+<details>
+<summary>Where can I get help?</summary>
+<p>Visit the technical support topic in the private Telegram group or explore the guides there.</p>
+</details>
+</div>
+</div>
+</section>
+<section class="end" id="subscription">
+<div class="wrap">
+<div class="logo" style="justify-content:center">
+<span class="v"></span>VPM</div>
+<h2>One subscription for all of Premium</h2>
+<p>Get all four apps, future additions, early access to major updates, and community support. During beta you can use one subscription on all your own VPS instances.</p>
+<a class="btn" href="https://web.tribute.tg/s/1fBI">Subscribe ↗</a>
+<br>
+<br>
+<a class="link" href="https://t.me/tribute/app?startapp=s1fBI">Open Tribute in Telegram ↗</a>
+<div class="caption">See Tribute for current pricing and terms. VPS hosting and domain registration are separate.</div>
+</div>
+</section>
+<dialog>
+<button>Close ×</button>
+<img alt="Sample site">
+</dialog>
 </div>
 
 !!! note "Attribution and use of materials"

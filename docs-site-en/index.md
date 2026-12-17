@@ -35,7 +35,7 @@ hide:
   <div class="landing-hub-items" markdown="span">
     <a class="landing-hub-card landing-hub-card--premium" href="premium/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>A new level of VPS management.</small><small>Explore Premium →</small></span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>3X-UI, Xray, Telegram Proxy and AdGuard Home in one menu.</small><small>Explore VPM →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">TG</span>
@@ -125,6 +125,35 @@ You do not need to work out how to integrate the panel, connections, certificate
 </div>
 
 Both projects are free. [Compare their features and choose the right one for you](guides/xray-auto-lite.md#compare-projects).
+
+<section class="vpm-feature" id="premium-manager">
+  <div>
+    <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
+    <h2>All your apps in one menu</h2>
+    <p>Install what you need today and add more services without reinstalling Ubuntu.</p>
+    <p>Your subscription includes updates, original guides and support in a private Telegram group.</p>
+    <a href="premium/" class="vpm-action">Explore Premium →</a>
+  </div>
+  <div class="vpm-sample">
+    <div><b>› vpm</b><span>Choose a section</span></div>
+    <details name="vpm-tour" open>
+      <summary>Apps</summary>
+      <p>Choose 3X-UI or Xray. Add Telegram Proxy and AdGuard Home in either order.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Update center</summary>
+      <p>Compare versions and choose what to update. Updating VPM leaves your apps running.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Backup</summary>
+      <p>Back up all installed apps in one archive. Move settings, clients and subscriptions to another VPS.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>VPS settings</summary>
+      <p>Enable Ubuntu security updates and NGINX stable updates. Choose a reboot time.</p>
+    </details>
+  </div>
+</section>
 
 ## Enhanced VPS security {#vps-security}
 

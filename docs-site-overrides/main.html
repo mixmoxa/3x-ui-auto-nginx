@@ -1,5 +1,213 @@
 {% extends "base.html" %}
 {% block extrahead %}
+<script>
+// Initialize only the Premium page, including after instant navigation.
+customElements.define('vpm-init', class extends HTMLElement {
+  connectedCallback() {
+    requestAnimationFrame(() => {
+      if (this.isConnected) setupPremium(this.closest('.vpm2'))
+    })
+  }
+})
+
+function setupPremium(root) {
+  if (!root || root.dataset.ready) return
+  root.dataset.ready = '1'
+  const find = selector => root.querySelector(selector)
+  const byId = id => find('#' + id)
+  const english = document.documentElement.lang === 'en'
+  const t = (ru, en) => english ? en : ru
+  const names = ['3X-UI', 'XRAY', 'Telegram Proxy', 'AdGuard Home']
+  const panels = [...root.querySelectorAll('.app-panel')]
+  const dialog = find('dialog')
+  dialog.querySelector('button').onclick = () => dialog.close()
+  root.querySelectorAll('.gallery button').forEach(button => {
+    button.onclick = () => {
+      dialog.querySelector('img').src = button.querySelector('img').src
+      dialog.showModal()
+    }
+  })
+  find('#backup details').ontoggle = event => byId('transfer').classList.toggle('run', event.target.open)
+  byId('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText('vpm')
+      byId('copy').textContent = t('Скопировано', 'Copied')
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(find('.code code'))
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      byId('copy').textContent = t('Скопируй выделенное', 'Copy selection')
+    }
+  }
+
+  const canvas = find('canvas')
+  new ResizeObserver(() => {
+    const width = canvas.clientWidth, height = canvas.clientHeight
+    const scale = Math.min(devicePixelRatio, 2)
+    canvas.width = width * scale
+    canvas.height = height * scale
+    const ctx = canvas.getContext('2d')
+    ctx.scale(scale, scale)
+    const gradient = ctx.createLinearGradient(0, 0, width, 0)
+    gradient.addColorStop(0, '#d39c4122')
+    gradient.addColorStop(.28, '#cf974000')
+    gradient.addColorStop(.49, '#eeb96055')
+    gradient.addColorStop(1, '#edc679aa')
+    ctx.strokeStyle = gradient
+    ctx.lineWidth = .65
+    for (let j = 0; j < 85; j++) {
+      const phase = j / 84
+      ctx.beginPath()
+      for (let x = 0; x <= width + 4; x += 4) {
+        const q = x / width
+        const y = .68 + .16 * phase + .17 * Math.cos(q * 9 + phase * 3)
+          + .13 * Math.sin(q * 12 - phase * 2) - .24 * q
+        ctx.lineTo(x, height * y)
+      }
+      ctx.stroke()
+    }
+  }).observe(canvas)
+
+  function button(parent, label, action, selected) {
+    const element = document.createElement('button')
+    element.innerHTML = label
+    element.onclick = action
+    if (selected !== undefined) element.setAttribute('aria-pressed', selected)
+    parent.append(element)
+    return element
+  }
+
+  function displayApp(index) {
+    panels.forEach((panel, i) => {
+      panel.hidden = i !== index
+      byId('tabs').children[i].setAttribute('aria-pressed', i === index)
+    })
+  }
+
+  panels.forEach((panel, i) => {
+    const icon = ['▥','&gt;_','➤','◈'][i]
+    button(byId('tabs'), '<i aria-hidden="true">' + icon + '</i>' + names[i], () => displayApp(i))
+    const visual = panel.querySelector('.show')
+    visual.hidden = false
+    if (i === 2) {
+      visual.style.textAlign = 'center'
+      const flow = document.createElement('div')
+      flow.className = 'flow'
+      const browser = t('Браузер', 'Browser')
+      function route(telegram) {
+        visual.children[0].setAttribute('aria-pressed', !telegram)
+        visual.children[1].setAttribute('aria-pressed', telegram)
+        flow.innerHTML = (telegram ? 'Telegram' : browser) + '<br>↓<br>HTTPS · 443<br>↓<br>NGINX + Telemt<br>↓<br>'
+          + (telegram ? 'WEB → Telegram' : t('Твой сайт', 'Your website'))
+      }
+      button(visual, browser, () => route(false)).className = 'choice'
+      button(visual, 'Telegram', () => route(true)).className = 'choice'
+      visual.append(flow)
+      route(true)
+    } else if (i === 1) {
+      visual.innerHTML = '<div class="term"><div class="bar">vpm · XRAY</div><div class="screen" style="min-height:0">'
+        + '<strong>' + t('Клиенты XRAY','XRAY clients') + '</strong><hr>Default · REALITY Vision + XHTTP<hr>'
+        + t('Ссылки и QR-коды<br>Подписки<br>Добавить клиента','Links and QR codes<br>Subscriptions<br>Add client')
+        + '<br><br>› <span class="cursor"></span></div></div>'
+        + '<div class="caption">' + t('Пример управления клиентами','Sample client menu') + '</div>'
+    } else {
+      const stats = i === 0
+        ? [[t('Клиенты','Clients'),12],[t('Онлайн','Online'),8],[t('Трафик','Traffic'),'42 GB']]
+        : [[t('Запросы','Queries'),'14 281'],[t('Блокировки','Blocked'),'2 307'],[t('Ответ','Response'),'18 ms']]
+      visual.innerHTML = '<div class="dash"><strong>' + names[i] + '</strong><div class="stats">'
+        + stats.map(([k,v]) => '<div><small>' + k + '</small><b>' + v + '</b></div>').join('')
+        + '</div><div class="chart"></div><br>' + t('За последние 24 часа','Last 24 hours') + '</div>'
+        + '<div class="caption">' + t('Макет панели · Демонстрационные данные','Illustration · Sample data') + '</div>'
+      for (let j = 0; j < 36; j++) {
+        const bar = document.createElement('span')
+        bar.style.height = Math.round(28 + 18 * Math.sin(j * .45 + i) + j * .92 + 12 * Math.cos(j * 1.35)) + '%'
+        if (i) bar.style.background = 'linear-gradient(#39af91,#ccefe6)'
+        visual.querySelector('.chart').append(bar)
+      }
+    }
+  })
+  displayApp(0)
+
+  const selected = [true, false, true, true]
+  let both = false
+  function updateCombo() {
+    const choices = byId('choices')
+    const result = byId('combo')
+    choices.replaceChildren()
+    names.forEach((name, i) => {
+      button(choices, (selected[i] ? '✓ ' : '+ ') + name, () => {
+        selected[i] = !selected[i]
+        if (i < 2 && selected[i]) selected[1 - i] = false
+        updateCombo()
+        choices.children[i].focus({preventScroll:true})
+      }, selected[i]).className = 'choice'
+    })
+    if (selected[1]) {
+      const label = document.createElement('label')
+      label.innerHTML = '<input type="checkbox"> REALITY + XHTTP'
+      const check = label.firstChild
+      check.checked = both
+      check.onchange = () => {
+        both = check.checked
+        updateCombo()
+        choices.querySelector('input').focus({preventScroll:true})
+      }
+      choices.append(document.createElement('br'), label)
+    }
+    const subs = []
+    if (selected[0]) subs.push('panel','reality')
+    if (selected[1]) subs.push(...(both ? ['reality','xhttp'] : ['proxy']))
+    if (selected[2]) subs.push('tg')
+    if (selected[3]) subs.push('dns')
+    const count = subs.length
+    if (!count) {
+      result.textContent = t('Выбери приложение', 'Select an app')
+      return
+    }
+    const heading = count === 1 ? t('Можно использовать сам домен или один поддомен', 'Use the domain itself or one subdomain')
+      : t('Один домен и ' + count + ' поддомена', 'Example with one domain and ' + count + ' subdomains')
+    result.innerHTML = '<br><strong>' + heading + '</strong><div class="sub">'
+      + subs.map(name => '<span class="link">' + name + '</span>.example.com').join('<br>') + '</div>'
+  }
+  updateCombo()
+
+  let en = english
+  function terminal(index = -1) {
+    const screen = byId('screen')
+    const labels = names.concat(en
+      ? ['Update center','Backup','VPS settings','Language']
+      : ['Центр обновлений','Резервное копирование','Настройки VPS','Сменить язык'])
+    screen.innerHTML = '<div class="line"><strong>VPS PREMIUM MANAGER</strong><b>VPM</b></div><hr>'
+    if (index < 0) {
+      labels.forEach((name, i) => {
+        const status = i === 1 ? '<span class="dim">' + (en ? 'Unavailable' : 'Недоступно') + '</span>'
+          : i < 4 ? '<span class="ok">● ' + (en ? 'Running' : 'Работает') + '</span>' : ''
+        button(screen, '<span class="line"><span><b>[' + (i+1) + ']</b>' + name + '</span>' + status + '</span>', () => {
+          if (i === 7) en = !en
+          terminal(i === 7 ? -1 : i)
+        })
+      })
+      screen.insertAdjacentHTML('beforeend','<hr><div class="line"><span class="ok">'
+        + (en ? 'Access active' : 'Доступ активен') + '</span><span class="dim">Ubuntu 24.04</span></div>'
+        + (en ? 'Select' : 'Выбор') + ' <span class="cursor"></span>')
+      return
+    }
+    const info = en
+      ? ['Server data · Services · Domains','3X-UI already includes Xray','WEB · HTTPS · Direct','DNS-over-HTTPS · Active',
+         'VPM · 3X-UI · Telemt · AdGuard Home','3X-UI + Telegram Proxy + AdGuard Home','Ubuntu · UFW · Swap']
+      : ['Данные сервера · Службы · Домены','В 3X-UI уже есть Xray.','Протокол WEB · HTTPS · Напрямую','DNS-over-HTTPS · Включён',
+         'VPM · 3X-UI · Telemt · AdGuard Home','3X-UI + Telegram Proxy + AdGuard Home','Обновления Ubuntu · UFW · Swap']
+    screen.insertAdjacentHTML('beforeend','<strong>' + labels[index] + '</strong><br><br>' + info[index] + '<hr>')
+    button(screen, en ? '[0] Back' : '[0] Назад', () => terminal())
+    button(screen, en ? 'Learn more ↓' : 'Подробнее ↓', () => {
+      if (index < 4) displayApp(index)
+      byId(index < 4 ? 'tabs' : ['benefits','backup','settings'][index - 4]).scrollIntoView()
+    })
+  }
+  terminal()
+}
+</script>
 {% if page and page.url in config.extra.pairs %}
 <link rel="alternate" hreflang="ru" href="{{ config.extra.root_url }}{{ page.url }}">
 <link rel="alternate" hreflang="en" href="{{ config.extra.root_url }}en/{{ page.url }}">

@@ -15,6 +15,13 @@ Here you will find step-by-step guides to installing, securing and maintaining y
 [Prepare your VPS and domain](vps-domain.md){ .md-button }
 [Update an existing VPS](update.md){ .md-button }
 
+<a class="vpm-guide" href="../premium/">
+  <i aria-hidden="true">:lucide-crown:</i>
+  <strong>VPS Premium Manager</strong>
+  <span>Move your apps and settings to a new VPS with a single backup.</span>
+  <b>Explore VPM →</b>
+</a>
+
 ## All guides in alphabetical order
 
 <div class="grid cards guide-cards" markdown>
