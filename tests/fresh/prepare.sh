@@ -18,7 +18,9 @@ cp /repo/tests/fresh/{install,checks,diagnostics,update}.py root/root/pilot/
 if [[ -f base-installer ]]; then
     cp base-installer update-base-ref root/root/pilot/
     mkdir root/root/pilot/update-source
-    cp -a /repo/assets /repo/x-ui-latest.sh root/root/pilot/update-source/
+    tar -xf legacy-update.tar -C root/root/pilot/update-source
+    cp /repo/tests/fresh/legacy-update-ref root/root/pilot/
+    cp /repo/x-ui-latest.sh root/root/pilot/current-manager
 fi
 cp /repo/tests/http3.py root/root/pilot/
 cp /repo/assets/amneziawg/managed.py root/root/pilot/session.py

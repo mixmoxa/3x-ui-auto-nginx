@@ -539,7 +539,7 @@ entrypoint "$@"
         for failure in ('dns-body', 'dns-failed'):
             self.assertNotEqual(call('agh_config && agh_doh_probe "http://127.0.0.1:$AGH_WEB_PORT/dns-query"', FAIL=failure).returncode, 0)
 
-    def test_update_health_skips_every_dns_probe(self):
+    def test_health_requires_local_dns_and_doh(self):
         result = self.run_shell(('cleanup_adguard', 'adguard_stage', 'install_adguard'), 'install_adguard')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         script = MOCK + r'''
@@ -550,25 +550,21 @@ unset AGH_DNS_READY
 agh_health "$@" || exit "$?"
 printf 'DNS status: %s\n' "${AGH_DNS_READY-unset}"
 '''
-        for args, expected in (
-            ((), ['dns local', 'doh local', 'doh local', 'doh external', 'DNS status: yes']),
-            (('update',), ['DNS status: unset']),
-        ):
-            with self.subTest(args=args):
-                result = subprocess.run(['bash', '-eu', '-c', script, 'fixture', *args],
-                                        env=self.env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.splitlines(), expected)
+        result = subprocess.run(['bash', '-eu', '-c', script, 'fixture'],
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(),
+                         ['dns local', 'doh local', 'doh local', 'doh external', 'DNS status: yes'])
         result = subprocess.run(['bash', '-eu', '-c', script, 'fixture', 'unknown'],
                                 env=self.env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
 
-    def test_update_health_rejects_failed_shared_checks(self):
+    def test_health_rejects_failed_shared_checks(self):
         result = self.run_shell(('cleanup_adguard', 'adguard_stage', 'install_adguard'), 'install_adguard')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
         def health(**env):
-            return subprocess.run(['bash', '-eu', '-c', MOCK + '\nsource "$HELPER_FIXTURE"; agh_health update'],
+            return subprocess.run(['bash', '-eu', '-c', MOCK + '\nsource "$HELPER_FIXTURE"; agh_health'],
                                   env={**self.env, **env}, capture_output=True, text=True)
 
         self.assertEqual(health().returncode, 0)

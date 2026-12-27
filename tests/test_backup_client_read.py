@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+import subprocess
 import tarfile
 import unittest
 from unittest.mock import patch
@@ -174,6 +175,25 @@ class BackupClientRead(unittest.TestCase):
                 self.assertEqual(disabled['client']['flow'], 'xtls-rprx-vision-udp443')
                 self.assertNotIn('flow', unattached['client'])
                 self.assertEqual(set(attached), {'client', 'traffic'})
+
+    def test_manager_counts_clients_in_archived_wal_only(self):
+        with closing(self.connect(self.sqlite)) as db:
+            db.execute('PRAGMA journal_mode=wal')
+            db.execute('PRAGMA wal_autocheckpoint=0')
+            db.execute("INSERT INTO clients(email) VALUES('wal-only')")
+            db.commit()
+            wal = Path(str(self.sqlite)+'-wal').read_bytes()
+            member = tarfile.TarInfo(DB_MEMBER+'-wal')
+            member.size = len(wal)
+            self.fixture.pack(changes={DB_MEMBER: self.sqlite.read_bytes()}, extra=[(member,wal)])
+        before = self.fixture.archive.read_bytes()
+        script = self.fixture.root/'manager.sh'
+        script.write_text((SCRIPT.parents[2]/'x-ui-latest.sh').read_text().replace('/usr/local/bin/x-ui-backup',str(SCRIPT)))
+        result = subprocess.run(['bash','-c','source "$1"; vpm_client_count "$2"', 'fixture',
+                                 script,self.fixture.archive], capture_output=True, text=True,
+                                env={**os.environ,'TMPDIR':str(self.staging)})
+        self.assertEqual((result.returncode,result.stdout,result.stderr), (0,'4\n',''))
+        self.assertTrue(before == self.fixture.archive.read_bytes())
 
     def test_wal_is_read_in_private_staging(self):
         with closing(self.connect(self.sqlite)) as db:

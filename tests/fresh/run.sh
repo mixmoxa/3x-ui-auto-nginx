@@ -76,6 +76,9 @@ if [[ $restore_mode != 1 && ($fresh_group == agh || $fresh_group == all) ]]; the
     [[ $base_ref =~ ^[a-f0-9]{40}$ ]]
     git show "$base_ref:x-ui-latest.sh" > "$work/base-installer"
     echo "$base_ref" > "$work/update-base-ref"
+    # Only the disposable guest needs the last release capable of starting Update.
+    legacy_ref=$(<"$repository/tests/fresh/legacy-update-ref")
+    git archive "$legacy_ref" assets x-ui-latest.sh > "$work/legacy-update.tar"
 fi
 network=()
 for mapping in "${proxy_hosts[@]}"; do network+=(--add-host "$mapping"); done

@@ -328,7 +328,7 @@ location / {{ return 404; }} }}\n'''
         keyring.write_bytes(base64.b64decode(''.join(line for line in armor.splitlines() if not line.startswith('='))))
         return keyring
 
-    def test_update_health_preserves_clientid_access_without_dns_queries(self):
+    def test_health_checks_preserve_restricted_clientid_access(self):
         archive = self.root/'agh101.tar.gz'
         fetch_archive(archive, 'https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.1/AdGuardHome_linux_amd64.tar.gz',
                       AGH_101_SHA, download, os.environ.get('SERVICES_ARTIFACTS'))
@@ -362,7 +362,7 @@ location / {{ return 404; }} }}\n'''
             self.assertEqual(status, 200)
             self.assertEqual(struct.unpack('!H', body[2:4])[0] & 15, 5)  # REFUSED
 
-        check_access('before-update-health')
+        check_access('before-health')
         saved_config = self.config.read_bytes()
         saved_metadata = metadata.read_bytes()
         snippet = self.root/'adguard.conf'
@@ -385,7 +385,8 @@ location / {{ return 404; }} }}\n'''
                 command curl --cacert "$ca" --connect-to "$fixture_domain:443:127.0.0.1:$https_port" "$@"
             }
             unset AGH_DNS_READY
-            agh_health update && [[ ! -v AGH_DNS_READY ]]
+            # ClientID-only policy refuses the anonymous probe. Keep the policy intact.
+            agh_config && agh_unit && agh_listeners && ! agh_health && [[ ! -v AGH_DNS_READY ]]
         ''', 'fixture', HELPER, self.work, snippet, str(process.pid), str(self.https), self.cert, self.domain],
             capture_output=True, text=True, timeout=30, env={**os.environ, 'GNUPGHOME': str(gnupg)})
         output = (result.stdout + result.stderr).replace(self.password, '[redacted]')
@@ -394,7 +395,7 @@ location / {{ return 404; }} }}\n'''
             self.assertNotIn(text, output)
         self.assertTrue(self.config.read_bytes() == saved_config, 'AGH YAML changed')
         self.assertTrue(metadata.read_bytes() == saved_metadata, 'AGH metadata changed')
-        check_access('after-update-health')
+        check_access('after-health')
 
     def test_local_health_survives_external_dns_failure_on_supported_versions(self):
         saved_rewrites = [dict(domain='preserved.example.test', answer='198.51.100.42', enabled=True)]

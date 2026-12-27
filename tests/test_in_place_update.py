@@ -10,24 +10,31 @@ import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, closing, redirect_stdout
-from functools import partial
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from release_contract import baseline
-from test_domains import DomainFixture
-
-SOURCE = Path(__file__).resolve().parents[1] / 'assets/update/managed.py'
-INSTALLER = SOURCE.parents[2] / 'x-ui-latest.sh'
-spec = importlib.util.spec_from_file_location('project_update', SOURCE)
-update = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(update)
-database = update.database
-resources = sys.modules['resources']
+ROOT = Path(__file__).resolve().parents[1]
+INSTALLER = ROOT / 'x-ui-latest.sh'
 
 
 class InPlaceUpdate(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Exercise the actual last shipped recovery implementation outside the checkout.
+        global update, database
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        ref = (ROOT/'tests/fresh/legacy-update-ref').read_text().strip()
+        archive = subprocess.check_output(['git', 'archive', ref, 'assets/update'], cwd=ROOT)
+        subprocess.run(['tar', '-xf', '-', '-C', temp.name], input=archive, check=True)
+        source = Path(temp.name)/'assets/update/managed.py'
+        spec = importlib.util.spec_from_file_location('project_update', source)
+        update = importlib.util.module_from_spec(spec)
+        with patch.object(sys, 'path', sys.path.copy()):
+            spec.loader.exec_module(update)
+        database = update.database
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -50,346 +57,6 @@ class InPlaceUpdate(unittest.TestCase):
                 "INSERT INTO client_inbounds VALUES(1,7,'original flow');"
             )
 
-    def test_health_uses_agh_exit_status_without_dns_warning_in_both_languages(self):
-        from unittest.mock import Mock
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.executescript("CREATE TABLE settings(key TEXT,value TEXT); INSERT INTO settings VALUES('webBasePath','/panel/'),('subEnable','false');")
-        driver = self.root/'driver.sh'
-        driver.write_text('[[ "$1" == agh-health ]] || exit 99\nprintf "%s" "$AGH_FIXTURE_OUTPUT"\nexit "$AGH_FIXTURE_STATUS"\n')
-        state = {'domains': {'panel': 'panel.example.test'}, 'features': {'adguard': True}}
-        original_read = Path.read_text
-        def read(path, *args, **kwargs):
-            if str(path) == '/sys/fs/cgroup/fixture/cgroup.procs':
-                return '456\n'
-            return original_read(path, *args, **kwargs)
-        def run(*args, **kwargs):
-            return resources.run(*args, **kwargs) if args[-1] == 'agh-health' else b''
-        domain = Mock()
-        domain.Operation.return_value.request.return_value = (200, {}, b'')
-        for language, failure in (
-            ('en', 'Update failed: driver.sh agh-health exited 17'),
-            ('ru', 'Не удалось выполнить обновление: driver.sh agh-health завершилась с кодом 17'),
-        ):
-            with (
-                patch.dict(os.environ, {'UI_LANG':language}),
-                patch.object(update, 'DRIVER', driver),
-                patch.object(resources, 'DRIVER', driver),
-                patch.object(update, 'installation', return_value=({},None,{},[])),
-                patch.object(update, 'workers', return_value=True),
-                patch.object(update, 'versions', return_value=resources.ComponentVersions(False,False,self.root/'xray')),
-                patch.object(update, 'prop', side_effect=lambda unit, key: '123' if key == 'MainPID' else 'fixture' if key == 'ControlGroup' else 'active' if unit == 'AdGuardHome' else 'inactive'),
-                patch.object(update.os.path, 'samefile', return_value=True),
-                patch.object(update.database, 'holds_database', return_value=True),
-                patch.object(Path, 'read_text', read),
-                patch.object(update, 'run', side_effect=run) as commands,
-                patch.object(update, 'module', return_value=domain),
-                patch.object(update, 'subscription_health'),
-            ):
-                for payload, status in (('', '0'), ('yes\n', '0'), ('no\n', '0'), ('yes\n', '17')):
-                    with self.subTest(language=language, payload=payload, status=status):
-                        commands.reset_mock()
-                        output = StringIO()
-                        with (
-                            patch.dict(os.environ, {'AGH_FIXTURE_OUTPUT': payload, 'AGH_FIXTURE_STATUS': status}),
-                            redirect_stdout(output),
-                        ):
-                            if status == '0':
-                                update.health(state)
-                            else:
-                                with self.assertRaises(RuntimeError) as error:
-                                    update.health(state)
-                                update.ui.failed(error.exception)
-                        calls = [call for call in commands.call_args_list if call.args[-1] == 'agh-health']
-                        self.assertEqual([call.args for call in calls], [('bash', driver, 'agh-health')])
-                        if status == '0':
-                            self.assertEqual(output.getvalue(), '')
-                        else:
-                            self.assertIn(failure, output.getvalue())
-                            self.assertNotIn('upstream/bootstrap', output.getvalue())
-
-    def test_ui_noop_reports_plan_and_health_without_backup_or_cutover(self):
-        for lang, heading, result in (
-            ('en', 'UPDATE NOT REQUIRED', 'Result: UP TO DATE'),
-            ('ru', 'ОБНОВЛЕНИЕ НЕ ТРЕБУЕТСЯ', 'Результат: UP TO DATE'),
-        ):
-            with self.subTest(lang=lang):
-                output = StringIO()
-                state = {'source_ref': 'same'}
-
-                def verify(actual):
-                    self.assertIs(actual, state)
-                    self.assertIn('[5/5]', output.getvalue())
-                    self.assertNotIn(result, output.getvalue())
-
-                with (
-                    patch.dict('os.environ', {'UI_LANG': lang}),
-                    patch.object(update, 'WORK', self.root / 'work'),
-                    patch.object(update, 'metadata', return_value=state),
-                    patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, self.root / 'xray')),
-                    patch.object(update, 'make_plan', return_value=([], [], [], {})),
-                    patch.object(update, 'verified_health', side_effect=verify) as health,
-                    patch.object(update, 'backup') as backup,
-                    patch.object(update, 'migrate_schema') as migrate,
-                    patch.object(update, 'service') as service,
-                    redirect_stdout(output),
-                ):
-                    update.apply_update('same')
-                health.assert_called_once()
-                backup.assert_not_called()
-                migrate.assert_not_called()
-                service.assert_not_called()
-                rendered = output.getvalue()
-                self.assertIn(heading, rendered)
-                self.assertIn(result, rendered)
-                for omitted in ('[3/5]', '[4/5]', 'SUCCESS', '\x1b['):
-                    self.assertNotIn(omitted, rendered)
-
-    def test_newer_xray_is_preserved_on_an_up_to_date_installation(self):
-        release = baseline()
-        target = release['xray']
-        major, minor, patch_version = target.split('.')
-        newer = f'{major}.{minor}.{int(patch_version)+1}'
-        for arch, name, lang, warning in (
-            ('amd64', 'xray-linux-amd64', 'en', f'Keeping installed Xray {newer}'),
-            ('armv7', 'xray-linux-arm32', 'ru', f'Сохраняется установленный Xray {newer}'),
-        ):
-            with self.subTest(arch=arch, lang=lang):
-                def run(command, *args):
-                    if command == 'bash':
-                        if args[-1] == 'baseline':
-                            return json.dumps(release).encode()
-                        return arch.encode()
-                    if command.name == 'x-ui':
-                        return release['version'][1:].encode()
-                    self.assertEqual(command.name, name)
-                    return f'Xray {newer}'.encode()
-
-                output = StringIO()
-                state = {'source_ref': 'same'}
-                with (
-                    patch.dict(os.environ, {'UI_LANG': lang}),
-                    patch.object(resources, 'run', side_effect=run),
-                    patch.object(update, 'WORK', self.root / 'work'),
-                    patch.object(update, 'metadata', return_value=state),
-                    patch.object(update, 'make_plan', return_value=([], [], [], {})),
-                    patch.object(update, 'verified_health') as health,
-                    patch.object(update, 'backup') as backup,
-                    patch.object(update, 'service') as service,
-                    redirect_stdout(output),
-                ):
-                    update.apply_update('same')
-                health.assert_called_once_with(state)
-                backup.assert_not_called()
-                service.assert_not_called()
-                self.assertEqual(output.getvalue().count(warning), 1)
-                self.assertIn(target, output.getvalue())
-                self.assertIn('UP TO DATE', output.getvalue())
-
-    def test_newer_panel_refuses_update_before_preparation(self):
-        release = baseline()
-        target = release['version'][1:]
-        major, minor, patch_version = target.split('.')
-        newer = f'{major}.{minor}.{int(patch_version)+1}'
-        with (
-            patch.object(update, 'metadata', return_value={}),
-            patch.object(resources, 'run', side_effect=[
-                json.dumps(release).encode(), b'amd64', newer.encode(),
-            ]),
-            patch.object(update, 'make_plan') as plan,
-            patch.object(update, 'service') as service,
-            patch.object(update, 'backup') as backup,
-        ):
-            with self.assertRaises(ValueError) as refusal:
-                update.apply_update('new')
-        for lang, message, status in (
-            ('en', f'Installed 3x-ui {newer} is not supported yet. The project supports {target}. '
-             'Wait for a compatible project release. You do not need to downgrade 3x-ui.',
-             'Result: FAILED'),
-            ('ru', f'Установленная версия 3x-ui {newer} пока не поддерживается. Проект поддерживает версию {target}. '
-             'Дождитесь совместимого релиза проекта. Понижать версию 3x-ui не требуется.',
-             'Результат: FAILED'),
-        ):
-            with self.subTest(lang=lang):
-                output = StringIO()
-                with patch.dict(os.environ, {'UI_LANG': lang}), redirect_stdout(output):
-                    update.ui.failed(refusal.exception)
-                self.assertIn(message, output.getvalue())
-                self.assertIn(status, output.getvalue())
-        plan.assert_not_called()
-        service.assert_not_called()
-        backup.assert_not_called()
-        self.assertTrue(self.db.exists())
-
-    def test_certbot_started_after_backup_preserves_cutover_order_and_timer(self):
-        sha = 'a' * 40
-        archive = self.root / 'verified-backup.tar.gz'
-        state = {'source_ref': 'previous', 'features': {}}
-        leaf = self.root / 'managed.conf'
-        for scenario, initial_timer in (
-            ('renewal', True), ('timeout', True), ('unknown', True),
-            ('late-start', True), ('idle', False), ('timeout', False),
-        ):
-            with self.subTest(scenario=scenario, initial_timer=initial_timer):
-                timer_active = initial_timer
-                now = 0
-                reads = 0
-                calls = []
-                output = StringIO()
-                update.MANIFEST.write_text(json.dumps(state))
-                leaf.write_text('previous')
-
-                def backup():
-                    self.assertEqual(update.record()['phase'], 'prepared')
-                    archive.write_bytes(b'verified backup')
-                    calls.append('backup')
-                    return str(archive)
-
-                def prop(unit, key, **kwargs):
-                    nonlocal reads
-                    if unit == 'certbot.timer':
-                        return 'active' if timer_active else 'inactive'
-                    if unit == 'certbot.service':
-                        self.assertIn('backup', calls)
-                        self.assertFalse(timer_active)
-                        reads += 1
-                        return {
-                            'renewal': 'activating' if reads == 1 else 'inactive',
-                            'timeout': 'activating',
-                            'unknown': '',
-                            'late-start': 'inactive' if reads == 1 else 'activating',
-                            'idle': 'failed',
-                        }[scenario]
-                    return '123' if key == 'MainPID' else 'active'
-
-                def service(action, unit):
-                    nonlocal timer_active
-                    self.assertEqual(unit, 'certbot.timer')
-                    calls.append(action + ' timer')
-                    timer_active = action == 'start'
-
-                def sleep(seconds):
-                    nonlocal now
-                    now += seconds
-                    self.assertEqual(update.record()['phase'], 'prepared')
-                    self.assertEqual(update.record()['backup'], str(archive))
-                    if scenario == 'renewal':
-                        update.gate(update.record(), 'x-ui.service')
-                        calls.append('deploy hook completed')
-
-                def publish(_, dest):
-                    self.assertEqual(dest, leaf)
-                    self.assertEqual(update.record()['phase'], 'switching')
-                    self.assertGreaterEqual(reads, 2)
-                    calls.append('publish')
-                    leaf.write_text('updated')
-
-                with ExitStack() as fixtures:
-                    for fixture in (
-                        patch.dict(os.environ, {'UI_LANG': 'en'}),
-                        patch.object(sys, 'argv', ['managed.py', 'worker', sha]),
-                        patch.object(update.os, 'umask'),
-                        patch.object(update, 'BASE', self.root),
-                        patch.object(update, 'WORK', self.root / 'work'),
-                        patch.object(update, 'metadata', return_value=state),
-                        patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, self.root / 'xray')),
-                        patch.object(update, 'make_plan', return_value=([str(leaf)], [], [], {})),
-                        patch.object(update, 'installation', return_value=({}, None, {}, [])),
-                        patch.object(update.database, 'holds_database', return_value=True),
-                        patch.object(update, 'sync_tree'),
-                        patch.object(update, 'create_units'),
-                        patch.object(update, 'backup', side_effect=backup),
-                        patch.object(update, 'prop', side_effect=prop),
-                        patch.object(update, 'service', side_effect=service),
-                        patch.object(update.time, 'monotonic', side_effect=lambda: now),
-                        patch.object(update.time, 'sleep', side_effect=sleep),
-                        patch.object(update, 'publish', side_effect=publish),
-                        patch.object(update, 'snapshot_files', return_value={}),
-                        patch.object(update, 'run'),
-                        patch.object(update, 'SYSTEM', self.root),
-                        redirect_stdout(output),
-                    ):
-                        fixtures.enter_context(fixture)
-                    health = fixtures.enter_context(patch.object(update, 'verified_health'))
-                    (self.root / 'multi-user.target.wants').mkdir(exist_ok=True)
-                    if scenario in ('renewal', 'idle'):
-                        update.main()
-                        health.assert_called_once_with(state)
-                    else:
-                        with self.assertRaisesRegex(RuntimeError, 'certbot.service'):
-                            update.main()
-                        health.assert_called_once_with(state, False)
-                self.assertEqual(timer_active, initial_timer)
-                self.assertEqual(archive.read_bytes(), b'verified backup')
-                self.assertFalse(update.JOURNAL.exists())
-                if scenario in ('renewal', 'idle'):
-                    self.assertEqual(json.loads(update.MANIFEST.read_text())['source_ref'], sha)
-                    self.assertIn('SUCCESS', output.getvalue())
-                    self.assertEqual(leaf.read_text(), 'updated')
-                    if scenario == 'renewal':
-                        self.assertLess(calls.index('deploy hook completed'), calls.index('publish'))
-                        self.assertEqual(output.getvalue().count('Waiting for certbot.service'), 1)
-                    else:
-                        self.assertEqual(calls, ['backup', 'publish'])
-                else:
-                    self.assertNotIn('publish', calls)
-                    self.assertEqual(json.loads(update.MANIFEST.read_text()), state)
-                    self.assertEqual(leaf.read_text(), 'previous')
-                    self.assertIn('Retry Update after renewal finishes', output.getvalue())
-                    self.assertIn(str(archive), output.getvalue())
-                    self.assertIn('ROLLBACK VERIFIED', output.getvalue())
-                    self.assertEqual(now, 120 if scenario == 'timeout' else 0)
-
-    def test_ui_success_reports_only_after_commit_and_includes_backup(self):
-        output = StringIO()
-        archive = '/var/backups/x-ui/update-fixture.tar.gz'
-        journal = dict(target={'source_ref': 'old'}, sha='new', backup=archive, active={})
-
-        def verify(*args):
-            self.assertIn('[5/5] FINAL VERIFICATION', output.getvalue())
-            self.assertNotIn('SUCCESS', output.getvalue())
-
-        def clear(j):
-            self.assertEqual(j['phase'], 'committed')
-            self.assertNotIn('SUCCESS', output.getvalue())
-
-        with (
-            patch.dict('os.environ', {'UI_LANG': 'en', 'XUI_UPDATE_COLOR': '1'}),
-            patch.object(output, 'isatty', return_value=True),
-            patch.object(update, 'restore_services'),
-            patch.object(update, 'verified_health', side_effect=verify),
-            patch.object(update, 'clear', side_effect=clear) as cleanup,
-            redirect_stdout(output),
-        ):
-            update.commit(journal)
-        cleanup.assert_called_once_with(journal)
-        self.assertEqual(json.loads(update.MANIFEST.read_text())['source_ref'], 'new')
-        rendered = output.getvalue()
-        self.assertIn('UPDATE COMPLETE', rendered)
-        self.assertIn(archive, rendered)
-        self.assertIn('Result: SUCCESS', rendered)
-        self.assertIn('\x1b[1;38;5;167m  [5/5] FINAL VERIFICATION\x1b[0m', rendered)
-        self.assertIn('\x1b[1;38;5;167m  UPDATE COMPLETE\x1b[0m', rendered)
-        self.assertIn('\x1b[38;5;167m============================================================\x1b[0m', rendered)
-        self.assertIn('\x1b[1;32m  [✓] Backup created and verified\x1b[0m', rendered)
-        self.assertIn('\x1b[38;5;208m  You may need to refresh subscriptions or client profiles.\x1b[0m', rendered)
-
-    def test_ui_up_to_date_uses_installation_palette_only_with_terminal_permission(self):
-        for allowed, tty in ((True, True), (True, False), (False, True), (False, False)):
-            with self.subTest(allowed=allowed, tty=tty):
-                output = StringIO()
-                with (
-                    patch.dict('os.environ', {'UI_LANG': 'en', 'XUI_UPDATE_COLOR': str(int(allowed))}),
-                    patch.object(output, 'isatty', return_value=tty),
-                    redirect_stdout(output),
-                ):
-                    update.ui.up_to_date()
-                rendered = output.getvalue()
-                if allowed and tty:
-                    self.assertIn('\x1b[1;38;5;167m  UPDATE NOT REQUIRED\x1b[0m', rendered)
-                    self.assertIn('\x1b[1;32m  [✓] The project is up to date\x1b[0m', rendered)
-                else:
-                    self.assertNotIn('\x1b[', rendered)
-
     def test_ui_manager_allows_color_only_on_supported_terminal(self):
         master, terminal = pty.openpty()
         try:
@@ -410,75 +77,6 @@ class InPlaceUpdate(unittest.TestCase):
         finally:
             os.close(terminal)
             os.close(master)
-
-    def test_ui_worker_refusal_is_localized_and_keeps_nonzero_status(self):
-        for lang, result in (({}, 'Result: FAILED'), ({'UI_LANG': 'ru'}, 'Результат: FAILED')):
-            with self.subTest(lang=lang):
-                worker = subprocess.run(
-                    [sys.executable, '-I', SOURCE, 'worker', 'invalid'],
-                    env={**lang, 'TERM': 'xterm', 'XUI_UPDATE_COLOR': '1'},
-                    capture_output=True, text=True,
-                )
-                self.assertNotEqual(worker.returncode, 0)
-                output = worker.stdout + worker.stderr
-                self.assertIn(result, output)
-                self.assertIn('SHA', output)
-                for omitted in ('ROLLBACK', 'SUCCESS', 'Traceback', '\x1b['):
-                    self.assertNotIn(omitted, output)
-
-    def test_ui_manager_prints_progress_before_pinning_source(self):
-        manifest = self.root / 'compat.json'
-        manifest.write_text(json.dumps(dict(format=1, layout='nginx-stream-v1', update_contract=1)))
-        # Relocate only the root/manifest boundary. Stop before using any live path.
-        action = INSTALLER.read_text().split('\nupdate_action() (\n', 1)[1].split('\n)\n', 1)[0]
-        action = action.replace('(( EUID == 0 ))', ':', 1)
-        action = action.replace('manifest=/etc/x-ui/auto-nginx-managed.json', 'manifest="$2"', 1)
-        shell = '''
-source "$1"
-UI_LANG=ru
-check_os() { echo checking-os; }
-acquire_stack_lock() { :; }
-recover_domain_operation() { :; }
-curl() { echo fetching-source >&3; return 22; }
-PROJECT_REF=main
-update_action() (
-''' + action + '''
-)
-update_action "$@"
-'''
-        result = subprocess.run(
-            ['bash', '-c', shell, 'bash', INSTALLER, manifest], input='y\n', text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=5,
-        )
-        self.assertEqual(result.returncode, 69)
-        steps = ('[1/5] ПРОВЕРКА СОВМЕСТИМОСТИ', 'checking-os', 'ОС и формат установки поддерживаются',
-                 '[2/5] ПОДГОТОВКА ОБНОВЛЕНИЯ', 'fetching-source', 'Результат: FAILED')
-        positions = [result.stdout.index(step) for step in steps]
-        self.assertEqual(positions, sorted(positions))
-        self.assertEqual(result.stdout.count('FAILED'), 1)
-        self.assertNotIn('[3/5]', result.stdout)
-
-    def test_ui_installation_without_contract_refuses_update_in_both_languages(self):
-        manifest = self.root / 'compat.json'
-        manifest.write_text(json.dumps(dict(format=1, layout='nginx-stream-v1')))
-        action = INSTALLER.read_text().split('\nupdate_action() (\n', 1)[1].split('\n)\n', 1)[0]
-        action = action.replace('(( EUID == 0 ))', ':', 1)
-        action = action.replace('manifest=/etc/x-ui/auto-nginx-managed.json', 'manifest="$2"', 1)
-        action = action.replace('base=/var/lib/3x-ui-auto-nginx', 'base="$3"', 1)
-        script = 'source "$1"\nUI_LANG=$4\nacquire_stack_lock() { :; }\nupdate_action() (\n' + action + '\n)\nupdate_action "$@"'
-        for language, failed, restore in (
-            ('en', 'Result: FAILED', 'Restore clients and subscriptions'),
-            ('ru', 'Результат: FAILED', 'Восстановить клиентов и подписки'),
-        ):
-            with self.subTest(language=language):
-                result = subprocess.run(['bash', '-c', script, 'bash', INSTALLER, manifest, self.root, language],
-                                        input='y\n', text=True, capture_output=True, timeout=5)
-                self.assertEqual(result.returncode, 1)
-                output = result.stdout + result.stderr
-                for message in ('update_contract=1', 'Backup v3', failed, restore):
-                    self.assertIn(message, output)
-                for absent in ('2.x', '[1/5]', 'ROLLBACK'):
-                    self.assertNotIn(absent, output)
 
     def test_ui_failed_cutover_reports_actual_recovery_and_redacts_errors(self):
         for retained in (False, True):
@@ -759,44 +357,6 @@ os._exit(0)
                 update.commit(dict(target={}, sha='new', active={}))
         self.assertEqual(update.MANIFEST.read_text(), 'previous')
 
-    def test_audit_preserves_vless_settings_on_existing_roles(self):
-        params = dict(domain='panel.example', reality_domain='cover.example', short_ids=[],
-                      private_key='private', public_key='public', ws_port=12001, ws_route='/custom-ws',
-                      trojan_port=12002, service_name='/custom/grpc|multi', xhttp_route='/xhttp',
-                      certificate='cert', key_file='key', INSTALL_WS_GRPC='y', flag='')
-        core = update.module('inbounds')
-        vision = update.module('vision')
-        target = {role: core.core_inbound(role, params) for role in ('reality', 'xhttp', 'ws')}
-        target['vision'] = vision.inbound('vision.example', 12003, 12004, 'cert', 'key')
-        target['xhttp_cdn'] = update.module('xhttp-cdn').inbound(
-            12005, '/CDNFixture123/cookie', '', dict(encryption='pair', decryption='key'))
-        with closing(sqlite3.connect(self.db)) as db:
-            db.execute('CREATE TABLE inbounds(id INTEGER PRIMARY KEY, settings TEXT)')
-            for iid, (role, definition) in enumerate(target.items(), 1):
-                saved = dict(encryption='pair', decryption='key', clients=[{'id': 'existing'}])
-                row = dict(id=iid, settings=saved, stream_settings=definition['streamSettings'],
-                           sniffing=definition['sniffing'], **{key: definition[key] for key in ('listen','port','protocol')})
-                db.execute('INSERT INTO inbounds VALUES(?,?)', (iid, json.dumps(saved)))
-                database.apply(db, database.changes({role: row}, {role: definition}))
-                actual = json.loads(db.execute('SELECT settings FROM inbounds WHERE id=?', (iid,)).fetchone()[0])
-                self.assertEqual(actual, saved, role)
-        old_fallbacks = [{'dest': '127.0.0.1:12006', 'xver': 1}]
-        self.assertEqual(database.merge_vless_settings(
-            dict(encryption='none', decryption='none', fallbacks=old_fallbacks), target['vision']['settings']
-        )['fallbacks'], old_fallbacks)
-
-    def test_audit_shared_renderer_uses_custom_transport_paths(self):
-        from test_personal_xhttp import SHARED, render
-
-        for service, route in (('/custom/rpc|bulk', '/custom/rpc'), ('existing', '/existing/Tun')):
-            with self.subTest(service=service):
-                snippet = render(SHARED, ws_port='12001', ws_route='/custom-ws',
-                                 trojan_port='12002', service_name=service)
-                self.assertIn('location = /custom-ws {', snippet)
-                self.assertIn('proxy_pass http://127.0.0.1:12001;', snippet)
-                self.assertIn(f'location = {route} {{', snippet)
-                self.assertIn('grpc_pass grpc://127.0.0.1:12002;', snippet)
-
     def test_audit_recovery_restarts_changed_mtr_before_health(self):
         for files, active, restart in (({'/usr/local/lib/3x-ui-pro/mtr-backend.py': {}}, True, True),
                                        ({}, True, False),
@@ -828,28 +388,6 @@ os._exit(0)
             with self.assertRaisesRegex(RuntimeError, 'MTR backend is not active'):
                 update.commit(j)
             save.assert_not_called()
-    def test_worker_cleans_owned_source_only_after_recovery_dependencies_are_gone(self):
-        source = self.root/'source.1234abcd'
-        source.mkdir()
-        system = self.root/'system'
-        system.mkdir()
-        guard = system/update.BOOT
-        guard.touch()
-        args = ['managed.py', 'worker', 'a'*40]
-        with (
-            patch.object(update, 'ROOT', source),
-            patch.object(update, 'BASE', self.root),
-            patch.object(update, 'SYSTEM', system),
-            patch.object(update, 'apply_update'),
-            patch.object(update.os, 'umask'),
-            patch.object(sys, 'argv', args),
-        ):
-            update.main()
-            self.assertTrue(source.is_dir())
-            guard.unlink()
-            update.main()
-            self.assertFalse(source.exists())
-
     def test_subscription_routes_use_unknown_id_and_project_clash_provider(self):
         from types import SimpleNamespace
         from urllib.parse import urlsplit
@@ -882,285 +420,296 @@ os._exit(0)
         update.subscription_health(operation, dict(settings, subEnable='false'), 'panel.example', 'cert', True)
         self.assertEqual(seen, [])
 
-    def test_schema_migration_uses_normal_init_and_requires_cli_completion(self):
-        binary = self.root / 'x-ui'
-        with patch.object(update, 'run', return_value=b'current panel settings as follows:\n') as run:
-            update.migrate_schema(binary, self.root)
-            run.assert_called_once_with(
-                'env', 'XUI_DB_TYPE=sqlite', 'XUI_DB_FOLDER=' + str(self.root),
-                binary, 'setting', '-show', cwd=self.root, timeout=300,
-            )
-            run.return_value = b'Database initialization failed\n'
-            with self.assertRaisesRegex(RuntimeError, 'did not complete SQLite schema initialization'):
-                update.migrate_schema(binary, self.root)
+    def manager_fixture(self):
+        state = self.root / 'state'
+        self.journal = state / 'change-domains/journal.json'
+        self.journal.parent.mkdir(parents=True)
+        self.driver = self.root / 'local/assets/update/driver.sh'
+        self.driver.parent.mkdir(parents=True)
+        (state / 'update').mkdir()
+        (state / 'update/source').symlink_to(self.root / 'local')
+        self.calls = self.root / 'calls'
+        self.lock = self.root / 'lock'
+        self.script = self.root / 'manager.sh'
+        self.script.write_text(INSTALLER.read_text().replace('/var/lib/3x-ui-auto-nginx', str(state))
+                               .replace('/var/backups/x-ui', str(self.root)))
+        self.driver.write_text('''set -eu
+test -e /proc/self/fd/9
+flock -n 9
+echo "$1" >> "$CALLS"
+if [[ $RESULT != 0 ]]; then exit "$RESULT"; fi
+rm "$JOURNAL"
+echo "Result: FAILED"
+''')
 
-    def test_update_preserves_initial_cdn_host_snapshot(self):
-        for custom in (False, True):
-            with self.subTest(custom=custom), ExitStack() as fixtures:
-                root = self.root / str(custom)
-                real_stat = Path.stat
+    def manager(self, answers='', *action, lock=0, result=0, race='', lang='en'):
+        run = subprocess.run(['bash', '-c', '''
+source "$1"
+shift
+UI_LANG=$LANGUAGE
+acquire_stack_lock() {
+    [[ /proc/self/fd/9 -ef $LOCK ]] || exec 9>"$LOCK"
+    flock -n 9 || return 75
+    case $RACE in
+        replace) cp "$JOURNAL" "$JOURNAL.new"; mv "$JOURNAL.new" "$JOURNAL" ;;
+        change) changed=$(sed 's/"id": 1/"id": 2/' "$JOURNAL"); echo "$changed" > "$JOURNAL" ;;
+        remove) rm "$JOURNAL" ;;
+    esac
+    return "$BUSY"
+}
+prepare_domains_tools() { echo domains; }
+domains_tool() { echo "$1"; }
+select_backup_archive() { archive=fixture; }
+for fn in prepare_backup_helper prepare_cascade_tools check_os pin_project_source curl systemctl telegram_manager_action; do
+    eval "$fn() { echo MUTATED; exit 99; }"
+done
+"$@"
+''', 'fixture', self.script, *(action or ['manager_menu'])],
+            input=answers, capture_output=True, text=True, timeout=10,
+            env={**os.environ, 'LOCK': str(self.lock), 'CALLS': str(self.calls), 'JOURNAL': str(self.journal),
+                 'BUSY': str(lock), 'RESULT': str(result), 'RACE': race, 'LANGUAGE': lang})
+        self.assertNotIn('MUTATED', run.stdout + run.stderr)
+        return run
 
-                def fixture_stat(path, **kwargs):
-                    info = real_stat(path, **kwargs)
-                    if not path.is_relative_to(root):
-                        return info
-                    fields = {key: getattr(info, key) for key in ('st_atime_ns', 'st_mtime_ns', 'st_ctime_ns')}
-                    return os.stat_result((*info[:4], 0, 0, *info[6:]), fields)
+    def update_journal(self, phase, db=False):
+        journal = dict(operation='update', phase=phase)
+        if phase in ('switching', 'rollback', 'start_intent', 'compare_target'):
+            journal.update(db=db, files={'/config': dict(kind='file', copy='0')})
+            if db:
+                journal['before_sha'] = database.digest(self.db)
+                if phase in ('start_intent', 'compare_target'):
+                    journal['stamp'] = database.digest(self.db)
+        return journal
 
-                # This nonroot suite emulates root ownership only for the private fixture.
-                fixtures.enter_context(patch.object(Path, 'stat', fixture_stat))
-                fixtures.enter_context(patch.object(os, 'chown'))
-                fixtures.enter_context(patch.object(os, 'fchown'))
-                f = DomainFixture(root)
-                f.cdn(legacy=True)
-                manifest = f.p(f.module.MANIFEST)
-                state = json.loads(manifest.read_text())
-                state.update(update_contract=1,
-                             host_roles={name: row['id'] for name, row in f.operation.discover()['hosts'].items()},
-                             diagnostics=dict(diag_path='/fixture/', diag_token='fixture', mtr_backend_port=12345),
-                             install_options=dict(adguard_dot=False, security=False))
-                manifest.write_text(json.dumps(state))
-                original = state['xhttp_cdn']
-                hid = original['host']['id']
-                iid = state['inbound_roles']['xhttp_cdn']
-                port, path = 23456, '/UpdatedEndpoint123/cookie'
-                with closing(f.operation.connection()) as db, db:
-                    db.execute("UPDATE inbounds SET port=?, stream_settings=json_set(stream_settings,"
-                               "'$.xhttpSettings.path', ?) WHERE id=?", (port, path, iid))
-                    if custom:
-                        db.execute("UPDATE hosts SET address='edge.example', sni='custom.example', "
-                                   "host_header='origin.example', fingerprint='chrome' WHERE id=?", (hid,))
-                    live_host = dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone())
+    def test_pending_update_allows_independent_views_without_lock(self):
+        self.manager_fixture()
+        normal = self.manager('0\n', lock=75)
+        self.assertEqual(normal.returncode, 0)
+        self.assertNotIn('[R]', normal.stdout)
+        self.assertNotIn('Update', normal.stdout)
+        archive = self.root / 'fixture.tar.gz'
+        archive.write_bytes(b'foreign archive')
+        before = self.db.read_bytes()
+        for phase in ('switching', 'target_retained'):
+            for lock, answers in ((0, '0\n'), (75, '7\n1\n2\n0\n0\n3\n2\n0\n0\n')):
+                with self.subTest(phase=phase, lock=lock):
+                    data = json.dumps(self.update_journal(phase))
+                    self.journal.write_text(data)
+                    result = self.manager(answers, lock=lock)
+                    self.assertEqual(result.returncode, 0)
+                    self.assertIn('[R]', result.stdout)
+                    self.assertNotIn('Type YES', result.stdout)
+                    if lock:
+                        for line in ('/premium/#demo', 'TRANSFER CLIENTS', archive.name):
+                            self.assertIn(line, result.stdout)
+                    self.assertFalse(self.calls.exists() or self.lock.exists())
+                    self.assertEqual(self.journal.read_text(), data)
+                    self.assertEqual(self.db.read_bytes(), before)
+                    self.assertEqual(archive.read_bytes(), b'foreign archive')
 
-                route = f.p('/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf')
-                expected_snippet = update.module('xhttp-cdn').nginx(port, path)
-                self.assertNotEqual(original['snippet'], expected_snippet)
-                system = f.p('/etc/systemd/system')
-                (system / 'multi-user.target.wants').mkdir()
-                archive = f.p('/var/backups/x-ui/fixture.tar.gz')
-                archive.write_bytes(b'fixture backup')
-                source = root / 'source'
-                source.mkdir()
-                services = {**f.services, 'certbot.service': 'inactive'}
+    def test_manager_dispatches_only_local_recovery_under_lock(self):
+        self.manager_fixture()
+        self.journal.write_text('{"format":1,"phase":"switching"}')
+        self.assertIn('domains\nrecover', self.manager('0\n').stdout)
+        self.assertEqual(self.manager('0\n', lock=75).returncode, 75)
+        self.lock.unlink()
+        data = '{"operation":"update","phase":"target_retained"}'
+        self.journal.write_text(data)
+        for response in ('', 'no\n7\n0\n0\n', 'yes\n0\n', 'YES \n0\n'):
+            result = self.manager('R\n' + response)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn('Type YES', result.stdout)
+            self.assertFalse(self.calls.exists() or self.lock.exists())
+            self.assertEqual(self.journal.read_text(), data)
+        self.assertEqual(self.manager('R\nYES\n0\n', lock=75).returncode, 75)
+        self.assertFalse(self.calls.exists())
+        failure = self.manager('r\nYES\n7\n0\n0\n', result=43)
+        self.assertEqual(failure.returncode, 43)
+        self.assertIn('/premium/#demo', failure.stdout)
+        self.assertEqual(self.journal.read_text(), data)
+        result = self.manager('R\nYES\n0\n')
+        self.assertIn('Result: FAILED', result.stdout)
+        self.assertNotIn('SUCCESS', result.stdout)
+        self.assertFalse(self.journal.exists())
+        records = [self.update_journal(phase)
+                   for phase in ('prepared', 'draining', 'old_ready', 'verified', 'committed')]
+        for phase in ('switching', 'rollback', 'start_intent', 'compare_target'):
+            for db in (True, False):
+                record = self.update_journal(phase, db)
+                record['files'].update({'/link': dict(kind='link', copy='1'), '/new': dict(kind='absent')})
+                records.append(record)
+        # v3.0.x could also reference an executable in the saved Backup.
+        archived = self.update_journal('switching', True)
+        archived['files']['/panel'] = dict(kind='file', member='files/panel', digest='a' * 64)
+        records.append(archived)
+        for record in records:
+            self.journal.write_text(json.dumps(record))
+            self.assertEqual(self.manager('r\nYES\n0\n').returncode, 0)
+            self.assertFalse(self.journal.exists())
+        self.assertEqual(self.calls.read_text().splitlines(), ['close-retained'] * 2 + ['recover'] * len(records))
 
-                def run(*args, **kwargs):
-                    if args[0] == 'systemctl':
-                        _, action, *command = args
-                        if action == 'show':
-                            unit, _, key, _ = command
-                            if key == 'MainPID':
-                                return b'54321' if services[unit] == 'active' else b'0'
-                            if key == 'ControlGroup':
-                                return b''
-                            return services[unit].encode()
-                        if action in ('start', 'stop'):
-                            services[command[0]] = 'active' if action == 'start' else 'inactive'
-                        return b''
-                    if args[0] == 'cp':
-                        return resources.run(*args, **kwargs)
-                    raise AssertionError('Unexpected Update fixture command')
-
-                def render_cdn(directory, state, rows, params, release, components):
-                    # Only the CDN nginx leaf changes in this fixture.
-                    staged = directory / 'files' / str(route).lstrip('/')
-                    staged.parent.mkdir(parents=True)
-                    row = rows['xhttp_cdn']
-                    staged.write_text(update.module('xhttp-cdn').nginx(
-                        row['port'], row['stream_settings']['xhttpSettings']['path']))
-                    return [str(route)]
-
-                db_path = f.p(f.module.DB)
-                for target, name, value in (
-                    (resources, 'MANIFEST', manifest),
-                    (update, 'MANIFEST', manifest),
-                    (update, 'DB', db_path),
-                    (update, 'NGINX', f.p('/etc/nginx')),
-                    (update, 'ROOT', source),
-                    (update, 'BASE', root),
-                    (update, 'WORK', root / 'update'),
-                    (update, 'JOURNAL', root / 'update-journal.json'),
-                    (update, 'SYSTEM', system),
-                ):
-                    fixtures.enter_context(patch.object(target, name, value))
-                for boundary in (
-                    patch.object(update, 'versions', return_value=resources.ComponentVersions(False, False, root / 'xray')),
-                    patch.object(database, 'holds_database', return_value=True),
-                    patch.object(database, 'stopped_database',
-                                 partial(database.stopped_database, holders=lambda path: None)),
-                    patch.object(update, 'backup', return_value=str(archive)),
-                    patch.object(update, 'render', side_effect=render_cdn),
-                    patch.object(update, 'candidate_nginx'),
-                    patch.object(update, 'reload_nginx'),
-                    patch.object(update, 'verified_health'),
-                    patch.object(update, 'run', side_effect=run),
-                    redirect_stdout(StringIO()),
-                ):
-                    fixtures.enter_context(boundary)
-
-                sha = 'a' * 40
-                update.apply_update(sha)
-                updated = json.loads(manifest.read_text())
-                self.assertEqual(updated['source_ref'], sha)
-                self.assertEqual(updated['xhttp_cdn']['host'], original['host'])
-                self.assertEqual(updated['xhttp_cdn'], dict(original, snippet=expected_snippet, port=port, path=path))
-                self.assertEqual(route.read_text(), expected_snippet)
-                with closing(f.operation.connection(True)) as db:
-                    self.assertEqual(dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone()), live_host)
-
-                new_panel = 'second.example'
-                f.change(new_panel)
-                with closing(f.operation.connection(True)) as db:
-                    actual = dict(db.execute('SELECT * FROM hosts WHERE id=?', (hid,)).fetchone())
-                self.assertEqual(actual, live_host if custom else dict(live_host, address=new_panel, sni=new_panel))
-
-    def test_update_merges_owned_fields_without_replacing_client_data(self):
-        clients = [{'id': 'original', 'flow': 'individual'}]
-        row = dict(
-            id=7,
-            listen='127.0.0.1',
-            port=10001,
-            protocol='vless',
-            enable=0,
-            settings={'clients': clients, 'encryption': 'pair', 'fallbacks': [], 'extra': True},
-            stream_settings={'xhttpSettings': {'path': '/private', 'extra': True}},
-            sniffing={},
-        )
-        wanted = dict(
-            listen=row['listen'],
-            port=row['port'],
-            protocol=row['protocol'],
-            settings={'clients': [], 'encryption': 'pair'},
-            sniffing={},
-            streamSettings={'xhttpSettings': {'mode': 'packet-up'}},
-        )
-        edits = database.changes({'xhttp_cdn': row}, {'xhttp_cdn': wanted})
+    def test_manager_prevents_partial_sqlite_rollback(self):
+        self.manager_fixture()
+        # Run the shipped record/recover/rollback/publish if the manager dispatches.
+        # Redirect only the private paths and the stopped-service checks.
+        self.driver.write_text(f'''set -eu
+flock -n 9
+echo "$1" > "$CALLS"
+exec python3 -I - <<'PY'
+import os, sys
+from pathlib import Path
+sys.path.insert(0, {str(Path(update.__file__).parent)!r})
+import managed as m
+m.JOURNAL = Path(os.environ['JOURNAL'])
+m.WORK = Path(os.environ['CALLS']).parent
+m.DB = m.WORK / 'x-ui.db'
+m.service = lambda action, unit: print(action, unit, flush=True)
+m.stopped = lambda: None
+m.database.assert_no_holders = lambda path: None
+m.recover(m.record())
+PY
+''')
+        before = self.root / 'before.db'
+        before.write_bytes(self.db.read_bytes())
+        config = self.root / 'config'
+        config.write_text('old')
+        (self.root / 'before').mkdir()
+        files = update.snapshot_files([str(config)])
+        config.write_text('new')
         with closing(sqlite3.connect(self.db)) as db, db:
-            db.execute(
-                'CREATE TABLE inbounds(id INTEGER PRIMARY KEY, settings TEXT,stream_settings TEXT,enable INTEGER)'
-            )
-            db.execute(
-                'INSERT INTO inbounds VALUES(7,?,?,0)',
-                (json.dumps(row['settings']), json.dumps(row['stream_settings'])),
-            )
-            database.apply(db, edits)
-            settings, stream, enabled = db.execute(
-                'SELECT settings,stream_settings,enable FROM inbounds'
-            ).fetchone()
-            row.update(settings=json.loads(settings), stream_settings=json.loads(stream))
-            self.assertEqual(row['settings'], {'clients': clients, 'encryption': 'pair', 'extra': True})
-            self.assertTrue(row['stream_settings']['xhttpSettings']['extra'])
-            self.assertEqual(enabled, 0)
-            self.assertEqual(database.changes({'xhttp_cdn': row}, {'xhttp_cdn': wanted}), [])
+            db.execute("INSERT INTO clients VALUES(2,'new')")
+        current = self.db.read_bytes()
+        for phase in ('switching', 'rollback'):
+            for missing in ('files', 'copy'):
+                with self.subTest(phase=phase, missing=missing):
+                    self.db.write_bytes(current)
+                    record = dict(operation='update', phase=phase, db=True, before_sha=database.digest(before))
+                    if missing == 'copy':
+                        record['files'] = {str(config): dict(kind='file')}
+                    self.journal.write_text(json.dumps(record))
+                    result = self.manager('R\nYES\n0\n')
+                    with closing(sqlite3.connect(self.db)) as db:
+                        count = db.execute('SELECT count(*) FROM clients').fetchone()[0]
+                    self.assertEqual((count, config.read_text(), 'stop x-ui' in result.stdout), (2, 'new', False))
+                    self.assertFalse(self.calls.exists())
+                    self.assertEqual(self.db.read_bytes(), current)
+                    self.assertEqual(json.loads(self.journal.read_text()), record)
+                    self.assertEqual((self.root / 'before' / files[str(config)]['copy']).read_text(), 'old')
+                    self.assertIn(missing, result.stderr)
 
-    def test_update_applies_route_only_to_core_roles_idempotently(self):
-        core = update.module('inbounds')
-        params = dict(
-            domain='panel.example', reality_domain='cover.example', private_key='private',
-            public_key='public', short_ids=['0123456789abcdef'],
-            certificate='cert.pem', key_file='key.pem', xhttp_route='/xhttp',
-            INSTALL_WS_GRPC='n', flag='',
-        )
-        state = {'domains': {'panel': 'panel.example', 'reality': 'cover.example'}}
-        roles = ('reality', 'xhttp', 'hysteria2')
-        rows = {}
-        expected = {}
-        for iid, role in enumerate(roles, 1):
-            definition = core.core_inbound(role, params)
-            sniffing = dict(definition['sniffing'], routeOnly=False, fixture='preserved')
-            rows[role] = dict(
-                id=iid, listen=definition['listen'], port=definition['port'],
-                protocol=definition['protocol'], settings=dict(definition['settings'], clients=[{'id': role}]),
-                stream_settings=definition['streamSettings'], sniffing=sniffing,
-            )
-            expected[role] = dict(rows[role])
-            expected[role]['sniffing'] = dict(sniffing, routeOnly=True)
+    def test_incomplete_update_keeps_wal_snapshots_and_views(self):
+        self.manager_fixture()
+        snapshot = self.root / 'before.db'
+        snapshot.write_bytes(self.db.read_bytes())
+        binary = self.root / 'panel'
+        binary.write_bytes(b'current')
+        archive = self.root / 'fixture.tar.gz'
+        archive.write_bytes(b'original')
+        db = self.stack.enter_context(closing(sqlite3.connect(self.db)))
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute("INSERT INTO clients VALUES(2,'wal-only')")
+        db.commit()
+        wal = Path(str(self.db) + '-wal')
+        self.assertGreater(wal.stat().st_size, 0)
+        paths = (self.db, wal, binary, snapshot, archive, self.journal)
+        record = self.update_journal('switching', True)
+        record['before_sha'] = database.digest(snapshot)
+        cases = [('db', dict(db=value)) for value in (None, 1, 'false')]
+        cases += [('files', dict(files=value)) for value in ({}, [], {'/file': None})]
+        cases.append(('files', dict(db=False, files=None, before_sha=None)))
+        for field, entry in (
+            ('kind', {}), ('kind', dict(kind='other')), ('copy', dict(kind='link')),
+            ('copy', dict(kind='file', copy='')), ('member', dict(kind='file', member='', digest='a'*64)),
+            ('member', dict(kind='file', digest='a'*64)),
+            ('digest', dict(kind='file', member='files/panel')),
+            ('digest', dict(kind='file', member='files/panel', digest='A'*64)),
+        ):
+            cases.append((field, dict(files={**record['files'], '/panel': entry})))
+        for field, phases in (('before_sha', ('rollback',)), ('stamp', ('start_intent', 'compare_target'))):
+            for phase in phases:
+                for value in (None, 'a'*63, 'g'*64, 42):
+                    cases.append((field, dict(phase=phase, **{field: value})))
+        for field, changes in cases:
+            with self.subTest(field=field, changes=changes):
+                data = {k:v for k, v in {**record, **changes}.items() if v is not None}
+                self.journal.write_text(json.dumps(data))
+                saved = [database.digest(p) for p in paths]
+                result = self.manager('R\nYES\n7\n1\n2\n0\n0\n3\n2\n0\n0\n', result=43)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(result.returncode, 0)
+                self.assertNotIn('[R]', result.stdout)
+                self.assertNotIn('Type YES', result.stdout)
+                self.assertIn(field, result.stderr)
+                for item in ('/premium/#demo', 'TRANSFER CLIENTS', archive.name):
+                    self.assertIn(item, result.stdout)
+                blocked = self.manager('', 'backup_action', 'backup')
+                self.assertNotEqual(blocked.returncode, 0)
+                self.assertIn(str(self.journal), blocked.stderr)
+                self.assertIn(field, blocked.stderr)
+                self.assertEqual([database.digest(p) for p in paths], saved)
 
-        wanted = database.definitions(update.module, state, rows, params)
-        edits = database.changes(rows, wanted)
-        self.assertEqual({(iid, column) for iid, column, _old, _new in edits},
-                         {(iid, 'sniffing') for iid in range(1, 4)})
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.execute('''CREATE TABLE inbounds(
-                id INTEGER PRIMARY KEY,settings TEXT,stream_settings TEXT,sniffing TEXT,
-                listen TEXT,port INTEGER,protocol TEXT)''')
-            for role, row in rows.items():
-                db.execute('INSERT INTO inbounds VALUES(?,?,?,?,?,?,?)', (
-                    row['id'], json.dumps(row['settings']), json.dumps(row['stream_settings']),
-                    json.dumps(row['sniffing']), row['listen'], row['port'], row['protocol'],
-                ))
-            database.apply(db, edits)
-            for role, row in rows.items():
-                stored = db.execute('SELECT settings,stream_settings,sniffing FROM inbounds WHERE id=?',
-                                    (row['id'],)).fetchone()
-                actual = dict(row, settings=json.loads(stored[0]), stream_settings=json.loads(stored[1]),
-                              sniffing=json.loads(stored[2]))
-                self.assertEqual(actual, expected[role], role)
-            persisted = {
-                role: dict(row, settings=json.loads(db.execute(
-                    'SELECT settings FROM inbounds WHERE id=?', (row['id'],)).fetchone()[0]))
-                for role, row in rows.items()
-            }
-            for role, row in persisted.items():
-                stored = db.execute('SELECT stream_settings,sniffing FROM inbounds WHERE id=?',
-                                    (row['id'],)).fetchone()
-                row['stream_settings'], row['sniffing'] = json.loads(stored[0]), json.loads(stored[1])
-            self.assertEqual(database.changes(persisted, wanted), [])
+    def test_invalid_update_never_dispatches_rollback_or_domains(self):
+        self.manager_fixture()
+        for data in ['{', '[]', '{}', '{"operation":"update","db":true}',
+                     *(json.dumps(dict(operation='update', phase=p, db=True)) for p in ('', None, 'new', []))]:
+            with self.subTest(data=data):
+                self.journal.write_text(data)
+                result = self.manager('R\n7\n0\n0\n')
+                self.assertIn('/premium/#demo', result.stdout)
+                self.assertNotIn('domains\nrecover', result.stdout)
+                self.assertIn('journal.json', result.stderr)
+                self.assertNotEqual(self.manager('', 'backup_action', 'backup').returncode, 0)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(self.journal.read_text(), data)
 
-    def test_release_definition_can_introduce_a_disabled_role_once(self):
-        assets = update.module('inbounds')
-        fresh = assets.core_inbound
-        params = {
-            'domain': 'panel.example',
-            'reality_domain': 'cover.example',
-            'xhttp_route': '/initial',
-            'short_ids': ['original'],
-            'flag': '',
-            'certificate': 'cert',
-            'key_file': 'key',
-            'private_key': 'private',
-            'public_key': 'public',
-            'INSTALL_WS_GRPC': 'n',
-        }
+    def test_update_confirmation_expires_on_journal_change(self):
+        self.manager_fixture()
+        for race in ('change', 'replace', 'remove'):
+            with self.subTest(race=race):
+                self.journal.write_text(json.dumps(dict(self.update_journal('switching'), id=1)))
+                result = self.manager('R\nYES\n0\n', race=race)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('changed', result.stderr)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(self.journal.exists(), race != 'remove')
 
-        def revised(role, inputs):
-            if role == 'test_role':
-                result = fresh('xhttp', inputs)
-                result.update(port=12040, listen='127.0.0.1')
-                return result
-            return fresh(role, inputs)
+    def test_update_blocks_conflicting_actions_without_dispatch(self):
+        self.manager_fixture()
+        data = json.dumps(self.update_journal('switching'))
+        for action in (['entrypoint', '-install', 'y'], ['entrypoint', '--enable-agh-updates'],
+                       ['change_domains_action'], ['backup_action', 'backup'], ['backup_action', 'backup', 'vpm'],
+                       ['backup_action', 'restore'], ['restore_clients_action'], ['cascade_action', '1'],
+                       ['manager_menu']):
+            with self.subTest(action=action):
+                self.journal.write_text(data)
+                self.assertEqual(self.manager('4\n' if action == ['manager_menu'] else 'Y\n', *action).returncode, 1)
+                self.assertFalse(self.calls.exists())
+                self.assertEqual(self.journal.read_text(), data)
 
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.executescript(
-                'CREATE TABLE inbounds(id INTEGER PRIMARY KEY,user_id,up,down,total,remark,enable,'
-                'expiry_time,listen,port,protocol,settings,stream_settings,tag UNIQUE,sniffing,node_id);'
-                'CREATE TABLE hosts(id INTEGER PRIMARY KEY,inbound_id,sort_order,remark,address,port,'
-                'security,fingerprint,alpn,group_id);'
-            )
-            state = dict(inbound_roles={}, host_roles={})
-            for role in assets.core_roles(False):
-                iid, hid = assets.insert_core_role(db, role, params, enabled=True, user_id=1)
-                state['inbound_roles'][role] = iid
-                state['host_roles'][role] = hid
-            db.commit()
-            roles = (*assets.core_roles(False), 'test_role')
-            with (
-                patch.object(assets, 'core_roles', return_value=roles),
-                patch.object(assets, 'core_inbound', revised),
-            ):
-                for attempt in range(2):
-                    rows = database.read_roles(db, state)
-                    wanted = database.definitions(update.module, state, rows, params)
-                    database.reconcile(
-                        db, update.module, state, rows, params, wanted, database.changes(rows, wanted)
-                    )
-                    db.commit()
-                    iid = state['inbound_roles']['test_role']
-                    self.assertEqual(db.execute('SELECT count(*) FROM inbounds').fetchone()[0], len(roles))
-                    enabled, settings = db.execute(
-                        'SELECT enable,settings FROM inbounds WHERE id=?', (iid,)
-                    ).fetchone()
-                    self.assertEqual(enabled, 0)
-                    self.assertEqual(json.loads(settings)['clients'], [])
-                    self.assertEqual(
-                        db.execute('SELECT count(*) FROM hosts WHERE inbound_id=?', (iid,)).fetchone()[0], 1
-                    )
+    def test_unavailable_local_update_preserves_recovery_material(self):
+        self.manager_fixture()
+        self.driver.unlink()
+        data = '{"operation":"update","phase":"target_retained"}'
+        self.journal.write_text(data)
+        saved = self.journal.parents[1] / 'update/before.db'
+        saved.write_bytes(self.db.read_bytes())
+        for cause in ('driver', 'dependency', 'unsupported'):
+            if cause == 'dependency':
+                self.driver.write_bytes(subprocess.check_output(
+                    ['git', 'show', 'v3.0.0:assets/update/driver.sh'], cwd=ROOT))
+            if cause == 'unsupported':
+                (self.root / 'local/x-ui-latest.sh').write_bytes(subprocess.check_output(
+                    ['git', 'show', 'v3.0.0:x-ui-latest.sh'], cwd=ROOT))
+            for lang, notice in (('en', 'Keep the journal'), ('ru', 'Сохраните журнал')):
+                with self.subTest(cause=cause, lang=lang):
+                    run = self.manager('R\nYES\n7\n0\n0\n', lang=lang)
+                    self.assertEqual(run.returncode, 2 if cause == 'unsupported' else 1)
+                    self.assertIn('/premium/#demo', run.stdout)
+                    self.assertIn(notice, run.stderr)
+                    if cause == 'driver':
+                        self.assertIn('update/source/assets/update/driver.sh', run.stderr)
+                    if cause == 'unsupported':
+                        self.assertIn('close-retained', run.stderr)
+                    self.assertNotIn('SUCCESS', run.stdout)
+                    self.assertEqual(saved.read_bytes(), self.db.read_bytes())
+                    self.assertEqual(self.journal.read_text(), data)

@@ -374,7 +374,21 @@ def cover_rate_limits(domains):
         connection.close()
 
 
-def installed(cold=False, restored=False):
+def release_baseline(*, legacy=False):
+    if legacy:
+        # Read the exact tree exported by run.sh for the historical worker.
+        return json.loads(run('bash', '-c', 'source "$1"; verified_panel_release',
+                              'baseline', ROOT/'update-source/x-ui-latest.sh'))
+    return json.loads((ROOT/'baseline.json').read_text())
+
+
+def verify_versions(*, legacy=False):
+    expected = release_baseline(legacy=legacy)
+    assert run('/usr/local/x-ui/x-ui', '-v').strip() == expected['version'].removeprefix('v')
+    assert run('/usr/local/x-ui/bin/xray-linux-amd64', 'version').startswith('Xray ' + expected['xray'] + ' ')
+
+
+def installed(cold=False, restored=False, *, legacy=False):
     root=ROOT; checks={}
     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip().replace('-','')
     if cold:
@@ -412,10 +426,7 @@ def installed(cold=False, restored=False):
         assert 0<fixture<agh,'External DNS fixture must be ready before AGH starts'
         checks['test_DNS_fixture_ready_before_AGH']=True
     run('/usr/sbin/sshd','-t');checks['ssh_configuration']=True
-    baseline=json.loads((root/'baseline.json').read_text())
-    xui_version=re.search(r'[0-9]+\.[0-9]+\.[0-9]+',run('/usr/local/x-ui/x-ui','-v'))[0]
-    xray_version=re.search(r'[0-9]+\.[0-9]+\.[0-9]+',run('/usr/local/x-ui/bin/xray-linux-amd64','version'))[0]
-    assert xui_version==baseline['version'][1:] and xray_version==baseline['xray']
+    verify_versions(legacy=legacy)
     checks['installed_verified_baseline']=True
     run('nginx','-t');checks['nginx_syntax']=True
     if restored:
@@ -849,15 +860,23 @@ def amneziawg(restore='standalone'):
                             'XUI_LOG_FOLDER':str(temporary/'logs')})
                     try:
                         deadline = time.monotonic()+20
+                        # Xray can accept SOCKS before 3X-UI registers the outbound
+                        # with its internal bridge. Read the event after SetStack from
+                        # the client's own log because console messages may use syslog.
+                        panel_log = temporary/'logs/3xui.log'
+                        tag = template['outbounds'][0]['tag']
+                        marker = f'started embedded outbound {tag} '.encode()
                         while True:
                             assert process.poll() is None, 'AWG consumer exited before readiness'
-                            try:
-                                with socket.create_connection(('127.0.0.1',socks),timeout=.3):
-                                    break
-                            except OSError:
-                                if time.monotonic() >= deadline:
-                                    raise AssertionError('AWG consumer SOCKS readiness deadline')
-                                time.sleep(.05)
+                            registered = panel_log.is_file() and marker in panel_log.read_bytes()
+                            if registered:
+                                with suppress(OSError):
+                                    with socket.create_connection(('127.0.0.1',socks),timeout=.3):
+                                        break
+                            if time.monotonic() >= deadline:
+                                raise AssertionError('AWG consumer SOCKS readiness deadline' if registered
+                                                     else 'AWG outbound registration deadline')
+                            time.sleep(.05)
                         nonce = '/AWG/'+os.urandom(8).hex()
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',
@@ -978,7 +997,7 @@ def manager_backup():
     assert len(created)==1
     archive=next(iter(created));assert archive.is_file() and archive.stat().st_mode&0o777==0o600
     assert 'BACKUP CREATED' in text and archive.name in text and re.search(r'(KiB|MiB|GiB)',text)
-    assert text.count('1. Installation')==3, 'Details did not return to menu or Create/List escaped their submenu'
+    assert text.count('[1] Installation')==3, 'Details did not return to menu or Create/List escaped their submenu'
     identity=json.loads(Path('/etc/x-ui/initial-client.json').read_text())['identity']
     assert re.search(r'^    Active:\s+1\r?$', text, re.M), 'Details did not count the live x-ui subscription'
     assert identity['subId'] not in text, 'Details printed a private subscription identifier'

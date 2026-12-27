@@ -151,10 +151,13 @@ There is no branch-push or manual-dispatch trigger. A newer launch cancels an ol
 
 `tests/fresh/run.sh` selects a scenario group through `XUI_FRESH_GROUP`:
 `positive` (installation, consumers, cold boot, Change Domains, Restore and native AdGuard Home update),
-`agh` (published v3.0.1 installation, in-place Update and recovery),
+`agh` (historical installation, interrupted Update recovery and previous-release Restore),
 `negative` (clean-disk failure cases), `all` (all three Ubuntu groups in that
 order) or `debian` (Debian 13 amd64 Installation, Backup v3 and Restore).
-Set `XUI_UPDATE_BASE_REF` to select the Update source revision. The target is the PR head.
+The historical installation uses `XUI_UPDATE_BASE_REF` or the default in `tests/fresh/run.sh`.
+The runner exports v3.3.0 from Git using `tests/fresh/legacy-update-ref` to reproduce
+the old operations in the guest. The PR head handles retained journals, Backup
+and Restore. The negative group also exercises the VPM Backup path after DoT rollback.
 
 When a local Full Fresh run is justified or required, push the committed candidate
 so its exact SHA is available from GitHub. Run `bash tests/fresh/run-local.sh --all` or select
@@ -321,11 +324,7 @@ preserves healthy integration.
 AGH 1.0.1 accepts the initial schema 34 and writes schema 35. The historical
 .79 updater fixture is seeded from the existing initial template, since .79
 cannot read schema 35; production does not downgrade or rewrite user YAML.
-Controlled positive CI still requires real domain resolution. Project Update
-preserves the AGH binary, initial metadata version and all user configuration.
-For an enabled, active AGH service, Update verifies the configuration, binary,
-unit, listeners and admin page locally and through nginx HTTPS with certificate
-verification. Update sends no DNS or DoH queries.
+Controlled positive CI still requires real domain resolution.
 Native services exercise local health during SERVFAIL/REFUSED on .79, .80 and
 1.0.1, including real signed binaries and authenticated DNS/DoH/ClientID APIs.
 `--enable-agh-updates` is a separate maintenance entry point for recognized

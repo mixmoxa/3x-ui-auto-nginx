@@ -48,7 +48,7 @@ It checks the persisted panel base path and the prepared homepages. A failed
 login page check leaves core health unverified. An isolated cover failure gives
 a partial result and preserves access details and the verified core.
 
-WARP tests real HTTP through the candidate before saving, then verifies the saved template and synthetic routes. The shell checks native Xray health and invokes one full-template rollback on failure. Helper/API budgets are 180 seconds for apply and 60 seconds for rollback; direct shell health checks can extend the total. WARP snapshots and sessions are removed after the step, including an unverified rollback. Updating the project does not enable WARP on an existing server.
+WARP tests real HTTP through the candidate before saving, then verifies the saved template and synthetic routes. The shell checks native Xray health and invokes one full-template rollback on failure. Helper/API budgets are 180 seconds for apply and 60 seconds for rollback; direct shell health checks can extend the total. WARP snapshots and sessions are removed after the step, including an unverified rollback.
 
 ## Rendering managed resources
 
@@ -62,15 +62,13 @@ For newly chosen cover roles, private `cover-sites.json` records the template, f
 
 ## Installation metadata
 
-The root-owned, atomically replaced 0600 file `/etc/x-ui/auto-nginx-managed.json` uses format 1 and layout `nginx-stream-v1`. Installation returns a nonzero result when a requested action fails. The full Update contract is recorded separately after the mandatory checks, optional operations and final verification. A healthy fresh installation keeps Update available if a failed optional operation left the managed configuration intact or its rollback was verified. Failure to create the initial client is compatible when the core and its managed configuration pass verification.
-
-An unknown or conflicting managed state, a failed mandatory check or failure to publish the full metadata prevents the installer from reporting Update as available. A healthy core can still retain the metadata used by maintenance. Only a newly verified installation can write the contract. Existing partial and older installations keep the compatibility recorded in their own metadata.
+The root-owned, atomically replaced 0600 file `/etc/x-ui/auto-nginx-managed.json` uses format 1 and layout `nginx-stream-v1`. Installation returns a nonzero result when a requested action fails. After mandatory checks, optional operations and final verification, a healthy installation records the full maintenance metadata when managed settings are intact or rollback was verified. Failure to create the initial client is compatible with this state. The historical integer marker `update_contract=1` selects persisted Host identities for Change Domains and identifies supported certificate history for Backup. Partial installations retain their existing metadata rules.
 
 * `installed_by` records origin. `source_ref` identifies the applied configuration. Change Domains tracks its own source in `domain_change_source`.
 * `inbound_roles` identifies installed rows. `host_roles` records the assigned SQLite or API Host IDs, verified against the associated inbound. CDN retains its existing initial Host record in `xhttp_cdn.host`. AmneziaWG uses its share address.
 * `diagnostics` contains `diag_path`, `diag_token` and `mtr_backend_port`. `install_options` records the original AdGuard DoT and VPS Security choices independently of host-specific runtime state. Change Domains retains its existing `features` comparison.
 
-Backup v3 includes both private JSON files under `/etc/x-ui` and restores the archived configuration revision. In-place Update uses these inputs to stage current project definitions, migrate the running database when needed, switch verified binaries, and recover from failures. See [In-place Update](#in-place-update).
+Backup v3 includes both private JSON files under `/etc/x-ui` and restores the archived configuration revision.
 
 ## Network and ports
 
@@ -86,10 +84,7 @@ Backup v3 includes both private JSON files under `/etc/x-ui` and restores the ar
 - AGH HTTP and native DNS are loopback-only with native TLS off; nginx terminates TLS on the existing panel domain. Routing: exact DoH, single-segment ClientID, GET/POST limits, random `/adg-.../` admin path, cookie path/Secure policy, authenticated install probe. Public TCP/UDP 53 is never opened. See [ADGUARD_UPDATES.md](ADGUARD_UPDATES.md).
 - Strict AGH health uses the vendor's `healthcheck.adguardhome.test` NODATA over native DNS
   and backend/nginx DoH, independent of upstream. External DNS failure warns without rolling
-  back healthy integration or claiming DNS Ready. For enabled, running AGH, Project Update
-  checks the managed configuration, verified binary, systemd unit, owned listeners and nginx
-  integration, including the local and certificate-verified HTTPS admin page. Update sends no
-  DNS or DoH queries. Fresh defaults are Cloudflare/Google DoH with bootstrap 1.1.1.1/8.8.8.8.
+  back healthy integration or claiming DNS Ready. Fresh defaults are Cloudflare/Google DoH with bootstrap 1.1.1.1/8.8.8.8.
   Maintenance preserves user YAML, initial version and binary. The signed-binary minimum is
   the installation's initial version (.79, .80 or 1.0.1).
 - VPS Security's strict `systemd-resolved` DoT is separate from AGH's upstreams: no plaintext fallback, project-scoped drop-ins, effective policy checks and verified failure recovery. Unrelated host network/SSH policy is not rewritten. UFW keeps existing rules/policy; enabling an inactive UFW requires detected/allowed SSH access; Restore never activates UFW.
@@ -118,15 +113,11 @@ Panel credentials, client UUIDs/passwords/keys, API sessions/tokens, subscriptio
 
 `tests/run_ci.py` has an explicit registry of TestCase classes (check with `--check-completeness`). Suites: `nonroot`, `root` (private Backup/ownership/recovery fixtures), `integration` (real pinned x-ui/Xray/nginx/Mihomo), `services` (real AGH/DNS/DoH, Certbot/Pebble), `systemd` (root inside a disposable QEMU guest). Required job names: `Stack XHTTP and security`, `Stack Backup and restore`, `Real services (ubuntu-24.04)`, `Real services (ubuntu-26.04)`, `Full fresh installer (ubuntu-26.04)`. `tests/ci_scope.py` limits the lightweight docs-only mode to the allowlisted regular documentation files described in [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-only-ci); everything else runs full CI. Upstream Canary is daily/manual and non-required; integration PASS is not full installer acceptance (public DNS/Let's Encrypt, provider UFW, full reboot and whole-system recovery need live acceptance). Details: [CONTRIBUTING.md](../CONTRIBUTING.md); history of acceptance boundaries: [V2_AUDIT.md](V2_AUDIT.md).
 
-## In-place Update
+## VPM and historical recovery
 
-The release manager pins one project SHA and stages its assets privately. Update requires format 1, nginx-stream-v1 and integer `update_contract=1`. It identifies managed inbounds and Hosts by their persisted IDs and renders the current definitions with saved installation parameters. A private mount namespace validates the effective nginx tree. The persisted contract makes in-place Update available. Each run still checks live compatibility. Update leaves host Security setup to Installation.
+Menu option 7 shows offline information and links. Only an explicit request to create a backup uses the ordinary locked Backup v3 action. The archive path comes from that invocation’s JSON result. The optional count includes all rows in the archived `clients` table. The installed helper extracts the database and any WAL to private temporary storage for read-only SQLite access. Transfer eligibility is checked separately in VPM. Successful interactive installation also shows links before exiting.
 
-Standard new installations use the verified panel and Xray versions. Update upgrades older components and preserves equal versions. A newer panel blocks Update. A newer Xray stays in place, including during a panel upgrade. Existing Xray geodata stays in place.
-
-After Backup v3 and while x-ui is stopped, Update runs the target panel's native initialization once if the panel version changes. The worker requires the panel's completion marker and a successful SQLite quick check before starting it. Upstream owns schema and data migrations. Real-upgrade CI checks preservation of user settings, clients, subscriptions and traffic. The 3.12.0 migration rotates the administrator session secret once. The panel generates the complete Xray config. Final verification uses the selected binary's native `run -test` and checks that the selected binary is running under `x-ui.service`.
-
-The worker holds the common fd9 lock. The persistent journal under /var/lib/3x-ui-auto-nginx/change-domains prevents conflicting operations. After the verified Backup v3, Update pauses the Certbot timer and gives any running renewal up to 120 seconds to finish in the prepared phase. The deploy hook can still restart x-ui. Update checks Certbot again after closing the systemd gate and before cutover. On timeout the archive stays available and the initial timer state is restored.
+v3.3.0 was the last manager with Project Update. The manager no longer downloads or starts an Update worker. Native panel, Xray and AdGuard Home maintenance remain separate. A pending historical Update leaves the menu, VPM instructions and archive list available without taking the operation lock. Only recognised phases offer [R]. After explicit `YES`, the manager acquires fd9, rechecks the same journal and invokes the saved local `update/source/assets/update/driver.sh` with `recover` or, for `target_retained`, `close-retained`. Unknown phases, replaced journals and unavailable or unsupported handlers leave recovery to the administrator. Dependent changes remain blocked while the journal exists. Change Domains and systemd boot recovery keep their own existing behaviour.
 
 Recovery uses the locally staged source, verified Backup v3 and snapshots of project-owned files taken immediately before cutover. Systemd gates starts while files and the database are being switched. After the target panel may have run, automatic recovery restores its predecessor only when an exclusive, checkpointed image still matches the pre-start SHA-256. The SQLite trigger recreation in 3.12.0 can change that digest on a normal start. A mismatch preserves the target pair and rollback evidence, with `target_retained` and `ROLLBACK UNVERIFIED`. The SHA in `source_ref` advances only after working service checks.
 

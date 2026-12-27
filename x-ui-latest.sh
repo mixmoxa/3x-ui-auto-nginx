@@ -131,10 +131,12 @@ ui_size() {
     else printf '%d.%d %s' "$((bytes/divisor))" "$((bytes%divisor*10/divisor))" "$unit"; fi
 }
 ui_archive() {
-    local archive=$1 bytes
-    bytes=$(stat -c %s -- "$archive") || return 1
+    local archive=$1 bytes=$2
     ui_text '  File: ' '  Файл: '; printf '%q\n' "${archive##*/}"
-    ui_text '  Size: %s\n' '  Размер: %s\n' "$(ui_size "$bytes")"
+    local size
+    size=$(ui_size "$bytes")
+    if [[ ${3:-} == vpm ]]; then size+=" $(ui_text '(%s bytes)' '(%s байт)' "$bytes")"; fi
+    ui_text '  Size: %s\n' '  Размер: %s\n' "$size"
     ui_text '  Directory: ' '  Каталог: '; printf '%q\n' "${archive%/*}"
 }
 
@@ -1698,11 +1700,9 @@ PY
 }
 
 preflight_panel_release() {
-    if [[ ${1:-} != staged-update ]]; then
-        bootstrap_panel_dependencies || return 1
-        pin_project_source || return 1
-        prepare_backup_helper || return 1
-    fi
+    bootstrap_panel_dependencies || return 1
+    pin_project_source || return 1
+    prepare_backup_helper || return 1
     PANEL_STAGE=$(mktemp -d /tmp/x-ui-release.XXXXXX) || return 1
     trap release_panel_preflight EXIT
     chmod 700 "$PANEL_STAGE" || return 1
@@ -3283,11 +3283,6 @@ show_results() {
         server_details_row "$(ui_text '[✓] Core stack' '[✓] Основной стек')" "$(ui_text 'Running' 'Работает')" ok "$columns"
         server_details_row '[✓] 3X-UI / Xray' "$(ui_text 'Running%s' 'Работает%s' "$version_label")" ok "$columns"
     fi
-    if [[ ${2:-0} == 1 ]]; then
-        server_details_row "$(ui_text '[✓] Project Update' '[✓] Обновление проекта')" "$(ui_text 'Available' 'Доступно')" ok "$columns"
-    else
-        server_details_row "$(ui_text '[!] Project Update' '[!] Обновление проекта')" "$(ui_text 'Compatibility not confirmed' 'Совместимость не подтверждена')" warn "$columns"
-    fi
     case "${CPU_SUPPORT_LEVEL:-info}" in
         ok)   server_details_row "$(ui_text '[✓] CPU support' '[✓] Поддержка CPU')" "$CPU_SUPPORT_TEXT" ok "$columns" ;;
         warn) server_details_row "$(ui_text '[!] CPU support' '[!] Поддержка CPU')" "$CPU_SUPPORT_TEXT" warn "$columns" ;;
@@ -3866,7 +3861,7 @@ main() {
     DNS_FINALIZED=y  # Core is ready; later optional failures must not undo working DNS.
 
     [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_section "$(ui_text '[7] OPTIONAL COMPONENTS' '[7] ДОПОЛНИТЕЛЬНЫЕ КОМПОНЕНТЫ')"
-    local install_result=0 update_available=0
+    local install_result=0 metadata_complete=0
     VISION_RESULT=not_requested
     CLIENT_RESULT=not_requested
     if [[ "${INSTALL_VISION:-n}" == y ]]; then
@@ -3933,7 +3928,7 @@ main() {
         # WARP's plain failed is confined to the path before a template save.
         case "$WARP_RESULT" in not_requested|configured|failed|failed_rolled_back) ;; *) compatible=0 ;; esac
         if write_managed_state "$compatible"; then
-            update_available=$compatible
+            metadata_complete=$compatible
         else
             msg_err "$(ui_text 'Managed-state could not be recorded; core data retained.' 'Не удалось записать сведения об управляемой установке; данные основного стека сохранены.')"
             install_result=1
@@ -3942,13 +3937,16 @@ main() {
         ( . /usr/local/bin/x-ui-backup && tune_conntrack ) ||
             msg_warn 'Conntrack: shared tuning helper could not run.'
     fi
-    show_results "$install_result" "$update_available"
+    show_results "$install_result" "$metadata_complete"
     finish_initial_reboot "$install_result" || install_result=1
+    if [[ $install_result == 0 && ${UI_INTERACTIVE:-0} == 1 && -t 0 && -t 1 ]]; then
+        vpm_after_install
+    fi
     return "$install_result"
 }
 
 
-# The flag requests a full Update contract for this health-checked fresh install.
+# The flag requests verified Host IDs and maintenance metadata for this health-checked fresh install.
 write_managed_state() {
     [[ ${CORE_RESULT:-} == configured && ${PROJECT_SOURCE_SHA:-} =~ ^[0-9a-f]{40}$ ]] || return 1
     python3 - "$XUIDB" "$PROJECT_SOURCE_SHA" "$domain" "$reality_domain" \
@@ -4040,30 +4038,17 @@ PYSTATE
 # Resolve mutable sources once and compare this script before fetching code.
 # A release asset differs from source only in the two stamped metadata values.
 pin_project_source() {
-    local revision=$PROJECT_REF temporary response mode=${1:-}
+    local revision=$PROJECT_REF temporary response
     if [[ ! "$revision" =~ ^[a-fA-F0-9]{40}$ ]]; then
         if ! response=$(curl -q -fsSL --connect-timeout 10 --max-time 30 "https://api.github.com/repos/xPROMSx/3x-ui-auto-nginx/commits/$revision"); then
-            [[ $mode != update ]] || update_fail "$(ui_text 'Cannot fetch the selected revision from GitHub.' 'Не удалось получить выбранную ревизию из GitHub.')" 2>&3
             return 69
         fi
-        revision=$(printf '%s' "$response" | python3 -c 'import json,re,sys; value=json.load(sys.stdin)["sha"]; print(value) if isinstance(value,str) and re.fullmatch("[0-9a-f]{40}",value) else sys.exit("Invalid project source revision")') || {
-            [[ $mode == update ]] || return 1
-            revision=''
-        }
+        revision=$(printf '%s' "$response" | python3 -c 'import json,re,sys; value=json.load(sys.stdin)["sha"]; print(value) if isinstance(value,str) and re.fullmatch("[0-9a-f]{40}",value) else sys.exit("Invalid project source revision")') || return 1
     fi
-    if [[ ! "$revision" =~ ^[a-fA-F0-9]{40}$ ]]; then
-        if [[ $mode == update ]]; then update_fail "$(ui_text 'Cannot resolve the project source SHA.' 'Не удалось определить SHA исходников проекта.')" 2>&3
-        else msg_err 'Cannot resolve project source revision.'; fi
-        return 1
-    fi
-    if ! temporary=$(mktemp -d); then
-        [[ $mode != update ]] || update_fail "$(ui_text 'Cannot create a temporary directory to verify the installer.' 'Не удалось создать временный каталог для проверки скрипта установки.')" 2>&3
-        return 1
-    fi
+    temporary=$(mktemp -d) || return 1
     if ! curl -q -fsSL --connect-timeout 10 --max-time 30 \
         "${GITHUB_RAW%/*}/$revision/x-ui-latest.sh" -o "$temporary/source"; then
         rm -rf "$temporary"
-        [[ $mode != update ]] || update_fail "$(ui_text 'Cannot fetch x-ui-latest.sh for SHA %s.' 'Не удалось загрузить x-ui-latest.sh для SHA %s.' "$revision")" 2>&3
         return 69
     fi
     if ! LC_ALL=C sed -E \
@@ -4072,11 +4057,7 @@ pin_project_source() {
         "${BASH_SOURCE[0]}" > "$temporary/actual" ||
        ! cmp -s "$temporary/source" "$temporary/actual"; then
         rm -rf -- "$temporary"
-        if [[ $mode == update ]]; then
-            update_fail "$(ui_text 'Installer differs from SHA %s. Download the matching installer and retry.' 'Скрипт установки отличается от версии с SHA %s. Загрузите соответствующую версию и повторите обновление.' "$revision")" 2>&3
-        else
-            msg_err 'Installer differs from selected source revision; download a matching installer and retry.'
-        fi
+        msg_err 'Installer differs from selected source revision; download a matching installer and retry.'
         return 1
     fi
     rm -rf -- "$temporary"
@@ -4278,6 +4259,21 @@ select_backup_archive() {
     else msg_err "$(ui_text 'Enter an archive number or absolute path.' 'Укажите номер архива или абсолютный путь.')"; return 1; fi
 }
 
+# Use the verified archive, including its WAL. An older helper may lack extraction.
+vpm_client_count() (
+    local work
+    work=$(mktemp -d) || exit 1
+    trap 'rm -rf -- "$work"' EXIT
+    bash /usr/local/bin/x-ui-backup extract-client-db "$1" "$work/db" >/dev/null || exit 1
+    python3 -I - "$work/db/files/etc/x-ui/x-ui.db" <<'PYCOUNT'
+from pathlib import Path
+import sqlite3, sys
+with sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + '?mode=ro', uri=True) as db:
+    if db.execute('PRAGMA quick_check').fetchall() == [('ok',)]:
+        print(db.execute('SELECT count(*) FROM clients').fetchone()[0])
+PYCOUNT
+)
+
 backup_action() (
     if [[ "$1" == list ]]; then backup_list; exit $?; fi
     acquire_stack_lock || exit $?
@@ -4286,14 +4282,21 @@ backup_action() (
     trap '[[ -z "$RESTORE_SECURITY_DIR" ]] || rm -rf -- "$RESTORE_SECURITY_DIR"' EXIT
     prepare_backup_helper || exit 1
     if [[ "$action" == backup ]]; then
-        local result
+        local result bytes
         [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_title "$(ui_text 'CREATING BACKUP' 'СОЗДАНИЕ РЕЗЕРВНОЙ КОПИИ')"
         result=$(bash /usr/local/bin/x-ui-backup backup --json) || exit $?
         if [[ ${UI_INTERACTIVE:-0} == 1 ]]; then
             archive=$(printf '%s\n' "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); r.get("status")=="success" or sys.exit(1); print(r["archive"])') || exit 1
+            bytes=$(stat -c %s -- "$archive") || exit 1
             ui_title "$(ui_text 'BACKUP CREATED' 'РЕЗЕРВНАЯ КОПИЯ СОЗДАНА')"
             msg_ok "$(ui_text '  [OK] Archive created and verified' '  [OK] Архив создан и проверен')"
-            ui_archive "$archive" || exit 1
+            ui_archive "$archive" "$bytes" "${2:-}" || exit 1
+            if [[ ${2:-} == vpm ]]; then
+                local count
+                if count=$(vpm_client_count "$archive" 2>/dev/null) && [[ $count =~ ^[0-9]+$ ]]; then
+                    ui_text '  Clients in archive: %s\n' '  Клиентов в архиве: %s\n' "$count"
+                fi
+            fi
             ui_rule
         else
             printf '%s\n' "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); r.get("status")=="success" or sys.exit(1); print(sys.argv[1]+ascii(r["archive"]))' "$(ui_text 'Created archive: ' 'Создан архив: ')" || exit 1
@@ -4435,17 +4438,137 @@ no_pending_domain_operation() {
           ! -L /var/lib/3x-ui-auto-nginx/change-domains && ! -L /var/lib/3x-ui-auto-nginx ]]
 }
 
+# Inspect without taking fd9. Historical Update atomically replaces the journal
+# on every transition. Bind confirmation to that file, including its contents.
+pending_operation() {
+    if no_pending_domain_operation; then echo none; return; fi
+    local base=/var/lib/3x-ui-auto-nginx
+    if [[ -L $base || -L $base/change-domains || -L $base/change-domains/journal.json ||
+          ! -f $base/change-domains/journal.json ]]; then
+        echo invalid
+        return
+    fi
+    python3 -I - "$base/change-domains/journal.json" <<'PY' || echo invalid
+import hashlib, json, os, re, sys
+
+def invalid(field):
+    print("invalid:" + field)
+    sys.exit()
+
+def valid_sha256(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+def nonempty(value):
+    return isinstance(value, str) and value.strip()
+
+try:
+    with open(sys.argv[1], "rb") as f:
+        stamp = os.fstat(f.fileno())
+        data = f.read()
+    journal = json.loads(data)
+except (OSError, ValueError, RecursionError):
+    sys.exit(1)
+if not isinstance(journal, dict):
+    sys.exit(1)
+phase = journal.get("phase")
+if journal.get("operation") == "update":
+    action = "recover"
+    if phase == "target_retained":
+        action = "close-retained"
+    elif phase in ("switching", "rollback", "start_intent", "compare_target"):
+        # Historical rollback publishes before.db before reading the file records.
+        if not isinstance(journal.get("db"), bool):
+            invalid("db")
+        files = journal.get("files")
+        if not isinstance(files, dict) or not files:
+            invalid("files")
+        for name, entry in files.items():
+            if not name or not isinstance(entry, dict):
+                invalid("files")
+            kind = entry.get("kind")
+            if kind not in ("file", "link", "absent"):
+                invalid("files.kind")
+            if "member" in entry or "digest" in entry:
+                # v3.0.x could reuse a binary from the retained Backup.
+                if kind != "file" or not nonempty(entry.get("member")):
+                    invalid("files.member")
+                if not valid_sha256(entry.get("digest")):
+                    invalid("files.digest")
+            elif kind != "absent" and not nonempty(entry.get("copy")):
+                invalid("files.copy")
+        if journal["db"]:
+            if not valid_sha256(journal.get("before_sha")):
+                invalid("before_sha")
+            if phase in ("start_intent", "compare_target") and not valid_sha256(journal.get("stamp")):
+                invalid("stamp")
+    elif phase not in ("prepared", "draining", "old_ready", "verified", "committed"):
+        print("unknown")
+        sys.exit()
+    print(action, stamp.st_dev, stamp.st_ino, stamp.st_ctime_ns, hashlib.sha256(data).hexdigest(), sep=":")
+elif "operation" not in journal and journal.get("format") == 1 and phase in ("prepared", "switching", "committed"):
+    print("domains")
+else:
+    sys.exit(1)
+PY
+}
+
+recovery_advice() {
+    local join=' '
+    if (( ${1:-78} < 70 )); then join=$'\n'; fi
+    ui_text 'Keep the journal and snapshots.%sContact support before making changes.\n' 'Сохраните журнал и снимки.%sПеред изменениями обратитесь за помощью.\n' "$join" >&2
+}
+
+recovery_problem() {
+    local journal=/var/lib/3x-ui-auto-nginx/change-domains/journal.json
+    if [[ -n ${2:-} ]]; then journal=journal.json; fi
+    case $1 in
+        unknown) msg_err "$(ui_text '%s — unknown Update phase' '%s — неизвестная фаза Update' "$journal")" >&2 ;;
+        invalid) msg_err "$(ui_text 'Cannot read %s.' 'Ошибка чтения %s.' "$journal")" >&2 ;;
+        invalid:*) msg_err "$(ui_text '%s — invalid %s' '%s — ошибка в %s' "$journal" "${1#*:}")" >&2 ;;
+        *) msg_err "$(ui_text 'Finish Update recovery with [R] in the manager first.' 'Сначала завершите восстановление Update через [R] в менеджере.')" >&2; return ;;
+    esac
+    recovery_advice "${2:-}"
+}
+
+recover_saved_update() (
+    local expected=$1 action=${1%%:*} color=0 status=0
+    local driver=/var/lib/3x-ui-auto-nginx/update/source/assets/update/driver.sh
+    acquire_stack_lock || exit $?
+    if [[ $(pending_operation) != "$expected" ]]; then
+        msg_err "$(ui_text 'Recovery journal changed. Check the current state before confirming again.' 'Журнал восстановления изменился. Проверьте текущее состояние перед новым подтверждением.')" >&2
+        exit 1
+    fi
+    if [[ ! -L /var/lib/3x-ui-auto-nginx/update/source || ! -f $driver || ! -r $driver ]]; then
+        msg_err "$(ui_text 'Local Update recovery driver unavailable at %s.' 'Недоступен локальный обработчик Update %s.' "$driver")" >&2
+        status=1
+    else
+        if msg_color_enabled; then color=1; fi
+        UI_LANG="$UI_LANG" XUI_UPDATE_COLOR=$color bash "$driver" "$action" || status=$?
+        if [[ $action == close-retained && $status == 2 ]]; then
+            msg_err "$(ui_text 'The saved driver may not support close-retained (exit 2).' 'Сохранённый обработчик может не поддерживать close-retained (код 2).')" >&2
+        elif (( status )); then
+            msg_err "$(ui_text 'Local Update recovery failed (exit %d). Check the saved driver and its dependencies.' 'Ошибка восстановления Update (код %d). Проверьте сохранённый обработчик и его зависимости.' "$status")" >&2
+        elif ! no_pending_domain_operation; then
+            msg_err "$(ui_text 'Update recovery left journal.json in place.' 'После восстановления Update остался журнал journal.json.')" >&2
+            status=1
+        fi
+    fi
+    if (( status )); then recovery_advice; fi
+    exit "$status"
+)
+
 recover_domain_operation() (
     if no_pending_domain_operation; then return 0; fi
-    if [[ -L /var/lib/3x-ui-auto-nginx/update/source ]] &&
-       python3 -I -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("operation") != "update")' /var/lib/3x-ui-auto-nginx/change-domains/journal.json; then
-        [[ ${1:-} != menu ]] || return 0
-        local color=0
-        if msg_color_enabled; then color=1; fi
-        UI_LANG="$UI_LANG" XUI_UPDATE_COLOR=$color bash /var/lib/3x-ui-auto-nginx/update/source/assets/update/driver.sh recover
-        exit $?
-    fi
+    if [[ ${1:-} == menu && $(pending_operation) != domains ]]; then return 0; fi
     acquire_stack_lock || exit $?
+    local pending
+    pending=$(pending_operation)
+    case $pending in
+        none) return 0 ;;
+        domains) ;;
+        *) [[ ${1:-} != menu ]] || return 0
+           recovery_problem "$pending"; exit 1 ;;
+    esac
     local DOMAINS_STAGE=''
     trap '[[ -z "$DOMAINS_STAGE" ]] || rm -rf -- "$DOMAINS_STAGE"' EXIT
     prepare_domains_tools || { msg_err "$(ui_text 'ROLLBACK_UNVERIFIED: trusted domain recovery helper unavailable. Recovery data retained in /var/lib/3x-ui-auto-nginx/change-domains; no new operation started.' 'ROLLBACK_UNVERIFIED: доверенный компонент восстановления доменов недоступен. Данные восстановления сохранены в /var/lib/3x-ui-auto-nginx/change-domains; новая операция не запущена.')"; exit 1; }
@@ -4471,7 +4594,7 @@ restore_clients_action() (
 
     acquire_stack_lock || exit $?
     if ! no_pending_domain_operation; then
-        ui_text '  FAILED — finish Change Domains recovery first.\n' '  FAILED — сначала завершите восстановление после смены доменов.\n'
+        ui_text '  FAILED — finish recovery of the pending operation first.\n' '  FAILED — сначала завершите восстановление прерванной операции.\n'
         exit 1
     fi
     umask 077
@@ -5289,125 +5412,216 @@ server_details_action() {
     ui_wrap '2' "$(ui_text '  Passwords are stored in protected form and cannot be shown.' '  Пароли хранятся только в защищённом виде, показать их нельзя.')"
 }
 
-update_fail() {
-    msg_err "$(ui_text '  Result: FAILED — %s' '  Результат: FAILED — %s' "$1")" >&2
+# Keep URLs intact even on terminals narrower than the link.
+ui_columns() {
+    local rows width=
+    if [[ -t 0 ]]; then read -r rows width < <(stty size 2>/dev/null) || :; fi
+    if [[ ! $width =~ ^[1-9][0-9]{1,3}$ ]]; then width=${COLUMNS:-80}; fi
+    [[ $width =~ ^[1-9][0-9]{1,3}$ ]] || width=80
+    (( width <= 78 )) || width=78
+    printf '%s' "$width"
 }
 
-update_action() (
-    (( EUID == 0 )) || { update_fail "$(ui_text 'Run Update as root.' 'Запустите обновление от root.')"; exit 1; }
-    local manifest=/etc/x-ui/auto-nginx-managed.json answer base=/var/lib/3x-ui-auto-nginx stage status=0
-    # The worker takes its own fd 9 under systemd and checks again before applying.
-    (acquire_stack_lock) || exit $?
-    if [[ -L "$base/update/source" ]] && python3 -I -c '
-import json, sys
-with open(sys.argv[1]) as file:
-    journal = json.load(file)
-sys.exit((journal.get("operation"), journal.get("phase")) != ("update", "target_retained"))
-' "$base/change-domains/journal.json" 2>/dev/null; then
-        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it preserves the current database and binaries and opens Backup and Restore.' 'После неудачного Update сохранена целевая установка. Закрытие сохранит текущую базу с бинарниками и откроет доступ к Backup и Restore.')"
-        ui_note 'Type YES to close the failed Update: ' 'Введите YES, чтобы закрыть неудачный Update: '
-        IFS= read -r answer || exit 0
-        [[ "$answer" == YES ]] || exit 0
-        UI_LANG="$UI_LANG" bash "$base/update/source/assets/update/driver.sh" close-retained
-        exit $?
+vpm_line() {
+    ui_wrap "$1" "$(ui_text "$2" "$3")" "$width"
+}
+
+vpm_logo() {
+    local gold='' bold='' reset='' top='' middle='' bottom=''
+    if msg_color_enabled; then
+        gold=$'\e[1;38;5;172m' bold=$'\e[1m' reset=$'\e[0m'
     fi
-    if ! python3 -I - "$manifest" 2>/dev/null <<'PYCOMPAT'
-import json, pathlib, sys
-try:
-    state = json.loads(pathlib.Path(sys.argv[1]).read_text())
-    contract = state.get('update_contract')
-    ok = type(contract) is int and contract == 1 and state.get('format') == 1 and state.get('layout') == 'nginx-stream-v1'
-except (ValueError, OSError):
-    ok = False
-sys.exit(0 if ok else 1)
-PYCOMPAT
-    then
-        update_fail "$(ui_text 'In-place Update compatibility is not confirmed (update_contract=1). Create a Backup v3, save it off the VPS, run Installation, then choose Restore clients and subscriptions.' 'Совместимость с обновлением на месте не подтверждена (update_contract=1). Создайте резервную копию Backup v3, сохраните её вне VPS, выполните установку и выберите «Восстановить клиентов и подписки».')"
-        exit 1
+    if (( width >= 62 )) && [[ ${1:-} != compact ]]; then
+        top='                  ⣀⣀⣠⣤⣤⣤⡶⣢⢄⡀'
+        middle='⣤⣀⣀         ⢀⣠⣴⣶⣿⡽⡻⠛⠑⠵⡪⡪⡑⢕⢌⡢⣀  ⢀⠌'
+        bottom='⠉⠉⠛⠛⠛⠓⠒⠶⠶⠶⠿⠿⠿⠿⠷⠓⠉    ⠈⠪⡪⡢⡑⢌⠢⡑⣔⡡⠊'
     fi
-    ui_title "$(ui_text 'PROJECT UPDATE' 'ОБНОВЛЕНИЕ ПРОЕКТА')"
-    ui_wrap '' "$(ui_text 'Update refreshes managed configuration and preserves panel settings, clients and keys. Managed cover sites may be regenerated. A verified backup is created before changes. Service may be briefly interrupted and client profiles may need refreshing. Manual edits to managed nginx and transport settings may be replaced.' 'Менеджер обновит конфигурации проекта и сохранит настройки панели, клиентов и ключи. Управляемые сайты-прикрытия могут быть сгенерированы заново. Перед изменениями будет создана и проверена резервная копия. Возможен краткий перерыв в работе. Может потребоваться обновить клиентские профили. Ручные изменения управляемых конфигураций Nginx и транспортов могут быть заменены.')"
-    ui_text 'Continue? [y/N] ' 'Продолжить? [y/N] '
-    IFS= read -r answer || exit 0
-    [[ $answer == [yY] ]] || exit 0
-    ui_section "$(ui_text '[1/5] COMPATIBILITY CHECK' '[1/5] ПРОВЕРКА СОВМЕСТИМОСТИ')"
-    (check_os) || { status=$?; msg_err "$(ui_text '  Result: FAILED' '  Результат: FAILED')" >&2; exit "$status"; }
-    recover_domain_operation || exit $?
-    msg_ok "$(ui_text '  [✓] Operating system and installation format are supported' '  [✓] ОС и формат установки поддерживаются')"
-    ui_section "$(ui_text '[2/5] PREPARING THE UPDATE' '[2/5] ПОДГОТОВКА ОБНОВЛЕНИЯ')"
-    pin_project_source update 3>&2 2>/dev/null || exit $?
-    umask 077
-    if [[ -L $base ]] || ! mkdir -p -m 0700 "$base" 2>/dev/null ||
-       [[ $(stat -c '%u:%g:%a' "$base" 2>/dev/null) != 0:0:700 ]] ||
-       ! stage=$(mktemp -d "$base/source.XXXXXXXX" 2>/dev/null); then
-        update_fail "$(ui_text 'Cannot prepare a private source directory under %s.' 'Не удалось создать закрытый каталог для исходников в %s.' "$base")"
-        exit 1
+    printf '\n%s██    %s██%s  VPS %sPREMIUM    %s%s\n' "$bold" "$gold" "$reset" "$gold" "$top" "$reset"
+    printf ' %s██  %s██%s   MANAGER%s        %s%s\n' "$bold" "$gold" "$reset" "$gold" "$middle" "$reset"
+    printf '  %s██%s██%s    by xPROMSx%s     %s%s\n' "$bold" "$gold" "$reset" "$gold" "$bottom" "$reset"
+    if [[ $top ]]; then printf '%s%*s⠈⠚⠮⠶⣵⣮⣾⣽⢿%s\n' "$gold" 49 '' "$reset"; fi
+}
+
+vpm_link() {
+    local base=https://xpromsx.github.io/3x-ui-auto-nginx url
+    [[ $UI_LANG != en ]] || base+=/en
+    case $1 in
+        demo)    vpm_line '1' 'Interactive browser demo · No installation' 'Интерактивное демо в браузере без установки'
+                 url=$base/premium/#demo ;;
+        compare) vpm_line '1' 'Compare VPM and AUTO NGINX' 'Сравнить VPM с AUTO NGINX'
+                 url=$base/premium/#compare ;;
+        guide)   vpm_line '1' 'Step-by-step transfer guide' 'Пошаговая инструкция по переносу'
+                 url=$base/premium/guide/transfer/#auto ;;
+        tribute) vpm_line '1' 'Subscribe through Tribute' 'Оформить подписку через Tribute'
+                 url=https://web.tribute.tg/s/1fBI ;;
+        bot)     vpm_line '1' 'Install and activate with VPM Assistant' 'Установка и активация через VPM Assistant'
+                 url=https://t.me/VPManagerApp ;;
+    esac
+    printf '%s\n' "$url"
+}
+
+vpm_pitch() {
+    local indent=${1:-} join=' '
+    if (( width < 60 )); then join=$'\n'"$indent"; fi
+    ui_wrap '' "$indent$(ui_text '3X-UI, Telegram Proxy and%sAdGuard Home in one menu.' '3X-UI, Telegram Proxy и%sAdGuard Home в одном меню.' "$join")" "$width"
+    ui_wrap '' "$indent$(ui_text 'One place for updates%sand backups.' 'Единый центр обновлений%sи резервного копирования.' "$join")" "$width"
+    if [[ $indent ]]; then
+        ui_wrap '38;5;172' "$indent$(ui_text 'Try the demo in your browser.%sNo installation needed →' 'Попробуйте демо в браузере%sбез установки →' "$join")" "$width"
     fi
-    curl -q -fsL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
-        "https://codeload.github.com/xPROMSx/3x-ui-auto-nginx/tar.gz/$PROJECT_SOURCE_SHA" -o "$stage/source.tar.gz" || {
-        status=$?
-        rm -rf -- "$stage"
-        update_fail "$(ui_text 'Cannot download the project archive for SHA %s (curl exit %d).' 'Не удалось загрузить архив проекта для SHA %s (код curl %d).' "$PROJECT_SOURCE_SHA" "$status")"
-        exit 1
-    }
-    if ! python3 -I - "$stage" "$PROJECT_SOURCE_SHA" 2>/dev/null <<'PYBUNDLE'
-import pathlib, shutil, sys, tarfile
-dest = pathlib.Path(sys.argv[1])
-prefix = '3x-ui-auto-nginx-'+sys.argv[2]+'/'
-with tarfile.open(dest/'source.tar.gz','r:gz') as tar:
-    for item in tar:
-        if not item.name.startswith(prefix) or not item.isfile():
-            continue
-        name = pathlib.PurePosixPath(item.name[len(prefix):])
-        if name.is_absolute() or '..' in name.parts:
-            raise ValueError('Unsafe project asset path')
-        if name.as_posix() != 'x-ui-latest.sh' and name.parts[:1] != ('assets',):
-            continue
-        path = dest/name
-        path.parent.mkdir(parents=True,exist_ok=True)
-        with path.open('xb') as out:
-            shutil.copyfileobj(tar.extractfile(item),out)
-PYBUNDLE
-    then
-        rm -rf -- "$stage"
-        update_fail "$(ui_text 'Cannot unpack the project archive for SHA %s.' 'Не удалось распаковать архив проекта для SHA %s.' "$PROJECT_SOURCE_SHA")"
-        exit 1
+}
+
+vpm_after_install() {
+    local width
+    width=$(ui_columns)
+    vpm_logo compact
+    vpm_pitch
+    vpm_link compare
+    vpm_link demo
+}
+
+manager_home() {
+    local width
+    width=$(ui_columns)
+    if (( width < 60 )); then
+        printf '\n'
+        msg_inf "3X-UI AUTO NGINX $MANAGER_VERSION"
+        ui_wrap '2' '© xPROMSx · github.com/xPROMSx/3x-ui-auto-nginx' "$width"
+        msg_inf "$(ui_text 'MAIN MENU' 'ГЛАВНОЕ МЕНЮ')"
+    else
+        ui_header "$(ui_text 'MAIN MENU' 'ГЛАВНОЕ МЕНЮ')" 1
     fi
-    rm -f "$stage/source.tar.gz"
-    local variable launch_error color=0
-    if msg_color_enabled; then color=1; fi
-    local -a environment=("--setenv=UI_LANG=$UI_LANG" "--setenv=XUI_UPDATE_COLOR=$color")
-    for variable in https_proxy HTTPS_PROXY http_proxy HTTP_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE; do
-        [[ ! -v $variable ]] || environment+=("--setenv=$variable")
+    ui_text '  [1] Installation\n  [2] Change Domains\n  [3] Backups\n' '  [1] Установка\n  [2] Смена доменов\n  [3] Резервные копии\n'
+    printf '  [4] Telegram Web Proxy Manager\n'
+    ui_text '  [5] Cascade\n  [6] My server details\n\n' '  [5] Каскад\n  [6] Данные моего сервера\n\n'
+    ui_wrap '1;38;5;172' '  [7] VPS PREMIUM MANAGER' "$width"
+    vpm_pitch '      '
+    case ${1:-none} in
+        recover:*|close-retained:*) ui_text '\n  [R] Recover interrupted Update\n' '\n  [R] Восстановление после Update\n' ;;
+        unknown|invalid|invalid:*) recovery_problem "$1" "$width" ;;
+        *) printf '\n' ;;
+    esac
+    ui_back "$(ui_text '  [0] Exit' '  [0] Выход')"
+    if (( width >= 60 )); then ui_rule; fi
+    ui_text '  Select an option: ' '  Выберите пункт: '
+}
+
+vpm_safety() {
+    vpm_line '1;38;5;172' 'Reinstalling Ubuntu erases all data on that VPS. First save the archive and other data you need off the source VPS.' 'Переустановка Ubuntu удалит данные сервера. Сначала сохраните архив и нужные данные вне исходного VPS.'
+    vpm_line '' 'If you have a second VPS, keep the old installation until you verify the transfer.' 'Если есть второй VPS, сохраните старую установку до проверки переноса.'
+}
+
+vpm_screen() {
+    local accent='1;38;5;172'
+    [[ $1 == archive ]] || vpm_logo
+    case "$1" in
+        info)
+            vpm_line "$accent" 'App management and independent updates' 'Управление приложениями и независимые обновления'
+            vpm_line '' 'Manage 3X-UI, Telegram Proxy and AdGuard Home in one menu.' 'Управляйте 3X-UI, Telegram Proxy и AdGuard Home в одном меню.'
+            vpm_line '' 'Update 3X-UI, Xray and Nginx settings separately.' 'Обновляйте 3X-UI, Xray и настройки Nginx по отдельности.'
+            vpm_line "$accent" 'One backup for all VPM apps' 'Общая резервная копия приложений VPM'
+            vpm_line '' 'Save clients, settings, sites and certificates together.' 'Сохраните клиентов, настройки, сайты и сертификаты в одном архиве.'
+            vpm_line "$accent" 'Cascades with two VPSs and one 3X-UI panel' 'Каскады с двумя VPS и одной панелью 3X-UI'
+            vpm_line '' 'Connect your own servers. The exit VPS only needs Xray.' 'Соедините свои серверы. На выходном VPS достаточно Xray.'
+            vpm_line "$accent" 'Transfer clients and keep subscription links' 'Перенос клиентов с сохранением ссылок на подписки'
+            vpm_line '' 'Point your existing panel domain to the new VPS.' 'Направьте прежний домен панели на новый VPS.'
+            printf '\n'
+            vpm_link demo
+            printf '\n'
+            vpm_line '1' '[1] Prepare to transfer clients from AUTO NGINX' '[1] Подготовить перенос клиентов из AUTO NGINX'
+            vpm_line '1' '[2] Subscription benefits and VPM setup' '[2] Что входит в подписку и как установить VPM'
+            vpm_line '' '[0] Back to the main menu' '[0] Вернуться в главное меню'
+            return ;;
+        links)
+            vpm_line "$accent" 'SUBSCRIPTION AND SETUP' 'ПОДПИСКА И УСТАНОВКА'
+            vpm_line '' 'Choose 3X-UI with a panel or standalone Xray. Telegram Proxy, AdGuard Home and support in a private group are included.' 'Выберите 3X-UI с панелью или Xray без неё. В подписку входят Telegram Proxy, AdGuard Home и помощь в закрытой группе.'
+            vpm_line '' 'One backup covers all VPM apps, clients, settings, sites and certificates.' 'Общая копия приложений VPM сохраняет клиентов, настройки, сайты и сертификаты.'
+            vpm_line '' 'Join the private group after payment. Get the installation command from the official bot.' 'После оплаты вступите в закрытую группу. Получите команду установки у официального бота.'
+            printf '\n'
+            vpm_link compare
+            vpm_link tribute
+            vpm_link bot
+            vpm_link guide
+            printf '\n'
+            vpm_line '1' '[1] Prepare to switch' '[1] Подготовить переход' ;;
+        prepare)
+            vpm_line "$accent" 'SWITCH FROM AUTO NGINX' 'ПЕРЕХОД С AUTO NGINX'
+            vpm_line '' 'Use Backup v3 from AUTO NGINX 3.1.0 or later.' 'Нужен Backup v3 из AUTO NGINX версии 3.1.0 или новее.'
+            vpm_line '' 'The target VPS needs a clean Ubuntu 24.04 or 26.04 amd64 installation, public IPv4, root SSH access and DNS access.' 'Для целевого VPS нужны чистая Ubuntu 24.04 или 26.04 amd64, публичный IPv4, доступ по SSH от root и доступ к DNS.'
+            vpm_line '' 'Keep the panel domain to preserve subscription links.' 'Чтобы сохранить ссылки на подписки, используйте прежний домен панели.'
+            printf '\n'
+            vpm_line '' 'Record each client’s connection assignments. All clients will get the same set of connections on the new panel. Some may gain additional connections until you restore individual restrictions.' 'Запишите индивидуальные привязки клиентов к подключениям. На новой панели все получат общий набор подключений. Пока вы не вернёте ограничения, некоторым клиентам могут стать доступны дополнительные подключения.'
+            vpm_line '' 'Expiry dates, traffic limits and disabled status remain in effect. Set up cascades again.' 'Сроки, лимиты трафика и статус клиентов сохранятся. Настройте каскады заново.'
+            printf '\n'
+            vpm_line "$accent" 'Backups may briefly interrupt 3X-UI and AdGuard Home. Never share the archive. It contains passwords and private keys.' 'Копирование может ненадолго прервать работу 3X-UI и AdGuard Home. Никому не передавайте архив с паролями и закрытыми ключами.'
+            printf '\n'
+            vpm_line '1' '[1] Create a backup' '[1] Создать резервную копию'
+            vpm_line '1' '[2] I already have a recent backup' '[2] Свежая копия уже есть' ;;
+        archive)
+            vpm_line '' 'VPM checks transfer eligibility on the target VPS.' 'Возможность переноса проверит VPM на целевом VPS.'
+            vpm_line "$accent" 'Download the archive and verify its size in bytes.' 'Скачайте архив на компьютер и сверьте размер в байтах.'
+            vpm_safety
+            vpm_line '1' '[1] How to transfer clients' '[1] Как перенести клиентов' ;;
+        guide)
+            vpm_line "$accent" 'TRANSFER CLIENTS' 'ПЕРЕНОС КЛИЕНТОВ'
+            vpm_safety
+            vpm_line '' '1. Check the downloaded archive name and size in bytes.' '1. Сверьте имя скачанного архива и размер в байтах.'
+            vpm_line '' '2. Install and activate VPM on clean Ubuntu. Leave the apps uninstalled.' '2. На чистой Ubuntu установите и активируйте VPM. Приложения пока не ставьте.'
+            vpm_line '' '3. Upload the archive to /var/backups/vpm/ with its original name.' '3. Загрузите архив в /var/backups/vpm/ под исходным именем.'
+            vpm_line '' '   Set root:root on both. Use 0700 for the directory and 0600 for the file.' '   Для файла и каталога укажите root:root. Права каталога 0700, архива 0600.'
+            vpm_line '' '4. On the target VPS, check transfer eligibility in VPM [6] → [4]. Archive integrity alone is insufficient. Compare the client count with the old panel. Resolve any errors or differences before continuing.' '4. В VPM на целевом VPS откройте [6] → [4]. Проверьте возможность переноса. Проверки целостности недостаточно. Сверьте число клиентов со старой панелью. При ошибке или расхождении сначала выясните причину.'
+            vpm_line '' '5. Set up DNS. During 3X-UI setup, select [2] Transfer clients from a backup.' '5. Настройте DNS. При установке 3X-UI выберите [2] Перенести клиентов из резервной копии.'
+            vpm_line '' '6. Check clients and connections, restore individual restrictions and refresh subscriptions in the apps.' '6. Проверьте клиентов и подключения, верните индивидуальные ограничения и обновите подписки в приложениях.'
+            vpm_link guide
+            printf '\n'
+            vpm_line '1' '[1] Subscription and setup' '[1] Подписка и установка' ;;
+    esac
+    vpm_line '' '[0] Back to VPM' '[0] В раздел VPM'
+}
+
+vpm_menu() {
+    local page=info choice width
+    while true; do
+        width=$(ui_columns)
+        vpm_screen "$page"
+        ui_text '\nSelect an option: ' '\nВыберите пункт: '
+        IFS= read -r choice || { vpm_eof=1; return 0; }
+        case "$page:$choice" in
+            info:0) return 0 ;;
+            prepare:0|links:0|guide:0|archive:0) page=info ;;
+            info:1|links:1) page=prepare ;;
+            info:2|guide:1) page=links ;;
+            prepare:1) backup_action backup vpm || return $?; page=archive ;;
+            prepare:2|archive:1) page=guide ;;
+            *) ui_text 'Invalid selection.\n' 'Неверный выбор.\n' ;;
+        esac
     done
-    # Keep worker output live. Native systemd errors may contain private details.
-    {
-        launch_error=$(systemd-run "${environment[@]}" --quiet --wait --pipe --collect --unit=xui-in-place-update \
-            --property=OnFailure=xui-update-recover.service --property=UMask=0077 \
-            /bin/bash "$stage/assets/update/driver.sh" worker "$PROJECT_SOURCE_SHA" 2>&1 1>&4) || status=$?
-    } 4>&1
-    if (( status >= 128 )) || { (( status )) && [[ -n "$launch_error" ]]; }; then
-        update_fail "$(ui_text 'systemd-run for xui-in-place-update.service exited %d.' 'systemd-run для xui-in-place-update.service завершилась с кодом %d.' "$status")"
-    fi
-    # A disconnected terminal must never remove the worker's recovery code.
-    if [[ ! -e "$base/change-domains/journal.json" && ! -e /etc/systemd/system/xui-update-files.service ]] &&
-       ! systemctl is-active --quiet xui-in-place-update.service; then rm -rf -- "$stage"; fi
-    return "$status"
-)
+}
 
 manager_menu() {
-    local choice status=0 reported=0 completion
+    local choice pending answer recovery_status=0 status=0 reported=0 completion vpm_eof=0
     UI_INTERACTIVE=1
     recover_domain_operation menu || return $?
     while true; do
         reported=0
-        ui_header "$(ui_text 'MAIN MENU' 'ГЛАВНОЕ МЕНЮ')" 1
-        ui_text '\n  1. Installation\n  2. Change Domains\n  3. Backups\n  4. Telegram Web Proxy Manager\n  5. Cascade\n  6. My server details\n  7. Update\n\n' '\n  1. Установка\n  2. Смена доменов\n  3. Резервные копии\n  4. Telegram Web Proxy Manager\n  5. Каскад\n  6. Данные моего сервера\n  7. Обновление\n\n'
-        ui_back "$(ui_text '  0. Exit' '  0. Выход')"
-        printf '\n'; ui_prompt
-        IFS= read -r choice || return "$status"
+        pending=$(pending_operation)
+        manager_home "$pending"
+        IFS= read -r choice || return "$recovery_status"
         case "$choice" in
-            0) return "$status" ;;
+            0) return "$recovery_status" ;;
+            r|R)
+                case $pending in
+                    close-retained:*)
+                        ui_wrap '' "$(ui_text 'The failed Update kept the target installation. Closing it briefly stops 3X-UI, saves the current database and binaries and unlocks Backup and Restore.' 'После неудачного Update сохранена целевая установка. При закрытии 3X-UI ненадолго остановится. Менеджер сохранит текущую БД и бинарники, разблокирует Backup и Restore.')" "$(ui_columns)" ;;
+                    recover:*)
+                        ui_wrap '' "$(ui_text 'Recovery may stop services and roll back the database and files.' 'При восстановлении возможны остановка служб и откат базы данных и файлов.')" "$(ui_columns)" ;;
+                    *) ui_text 'Invalid selection.\n' 'Неверный выбор.\n'; continue ;;
+                esac
+                ui_note 'Type YES to proceed: ' 'Для продолжения введите YES: '
+                IFS= read -r answer || return "$recovery_status"
+                [[ $answer == YES ]] || continue
+                recovery_status=0
+                recover_saved_update "$pending" || recovery_status=$?
+                continue ;;
             1) run_installation; status=$?; (( status )) || return 0 ;;
             2)
                 # Capture only fd 3. Ordinary output retains its original TTY.
@@ -5423,7 +5637,7 @@ manager_menu() {
                     ui_text '\n  1. Create backup\n  2. List backups\n  3. Restore backup\n  4. Restore clients and subscriptions\n' '\n  1. Создать резервную копию\n  2. Список резервных копий\n  3. Восстановить резервную копию\n  4. Восстановить клиентов и подписки\n'
                     ui_back "$(ui_text '  0. Back' '  0. Назад')"
                     printf '\n'; ui_prompt
-                    IFS= read -r choice || return "$status"
+                    IFS= read -r choice || return "$recovery_status"
                     reported=0
                     case "$choice" in
                         0) break ;;
@@ -5450,7 +5664,7 @@ manager_menu() {
                 if (( status == 0 )) && [[ $completion == completed ]]; then return 0; fi ;;
             5) cascade_menu; status=$?; reported=1 ;;
             6) server_details_action; continue ;;
-            7) update_action; status=$?; (( status == 0 )) || return "$status" ;;
+            7) vpm_menu; status=$?; (( vpm_eof == 0 )) || return "$recovery_status" ;;
             *) ui_text 'Invalid selection.\n' 'Неверный выбор.\n'; continue ;;
         esac
         if (( status )); then
@@ -5472,7 +5686,7 @@ enable_agh_updates() (
     done
     for pending in /var/lib/3x-ui-auto-nginx/change-domains/journal.json; do
         [[ ! -e "$pending" && ! -L "$pending" ]] || {
-            msg_err 'Finish Change Domains recovery before enabling AGH updates.'; exit 1;
+            msg_err 'Finish pending recovery before enabling AGH updates.'; exit 1;
         }
     done
     [[ ${PROJECT_REF:-} =~ ^[a-fA-F0-9]{40}$ || ${PROJECT_REF:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {

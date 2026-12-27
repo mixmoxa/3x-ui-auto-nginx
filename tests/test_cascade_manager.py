@@ -25,10 +25,10 @@ class CascadeManager(unittest.TestCase):
         for language in ('en', 'ru'):
             result = self.shell('recover_domain_operation() { :; }; manager_menu', '5\n0\n0\n', language)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for value in (('1. Installation', '2. Change Domains', '3. Backups', '4. Telegram Web Proxy Manager',
-                           '5. Cascade', '1. Create key', '2. Connect exit server', '3. Status', '4. Disable')
-                          if language == 'en' else ('1. Установка', '2. Смена доменов', '3. Резервные копии',
-                           '4. Telegram Web Proxy Manager', '5. Каскад', '1. Создать ключ',
+            for value in (('[1] Installation', '[2] Change Domains', '[3] Backups', '[4] Telegram Web Proxy Manager',
+                           '[5] Cascade', '1. Create key', '2. Connect exit server', '3. Status', '4. Disable')
+                          if language == 'en' else ('[1] Установка', '[2] Смена доменов', '[3] Резервные копии',
+                           '[4] Telegram Web Proxy Manager', '[5] Каскад', '1. Создать ключ',
                            '2. Подключить выходной сервер', '3. Состояние', '4. Отключить')):
                 self.assertIn(value, result.stdout)
 

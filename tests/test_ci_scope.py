@@ -573,7 +573,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          'Base OS preflight failed; existing deployment was not removed.\n'), 'base_os')
         self.assertEqual(d.update_base_failure(private + 'Unexpected installer error\n'), 'unknown')
 
-    def test_early_dependency_failure_publishes_only_known_flags(self):
+    def test_early_install_failure_publishes_only_known_flags(self):
         d = self.diagnostics()
         private = 'private fixture text'
         log = f'curl: (22) The requested URL returned error: 503 {private}\nRelease preflight failed; {private}'
@@ -589,13 +589,16 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
             data = json.dumps({'passed': False, 'components': flags}).encode()
             return subprocess.CompletedProcess([], 0, data, b'')
 
-        env = self.acceptance('mandatory-dependency-negative', ssh)
-        env['install_result']('dependency')
-        self.assertEqual(env['report']['mandatory-dependency-negative_components'], flags)
-        for flags in ({'error_http_5xx': private}, {private: True}):
-            with self.assertRaises(AssertionError):
-                env['install_result']('dependency')
-        self.assertNotIn(private, json.dumps(env['report']))
+        for phase, scenario in [('mandatory-dependency-negative', 'dependency'),
+                                ('install-update-base', 'positive'), ('debian-installation', 'debian')]:
+            flags = d.early_install_flags(log)
+            env = self.acceptance(phase, ssh)
+            env['install_result'](scenario)
+            self.assertEqual(env['report'][phase+'_components'], flags)
+            for flags in ({'error_http_5xx': private}, {private: True}):
+                with self.assertRaises(AssertionError):
+                    env['install_result'](scenario)
+            self.assertNotIn(private, json.dumps(env['report']))
 
     def test_update_recovery_reports_each_case_and_only_public_locations(self):
         import contextlib
@@ -638,6 +641,59 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertIn('Update recovery kill: NOT RUN',output.getvalue())
         self.assertNotIn(secret,output.getvalue())
 
+    def test_fresh_legacy_and_current_versions_are_not_interchangeable(self):
+        import ast
+        import shutil
+        from types import SimpleNamespace
+
+        ref = (ROOT/'tests/fresh/legacy-update-ref').read_text().strip()
+        installer = 'update-source/x-ui-latest.sh'
+        self.write(installer, subprocess.check_output(['git', 'show', ref+':x-ui-latest.sh'], cwd=ROOT))
+        shipped = json.loads(subprocess.check_output(
+            ['bash', '-c', 'source "$1"; verified_panel_release', 'historical', self.repo/installer]))
+        current = {'version': 'v90.1.2', 'xray': '91.2.3'}
+        self.write('baseline.json', json.dumps(current))
+        binary = self.repo/'xray'
+        binary.write_text('previous')
+        panel = shipped['version'][1:]
+
+        def run(*args):
+            if args[0] == 'bash':
+                return subprocess.check_output(args, text=True)
+            if args[-1] == '-v':
+                return panel
+            if args[-1] == 'version':
+                return 'Xray ' + binary.read_text() + ' fixture'
+            self.assertEqual(args[0], 'systemctl')
+
+        def extract(version, digest, directory, names):
+            self.assertEqual(version, shipped['xray'])
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            (directory/'xray').write_text(version)
+
+        env = dict(ROOT=self.repo, run=run, json=json, re=re, Path=Path, shutil=shutil,
+                   XRAY=binary, GEO=(), extract_xray_release=extract, tempfile=tempfile, file_identity=lambda p: p.read_bytes())
+        for script, names in (('checks', ('release_baseline', 'verify_versions')),
+                              ('update', ('install_independent_xray',))):
+            tree = ast.parse((ROOT/f'tests/fresh/{script}.py').read_text())
+            functions = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name in names]
+            exec(compile(ast.Module(body=functions, type_ignores=[]), script+'.py', 'exec'), env)
+            if script == 'checks':
+                env['checks'] = SimpleNamespace(**env)
+        env['install_independent_xray'](self.repo/'previous')
+        check = env['verify_versions']
+        check(legacy=True)
+        with self.assertRaises(AssertionError):
+            check()
+        panel = current['version'][1:]
+        for legacy in (True, False):  # Mixed pair has the wrong panel or the wrong Xray.
+            with self.assertRaises(AssertionError):
+                check(legacy=legacy)
+        binary.write_text(current['xray'])
+        check()
+        with self.assertRaises(AssertionError):
+            check(legacy=True)
+
     def test_update_nginx_fault_only_fires_during_apply(self):
         import ast
         from types import SimpleNamespace
@@ -658,6 +714,23 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         env['inject_nginx_fault'](worker, touched)
         self.assertTrue(touched.exists())
         self.assertEqual(env['LIMIT'].read_text(), 'invalid_directive;\n')
+
+    def test_legacy_fixture_restores_only_the_two_custom_routes(self):
+        import ast
+        tree = ast.parse((ROOT/'tests/fresh/update.py').read_text())
+        helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                      and node.name == 'replace_fixture_routes')
+        routes = self.repo/'includes.conf'
+        env = {'ROUTES': routes}
+        exec(compile(ast.Module(body=[helper], type_ignores=[]), 'update.py', 'exec'), env)
+        original = 'location = /ws {}\nlocation = /grpc {}\n'
+        routes.write_text(original)
+        paths = [('/ws', '/custom-ws'), ('/grpc', '/audit/custom-rpc')]
+        env['replace_fixture_routes'](paths)
+        self.assertEqual(routes.read_text(), 'location = /custom-ws {}\nlocation = /audit/custom-rpc {}\n')
+        routes.write_text(routes.read_text() + 'location = /new {}\n')
+        env['replace_fixture_routes']((custom, previous) for previous, custom in paths)
+        self.assertEqual(routes.read_text(), original + 'location = /new {}\n')
 
     def test_retained_recovery_requires_a_current_completed_onfailure_unit(self):
         import ast
@@ -875,14 +948,14 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 return subprocess.CompletedProcess([], int('dns-diagnostics' in command), body, b'')
 
             with self.subTest(ready=ready, body=body):
-                env = self.acceptance('project-update', ssh)
+                env = self.acceptance('legacy-installation', ssh)
                 if expected:
                     env['invoke']('checks.installed()', 'installed')
-                    self.assertEqual(env['report']['project-update'], 'PASS')
+                    self.assertEqual(env['report']['legacy-installation'], 'PASS')
                 else:
                     with self.assertRaises((AssertionError, ValueError)):
                         env['invoke']('checks.installed()', 'installed')
-                    self.assertNotIn('project-update', env['report'])
+                    self.assertNotIn('legacy-installation', env['report'])
                 if not ready:
                     self.assertEqual(reads, [])
 
@@ -911,7 +984,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         def ssh_timeout(*args, **kwargs):
             raise subprocess.TimeoutExpired('fixture', 5)
 
-        env = self.acceptance('project-update', ssh_timeout)
+        env = self.acceptance('legacy-installation', ssh_timeout)
         try:
             env['invoke']('checks.installed()', 'installed')
         except subprocess.TimeoutExpired as error:
@@ -1025,12 +1098,12 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                   'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains','native-agh-update']
         agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
-             'project-update','project-update','project-update','mtr-start-intent-recovery',
-             'mtr-start-intent-recovery','post-start-failure-without-user-write',
+             'legacy-installation','legacy-installation','legacy-installation','mtr-start-intent-recovery',
+             'restore-fixture-routes','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
-             'restore-previous-release','update-self-upgraded-panel']
+             'restore-previous-release','native-panel-upgrade']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
-                  'DoT-outage-in-place-update','DoT-outage-updated-consumers']
+                  'DoT-outage-vpm-backup','DoT-outage-backup-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
                 events=[];calls=[];group_root=Path(directory)/group;group_root.mkdir()
@@ -1080,16 +1153,16 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").save_previous_release_backup()',
                     '__import__("update").rollback_cases()','__import__("update").interrupt_switch()',
                     '__import__("update").failed_boot()','__import__("update").verify_cold_recovery()',
-                    '__import__("update").project_update()','checks.installed()',
+                    '__import__("update").prepare_legacy_installation()','checks.installed(legacy=True)',
                     'checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                     '__import__("update").verify_mtr_recovery()',
                     '__import__("update").remove_customer_fixture()',
                     '__import__("update").retained_without_user_write()',
                     '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
-                    '__import__("update").restore_previous_release()','__import__("update").update_self_upgraded_panel()']
+                    '__import__("update").restore_previous_release()','__import__("update").native_panel_upgrade()']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)',
-                    '__import__("update").dot_outage_update()','checks.transports(vision=False, ws_grpc=False)']
+                    '__import__("update").dot_outage_backup()','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
                     'checks.debian_stack(restored=True)','checks.debian_stack(cold=True, restored=True)']
@@ -1106,7 +1179,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 if group in ('all', 'negative'):
                     start = events.index(('phase', 'DoT-outage-partial-install'))
                     self.assertEqual(events[start:], [('phase', phase) for phase in negative[1:]] +
-                                     [('off', 'DoT-outage-updated-consumers')])
+                                     [('off', 'DoT-outage-backup-consumers')])
                 if group == 'debian':
                     self.assertEqual(installs,[('debian',('a'*40,),{})])
                     self.assertEqual([event for event in events if event[0] in ('disk','boot','off')],
@@ -1116,9 +1189,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
                 if group=='agh':
                     self.assertEqual(installs,[('positive',('b'*40,),{'update_base':True})])
-                    checkpoint=events.index(('checkpoint','mtr-start-intent-recovery'))
+                    checkpoint=events.index(('checkpoint','restore-fixture-routes'))
                     self.assertEqual(events[checkpoint-1:checkpoint+2],[
-                        ('off','mtr-start-intent-recovery'), ('checkpoint','mtr-start-intent-recovery'),
+                        ('off','restore-fixture-routes'), ('checkpoint','restore-fixture-routes'),
                         ('boot','post-start-failure-without-user-write')])
                     self.assertEqual((group_root/'disk.raw').read_text(),'private checkpoint')
                     restart=events.index(('boot','external-write-before-commit'))
@@ -1127,7 +1200,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertEqual(events[restore-1:restore+2],[
                         ('off','external-write-before-commit'), ('boot','restore-previous-release'),
                         ('phase','restore-previous-release')])
-                    self.assertEqual(events[-1],('off','update-self-upgraded-panel'))
+                    self.assertEqual(events[-1],('off','native-panel-upgrade'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))
@@ -1345,7 +1418,7 @@ exit 0
         self.assertIn('if: always()',workflow.split('  fresh:',1)[1])
         self.assertEqual(workflow.count('timeout-minutes: 60'),4)
         self.assertEqual(workflow.count("if: needs.scope.outputs.docs_only == 'false'"),4)
-        self.assertEqual(workflow.count('name: Fresh AGH update scenario (ubuntu-26.04)'),1)
+        self.assertEqual(workflow.count('name: Fresh legacy recovery (ubuntu-26.04)'),1)
         self.assertEqual(workflow.count('name: Fresh compatibility (debian-13)'),1)
         for group in ('positive','agh','negative','debian'):
             block=re.split(r'\n  [a-z]+:',workflow.split('  '+group+':',1)[1])[0]

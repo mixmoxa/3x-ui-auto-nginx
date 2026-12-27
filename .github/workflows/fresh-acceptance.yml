@@ -75,7 +75,7 @@ jobs:
         run: bash tests/fresh/run.sh
 
   agh:
-    name: Fresh AGH update scenario (ubuntu-26.04)
+    name: Fresh legacy recovery (ubuntu-26.04)
     needs: scope
     if: needs.scope.outputs.docs_only == 'false'
     runs-on: ubuntu-26.04
@@ -85,7 +85,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - name: Installed system, project Update and recovery
+      - name: Restore and recovery from interrupted legacy operations
         env:
           XUI_FRESH_GROUP: agh
         run: bash tests/fresh/run.sh
@@ -157,7 +157,7 @@ jobs:
           if passed and docs == 'true':
               message = 'DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.'
           elif passed:
-              message = 'Full Fresh E2E: PASS; the positive, AGH update, negative and Debian groups completed.'
+              message = 'Full Fresh E2E: PASS; the positive, legacy recovery, negative and Debian groups completed.'
           else:
               message = 'Full Fresh E2E: FAIL; scope or a required scenario group did not complete as expected.'
           print(message)

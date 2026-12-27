@@ -174,6 +174,7 @@ def install(scenario, ref, upstream=None):
         report.update(main_exit=result.returncode, main_seconds=round(time.monotonic()-started, 2),
                       installer_sha256=hashlib.sha256((ROOT/'x-ui-latest.sh').read_bytes()).hexdigest())
         private = re.sub(r'\x1b\[[0-9;]*m', '', (ROOT/'installer.raw.log').read_text(errors='replace'))
+        assert '/premium/#demo' not in private
         vision = vision_failure(private)
         if vision is not None: report['vision_failure'] = vision
         # Public diagnostics are fixed booleans, never log lines or secret URLs.
@@ -194,7 +195,7 @@ def install(scenario, ref, upstream=None):
             'xray_runtime_failure': r'Xray must own the REALITY TCP, live XHTTP Unix and Hysteria2 UDP listeners',
         }
         report['components'] = {name: bool(re.search(pattern, private)) for name, pattern in patterns.items()}
-        if scenario == 'dependency' and result.returncode and 'Dependency setup failed.' not in private:
+        if result.returncode and 'Installation Result' not in private and 'Dependency setup failed.' not in private:
             report['components'].update(early_install_flags(private))
         if debian:
             report['gpgv_installed_after'] = gpgv_installed()
@@ -252,7 +253,7 @@ def install(scenario, ref, upstream=None):
                 assert result.returncode != 0, 'Requested DoT outage reported full success'
                 assert 'Installation completed with warnings.' in private
                 assert re.search(r'\[✓\]\s+Core stack\s+Running', private)
-                assert re.search(r'\[✓\]\s+Project Update\s+Available', private)
+                assert 'Project Update' not in private
                 assert 'DoT unavailable; original DNS restored.' in private
                 assert re.search(r'Global DoT +Failed, rolled back / unchanged', private)
                 assert report['components']['fail2ban_configured'] and report['components']['apt_configured']

@@ -337,7 +337,7 @@ def install_result(scenario):
     allowed = {'core_running','dot_configured','fail2ban_configured','apt_configured','vision_ready',
                'awg_configured','xhttp_cdn_disabled','agh_running','client_created','subscription_ready','dns_rollback_verified',
                'rollback_unverified','core_health_unverified','xray_runtime_failure'}
-    if scenario == 'dependency' and values.get('passed') is False:
+    if values.get('passed') is False:
         allowed.update(EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS)
     assert isinstance(flags, dict) and set(flags) <= allowed and all(type(v) is bool for v in flags.values())
     report[phase+'_components'] = flags
@@ -557,7 +557,7 @@ def fresh_acceptance(ref, group='all'):
         assert ssh('cp /root/pilot/base-installer /root/pilot/x-ui-latest.sh').returncode == 0
         base = (ROOT/'update-base-ref').read_text().strip()
         install('positive', base, update_base=True)
-        assert ssh('cp /root/pilot/update-source/x-ui-latest.sh /root/pilot/x-ui-latest.sh').returncode == 0
+        assert ssh('cp /root/pilot/current-manager /root/pilot/x-ui-latest.sh').returncode == 0
         phase = 'prepare-update-base-cdn'
         invoke('__import__("update").prepare_base_cdn()', 'update-base-cdn', 120)
         phase = 'backup-previous-release'
@@ -575,17 +575,18 @@ def fresh_acceptance(ref, group='all'):
         boot()
         phase = 'update-after-cold-recovery'
         invoke('__import__("update").verify_cold_recovery()', 'cold-update-recovery', 240)
-        phase = 'project-update'
+        phase = 'legacy-installation'
         (ROOT/'agh-dns-outage').touch()
         try:
-            invoke('__import__("update").project_update()', 'update', 1200, tty=True)
+            invoke('__import__("update").prepare_legacy_installation()', 'update', 1200, tty=True)
         finally:
             (ROOT/'agh-dns-outage').unlink(missing_ok=True)
-        invoke('checks.installed()', 'installed')
+        invoke('checks.installed(legacy=True)', 'installed')
         invoke('checks.transports(positive_only=True, edge_profiles="pre-update-edge-profiles.json")',
                'updated-transports', 300)
         phase = 'mtr-start-intent-recovery'
         invoke('__import__("update").verify_mtr_recovery()', 'updated-mtr', 240)
+        phase = 'restore-fixture-routes'
         invoke('__import__("update").remove_customer_fixture()', 'end-update-fixture')
         # Exercise both retention cases from the same pre-fault guest state.
         poweroff()
@@ -608,8 +609,8 @@ def fresh_acceptance(ref, group='all'):
         phase = 'restore-previous-release'
         boot()
         invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
-        phase = 'update-self-upgraded-panel'
-        invoke('__import__("update").update_self_upgraded_panel()', 'update-self-upgraded-panel', 720, tty=True)
+        phase = 'native-panel-upgrade'
+        invoke('__import__("update").native_panel_upgrade()', 'native-panel-upgrade', 720, tty=True)
         poweroff()
     if group in ('all','negative'):
         phase = 'mandatory-dependency-negative'
@@ -624,10 +625,10 @@ def fresh_acceptance(ref, group='all'):
         install('dot-outage', ref)
         phase = 'DoT-outage-core-consumers'
         invoke('checks.transports(vision=False, ws_grpc=False)', 'partial-transports', 240)
-        phase = 'DoT-outage-in-place-update'
-        invoke('__import__("update").dot_outage_update()', 'partial-update', 690, tty=True)
-        phase = 'DoT-outage-updated-consumers'
-        invoke('checks.transports(vision=False, ws_grpc=False)', 'updated-partial-transports', 240)
+        phase = 'DoT-outage-vpm-backup'
+        invoke('__import__("update").dot_outage_backup()', 'partial-backup', 690, tty=True)
+        phase = 'DoT-outage-backup-consumers'
+        invoke('checks.transports(vision=False, ws_grpc=False)', 'post-backup-partial-transports', 240)
         poweroff()
 
 
