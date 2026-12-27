@@ -22,6 +22,7 @@ class CIAutoRerun(unittest.TestCase):
 
     def test_workflow_skips_prs_and_uses_only_trusted_default_branch_script(self):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/auto-rerun.yml').read_text()
+        self.assertIn('      - AUTO NGINX CI', workflow)
         self.assertIn("github.event.workflow_run.event != 'pull_request'", workflow)
         self.assertIn('"repos/$GITHUB_REPOSITORY/contents/tests/ci_auto_rerun.py?ref=$GITHUB_SHA"', workflow)
         self.assertIn('python3 -I "$script"', workflow)
@@ -32,7 +33,7 @@ class CIAutoRerun(unittest.TestCase):
     def setUp(self):
         self.repository = 'owner/project'
         self.run_data = {
-            'id': 42, 'run_number': 17, 'name': '3x-ui Auto Nginx Backup and restore validation',
+            'id': 42, 'run_number': 17, 'name': 'AUTO NGINX CI',
             'conclusion': 'failure', 'run_attempt': 1, 'status': 'completed',
             'event': 'push', 'head_branch': 'main', 'head_sha': 'a'*40,
         }

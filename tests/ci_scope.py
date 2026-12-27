@@ -1,5 +1,4 @@
-"""Conservative Git-derived docs exception and stdlib-only documentation smoke test."""
-import argparse
+"""Select hosted CI from the event and Git history, and validate documentation."""
 import html
 import json
 import os
@@ -55,7 +54,7 @@ def blob(ref, path):
 
 def classify(event, payload, sha):
     if event not in ('pull_request', 'push'):
-        return None, None, [], 'Manual or unknown event'
+        return 'full', 'Manual or unknown event', None
     try:
         base, head = ((payload['pull_request']['base']['sha'], payload['pull_request']['head']['sha'])
                       if event == 'pull_request' else (payload['before'], sha))
@@ -70,18 +69,38 @@ def classify(event, payload, sha):
         if event == 'pull_request':
             base = git('merge-base', base, head).decode().strip()
         else:
+            if payload['ref'] != 'refs/heads/main' or payload['after'] != head:
+                raise ValueError('Unexpected push ref or revision')
             git('merge-base', '--is-ancestor', base, head)
         changes = changed_paths(git('diff', '--name-status', '-z', '-M', '-C', '--find-copies-harder', base, head, '--'))
+        docs_only = all(allowed(path) for _, path in changes)
         for status, path in changes:
-            if not allowed(path):
-                raise ValueError('Change outside documentation allowlist')
             for ref in ([base] if status == 'D' else [head] if status == 'A' else [base, head]):
                 entry = git('ls-tree', ref, '--', path).split(b'\t')[0].split()
-                if len(entry) != 3 or entry[:2] != [b'100644', b'blob']:
+                if len(entry) != 3 or entry[1] != b'blob' or entry[0] not in (b'100644', b'100755'):
                     raise ValueError('Unknown or nonregular file type')
-        return base, head, changes, 'Allowlisted regular documentation files'
-    except (KeyError, TypeError, ValueError, UnicodeError, subprocess.SubprocessError, OSError):
-        return None, None, [], 'Uncertain or non-documentation scope; full CI required'
+                if entry[0] != b'100644':
+                    docs_only = False
+
+        docs = (base, head, changes) if docs_only else None
+        if event == 'pull_request':
+            pr = payload['pull_request']
+            source = pr['head'].get('repo') or {}
+            repo_id = payload['repository']['id']
+            if not repo_id or source.get('id') != repo_id:
+                return 'full', 'External or unidentified PR source', docs
+            action = payload['action']
+            draft = pr.get('draft')
+            if (type(draft) is not bool or action not in ('opened', 'reopened', 'synchronize', 'ready_for_review')
+                    or (action == 'ready_for_review' and draft)):
+                return 'full', 'Uncertain PR stage', docs
+            if not draft and not docs:
+                return 'full', 'Ready for review', None
+        if docs:
+            return 'docs-only', 'Allowlisted regular documentation files', docs
+        return 'fast', 'Internal draft or protected main push', None
+    except (AttributeError, KeyError, TypeError, ValueError, subprocess.SubprocessError, OSError):
+        return 'full', 'Uncertain Git history or file type', None
 
 
 def validate_png(data):
@@ -140,43 +159,26 @@ def smoke(base, head, changes):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--summary', action='store_true')
-    args = parser.parse_args()
-    if args.summary:
-        docs = os.environ.get('CI_DOCS_ONLY') == 'true'
-        status = os.environ.get('CI_JOB_STATUS', 'unknown')
-        status = status if status in ('success', 'failure', 'cancelled') else 'unknown'
-        message = ('DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.'
-                   if docs and os.environ.get('CI_FRESH') == 'true' else
-                   'DOCS-ONLY: UTF-8, PNG signature/size, local references and diff whitespace checked.'
-                   if docs else 'FULL CI mode; job result: '+status+'.')
-        if os.environ.get('CI_DOCS_ONLY') not in ('true','false'):
-            message = 'Scope/smoke incomplete: documentation exception NOT verified; job result: '+status+'.'
-        print(message)
-        if os.environ.get('GITHUB_STEP_SUMMARY'):
-            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out: out.write('\n'+message+'\n')
-        return 0
     try:
         payload = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     except (OSError, KeyError, ValueError): payload = {}
-    base, head, changes, reason = classify(os.environ.get('GITHUB_EVENT_NAME'), payload, os.environ.get('GITHUB_SHA'))
-    docs = head is not None
-    print('CI MODE: '+('docs-only' if docs else 'full'))
+    mode, reason, docs = classify(os.environ.get('GITHUB_EVENT_NAME'), payload, os.environ.get('GITHUB_SHA'))
+    print('CI MODE: '+mode)
     print(reason)
     if docs:
-        try: smoke(base, head, changes)
+        try: smoke(*docs)
         except (ValueError, OSError, subprocess.SubprocessError):
             print('DOCS SMOKE: FAIL — invalid text, image, local reference or diff whitespace', file=sys.stderr)
             return 1
         print('DOCS SMOKE: PASS')
     if os.environ.get('GITHUB_OUTPUT'):
-        with open(os.environ['GITHUB_OUTPUT'], 'a') as out: out.write('docs_only='+str(docs).lower()+'\n')
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out: out.write('mode='+mode+'\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-            out.write('## CI scope\n\nMode: **'+('docs-only' if docs else 'full')+'**\n\n'+reason+'\n')
-            for status, path in changes: out.write('\n- '+status+' <code>'+html.escape(path)+'</code>')
-            if docs: out.write('\n\nDocumentation smoke: PASS. Heavy tests are not executed.\n')
+            out.write('## CI scope\n\nMode: **'+mode+'**\n\n'+reason+'\n')
+            if docs:
+                out.write('\nDocumentation smoke: PASS.\n')
+                for status, path in docs[2]: out.write('\n- '+status+' <code>'+html.escape(path)+'</code>')
     return 0
 
 

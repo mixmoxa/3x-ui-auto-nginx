@@ -11,6 +11,17 @@ import unittest
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT/'.github/workflows/ci.yml'
+
+
+def workflow():
+    # BaseLoader preserves GitHub's "on" key and leaves scalar expressions as text.
+    import yaml
+    return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+
+
+def commands(job):
+    return '\n'.join(step.get('run', '') for step in job['steps'])
 
 
 def png(rgb=b'\xff\xff\xff'):
@@ -58,6 +69,7 @@ class CIScope(unittest.TestCase):
         self.write('docs/SUPPORT.md', '# Support\n')
         self.write('assets/support/qr.png', png())
         self.write('x-ui-latest.sh', '#!/bin/bash\ntrue\n')
+        self.write('assets/cover-sites/tools/generate.py', 'print(1)\n')
         self.base = self.commit()
 
     def git(self, *args):
@@ -73,10 +85,12 @@ class CIScope(unittest.TestCase):
         self.git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'synthetic fixture', '--allow-empty')
         return self.git('rev-parse', 'HEAD')
 
-    def check(self, event='pull_request', base=None, head=None):
+    def check(self, event='pull_request', base=None, head=None, repo_id=42, draft=False, action='synchronize'):
         head = head or self.git('rev-parse', 'HEAD')
-        event_data = {'pull_request': {'base': {'sha': base or self.base}, 'head': {'sha': head}},
-                      'before': base or self.base, 'after': head}
+        event_data = {'repository': {'id': 42}, 'action': action,
+                      'pull_request': {'draft': draft, 'base': {'sha': base or self.base},
+                                       'head': {'sha': head, 'repo': {'id': repo_id}}},
+                      'ref': 'refs/heads/main', 'before': base or self.base, 'after': head}
         path = Path(self.temp.name).parent/(Path(self.temp.name).name+'-event.json')
         self.addCleanup(path.unlink, missing_ok=True)
         path.write_text(json.dumps(event_data))
@@ -105,11 +119,7 @@ class CIScope(unittest.TestCase):
         self.write('README_EN.md', '# English updated\n')
         self.commit()
         self.assert_mode(self.check(), 'docs-only')
-        summary = subprocess.check_output(['python3', str(ROOT/'tests/ci_scope.py'), '--summary'],
-            env={**os.environ, 'CI_DOCS_ONLY':'true', 'CI_FRESH':'true', 'CI_JOB_STATUS':'success',
-                 'GITHUB_STEP_SUMMARY':os.devnull}, text=True)
-        self.assertEqual(summary.strip(), 'DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.')
-        self.assertNotIn('Full Fresh PASS', summary)
+        self.assert_mode(self.check(repo_id=43), 'full')
 
     def test_site_markdown_and_png_are_docs_only(self):
         for name, content in (
@@ -156,7 +166,7 @@ class CIScope(unittest.TestCase):
         self.write('x-ui-latest.sh', '#!/bin/bash\nfalse\n')
         self.commit()
         self.assert_mode(self.check(), 'full')
-        self.assert_mode(self.check('push'), 'full')
+        self.assert_mode(self.check('push'), 'fast')
 
     def test_english_site_shared_references(self):
         self.write('docs-site/assets/readme/example.png', png())
@@ -237,6 +247,61 @@ class CIScope(unittest.TestCase):
                 self.assertIn('CI MODE: docs-only', result.stdout)
                 self.assertIn('DOCS SMOKE: FAIL', result.stderr)
                 self.assertEqual(result.returncode, 1)
+
+    def test_draft_and_ready_routes_on_the_same_head(self):
+        self.write('assets/cover-sites/tools/generate.py', 'print(2)\n')
+        head = self.commit()
+        for action in ('opened', 'reopened', 'synchronize'):
+            with self.subTest(action=action):
+                self.assert_mode(self.check(draft=True, action=action), 'fast')
+                self.assert_mode(self.check(action=action), 'full')
+        self.assert_mode(self.check(action='ready_for_review'), 'full')
+        self.assert_mode(self.check(draft=True, action='ready_for_review'), 'full')
+        self.assert_mode(self.check(draft=True, action='unknown'), 'full')
+        for draft in (True, False):
+            for repo_id in (None, 43):
+                self.assert_mode(self.check(repo_id=repo_id, draft=draft), 'full')
+        for draft in (None, 'false', 0):
+            self.assert_mode(self.check(draft=draft), 'full')
+        self.assert_mode(self.check('workflow_dispatch'), 'full')
+        self.write('README.md', '# Mixed diff\n')
+        self.commit()
+        self.assert_mode(self.check(draft=True), 'fast')
+        self.assert_mode(self.check(), 'full')
+        self.assert_mode(self.check(head=head, draft=True), 'full')
+
+    def test_draft_and_main_run_fast_for_regular_code_including_executables(self):
+        for name in ('assets/cover-sites/templates/A1/static/demo.js', 'assets/cover-sites/managed.py',
+                     'assets/cover-sites/tools/test_content.py', 'assets/diagnostics/mtr-backend.py',
+                     'assets/security/managed.py', 'assets/backup/x-ui-backup.sh', 'assets/client/restore.py',
+                     '.github/workflows/ci.yml', 'tests/run_ci.py', 'x-ui-latest.sh', 'unknown.py'):
+            with self.subTest(name=name):
+                self.write(name, 'original\n')
+                self.base = self.commit()
+                self.write(name, 'changed\n')
+                if name.endswith('.sh'):
+                    (self.repo/name).chmod(0o755)
+                self.commit()
+                self.assert_mode(self.check(draft=True), 'fast')
+                self.assert_mode(self.check('push'), 'fast')
+                self.assert_mode(self.check(), 'full')
+        self.git('rm', name)
+        self.commit()
+        self.assert_mode(self.check(), 'full')
+
+    def test_docs_smoke_at_both_pr_stages(self):
+        self.write('README.md', '# Documentation\n')
+        self.commit()
+        for draft, action in ((True, 'synchronize'), (False, 'ready_for_review')):
+            self.assert_mode(self.check(draft=draft, action=action), 'docs-only')
+            self.assert_mode(self.check(draft=draft, action=action, repo_id=43), 'full')
+        self.assert_mode(self.check(draft=None), 'full')
+        self.write('README.md', '[broken](missing.md)\n')
+        self.commit()
+        for draft, action in ((True, 'synchronize'), (False, 'ready_for_review')):
+            result = self.check(draft=draft, action=action)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('DOCS SMOKE: FAIL', result.stderr)
 
     def test_mixed_and_unknown_files_require_full(self):
         for path in ('x-ui-latest.sh', 'assets/helper.py', 'tests/test_fixture.py',
@@ -1253,40 +1318,123 @@ exit 0
                     self.assertIn(b'XHTTP CDN requires the verified 3X-UI baseline',proc.stdout)
 
     def test_fresh_final_check_fails_closed_for_all_job_results(self):
-        import ast,itertools,textwrap
-        workflow=(ROOT/'.github/workflows/fresh-acceptance.yml').read_text()
-        code=textwrap.dedent(re.search(r"python3 - <<'PYFRESHRESULT'\n(.*?)^          PYFRESHRESULT$",workflow,re.M|re.S)[1])
-        tree=ast.parse(code);function=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='fresh_success')
-        env={};exec(compile(ast.Module(body=[function],type_ignores=[]),'fresh-result','exec'),env)
-        states=('success','failure','cancelled','skipped','')
-        for docs in ('true','false','','unknown'):
-            for scope,*jobs in itertools.product(states,repeat=5):
-                expected=(scope == 'success' and docs in ('true','false') and
-                          jobs == ['skipped' if docs == 'true' else 'success']*4)
-                self.assertEqual(env['fresh_success'](docs,scope,*jobs),expected,(docs,scope,*jobs))
-        for docs,scope,positive,agh,negative,debian,passed in (
-                ('false','success','success','success','success','success',True),
-                ('true','success','skipped','skipped','skipped','skipped',True),
-                ('true','failure','skipped','skipped','skipped','skipped',False),
-                ('false','failure','skipped','skipped','skipped','skipped',False),
-                ('false','cancelled','skipped','skipped','skipped','skipped',False),
-                ('false','success','skipped','success','success','success',False),
-                ('false','success','success','success','success','cancelled',False),
-                ('false','success','success','success','success','failure',False),
-                ('false','success','success','success','success','skipped',False),
-                ('false','success','success','success','success','',False),
-                ('true','success','skipped','skipped','skipped','success',False)):
-            with tempfile.TemporaryDirectory() as directory:
-                summary=Path(directory)/'summary'
-                result=subprocess.run(['python3','-c',code],text=True,capture_output=True,env={**os.environ,
-                    'CI_DOCS_ONLY':docs,'CI_SCOPE_RESULT':scope,'CI_POSITIVE_RESULT':positive,
-                    'CI_AGH_RESULT':agh,'CI_NEGATIVE_RESULT':negative,'CI_DEBIAN_RESULT':debian,
-                    'GITHUB_STEP_SUMMARY':str(summary)})
-                self.assertEqual(result.returncode==0,passed)
-                self.assertEqual(summary.read_text().strip(),result.stdout.strip())
-                if docs=='true' and passed:
-                    self.assertIn('Full Fresh E2E not executed',result.stdout)
-                    self.assertNotIn('Full Fresh E2E: PASS',result.stdout)
+        import ast, itertools
+        graph = workflow()['jobs']
+        script = commands(graph['fresh'])
+        code = script.split("python3 - <<'PYRESULT'\n")[1].split('\nPYRESULT')[0]
+        function = next(node for node in ast.parse(code).body if isinstance(node, ast.FunctionDef))
+        env = {}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), 'ci-result', 'exec'), env)
+        states = ('success', 'failure', 'cancelled', 'skipped', '')
+        groups = ('positive', 'agh', 'negative', 'debian')
+        for mode in ('docs-only', 'fast', 'full', '', 'unknown'):
+            for scope, fast, *results in itertools.product(states, repeat=6):
+                jobs = {'scope': {'outputs': {'mode': mode, 'sha': self.base}, 'result': scope},
+                        'fast': {'result': fast}}
+                jobs.update({name: {'result': value} for name, value in zip(groups, results)})
+                expected = (scope == 'success' and (
+                    (mode == 'docs-only' and fast == 'skipped' and results == ['skipped'] * 4)
+                    or (mode == 'fast' and fast == 'success' and results == ['skipped'] * 4)
+                    or (mode == 'full' and fast == 'success' and results == ['success'] * 4)))
+                self.assertEqual(env['verify'](jobs, self.base, True) is None, expected, jobs)
+
+        for job in ('fresh', 'result'):
+            self.assertEqual(graph[job]['if'], 'always()')
+            self.assertEqual(graph[job]['steps'], graph['fresh']['steps'])
+            names = graph[job]['needs']
+            heavy = groups if job == 'fresh' else ('xhttp', 'backup', 'services', 'debian-native-api',
+                                                    'security-systemd')
+            always = ['scope'] if job == 'fresh' else ['scope', 'fresh']
+            self.assertCountEqual(names, [*always, 'fast', *heavy])
+            for mode in ('docs-only', 'fast', 'full'):
+                jobs = {name: {'result': 'success' if name in always else 'skipped'} for name in names}
+                jobs['scope']['outputs'] = {'mode': mode, 'sha': self.base}
+                if mode != 'docs-only':
+                    jobs['fast']['result'] = 'success'
+                if mode == 'full':
+                    for name in heavy:
+                        jobs[name]['result'] = 'success'
+                self.assertIsNone(env['verify'](jobs, self.base, True))
+                self.assertEqual(env['verify'](jobs, self.base, False) is None, mode != 'fast')
+                self.assertIsNotNone(env['verify'](jobs, 'f'*40, True))
+                for name in names:
+                    for value in states:
+                        if value != jobs[name]['result']:
+                            changed = {**jobs, name: {**jobs[name], 'result': value}}
+                            self.assertIsNotNone(env['verify'](changed, self.base, True), (mode, changed))
+                for scope in ('success', 'failure'):
+                    jobs['scope']['result'] = scope
+                    summary = self.repo/'summary'
+                    summary.unlink(missing_ok=True)
+                    result = subprocess.run(['python3', '-c', code], text=True, capture_output=True,
+                        env={**os.environ, 'GITHUB_JOB': job, 'SHA': self.base, 'JOBS': json.dumps(jobs),
+                             'FAST_ALLOWED': 'true', 'GITHUB_STEP_SUMMARY': str(summary)})
+                    self.assertEqual(result.returncode == 0, scope == 'success', result.stderr)
+                    self.assertEqual(summary.read_text().strip(), result.stdout.strip())
+                    if scope == 'success' and job == 'result':
+                        self.assertIn(self.base, result.stdout)
+                        self.assertIn(mode, result.stdout)
+                    if scope == 'success' and job == 'fresh' and mode != 'full':
+                        self.assertIn('Full Fresh E2E not executed', result.stdout)
+                        self.assertNotIn('Full Fresh E2E: PASS', result.stdout)
+                        if mode == 'docs-only':
+                            self.assertEqual(result.stdout.strip(),
+                                'DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.')
+
+    def test_hosted_graph_routes_full_and_uses_the_event_revision(self):
+        ci = workflow()
+        self.assertCountEqual(ci['on'], ('pull_request', 'push', 'workflow_dispatch'))
+        self.assertCountEqual(ci['on']['pull_request']['types'],
+                              ('opened', 'reopened', 'synchronize', 'ready_for_review'))
+        self.assertEqual(ci['on']['pull_request']['branches'], ['main'])
+        self.assertEqual(ci['on']['push']['branches'], ['main'])
+        self.assertEqual(ci['concurrency']['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(ci['permissions'], {'contents': 'read'})
+        jobs = ci['jobs']
+        result = jobs['result']
+        self.assertTrue(any(step.get('if') == 'cancelled()' and step.get('run') == 'exit 1'
+                            for step in result['steps']))
+        self.assertIn("github.event_name == 'pull_request' && toJSON(github.event.pull_request.draft) == 'false' && 'CI (ready)'",
+                      ' '.join(result['name'].split()))
+        for stage in ('draft', 'main', 'manual'):
+            self.assertIn(f'CI ({stage})', result['name'])
+        self.assertEqual([key for key, job in jobs.items() if 'CI (ready)' in job['name']], ['result'])
+        sha = '${{ github.event.pull_request.head.sha || github.sha }}'
+        env = result['steps'][-1]['env']
+        self.assertEqual(env['SHA'], sha)
+        self.assertEqual(env['JOBS'], '${{ toJSON(needs) }}')
+        self.assertIn('github.event.pull_request.draft == true', env['FAST_ALLOWED'])
+        for name, job in jobs.items():
+            self.assertNotIn('continue-on-error', job)
+            self.assertNotIn('permissions', job)
+            for step in job['steps']:
+                self.assertNotIn('continue-on-error', step)
+            if name not in ('fresh', 'result'):
+                checkout = job['steps'][0]
+                self.assertTrue(checkout['uses'].startswith('actions/checkout@'))
+                self.assertEqual(checkout['with']['ref'], sha)
+                self.assertEqual(checkout['with']['fetch-depth'], '0')
+                self.assertEqual(checkout['with']['persist-credentials'], 'false')
+        scope = commands(jobs['scope'])
+        self.assertIn('python3 tests/ci_git_identity.py', scope)
+        self.assertIn('python3 tests/ci_scope.py', scope)
+        runs = '\n'.join(commands(job) for job in jobs.values())
+        self.assertEqual(runs.count('python3 tests/ci_scope.py'), 1)
+        self.assertEqual(runs.count('--check-completeness'), 1)
+        self.assertEqual(jobs['fast']['if'], "needs.scope.outputs.mode != 'docs-only'")
+        for name in ('fast', 'xhttp', 'backup', 'services', 'debian-native-api', 'security-systemd'):
+            self.assertIn(jobs[name]['needs'], ('scope', ['scope']))
+            if name != 'fast':
+                self.assertEqual(jobs[name]['if'], "needs.scope.outputs.mode == 'full'")
+        for name, axis, targets in (
+                ('services', 'os', ('ubuntu-24.04', 'ubuntu-26.04')),
+                ('security-systemd', 'distro', ('ubuntu:24.04', 'ubuntu:26.04', 'debian:13'))):
+            strategy = jobs[name]['strategy']
+            self.assertEqual(strategy['fail-fast'], 'false')
+            self.assertEqual(set(strategy['matrix']), {axis})
+            self.assertCountEqual(strategy['matrix'][axis], targets)
+        self.assertEqual(jobs['services']['runs-on'], '${{ matrix.os }}')
+        self.assertIn('python3 tests/run_ci.py --suite services', commands(jobs['services']))
 
     def test_addressed_runner_selects_exact_ids_once(self):
         prefix = 'test_ci_auto_rerun.CIAutoRerun'
@@ -1345,6 +1493,7 @@ exit 0
         self.assertTrue(all(shards))
         self.assertTrue(all(type(case).__name__ == 'AuditRecovery' for case in shards[2]))
         self.assertTrue(all(type(case).__name__ == 'ManagerBackup' for case in shards[4]))
+        self.assertTrue(any(type(case).__name__ == 'ClientRestoreNginx' for case in shards[3]))
         self.assertTrue(all(type(case).__name__ == 'PersonalBackup'
                             for shard in shards[:2] for case in shard))
         self.assertFalse(any(type(case).__name__ in ('PersonalBackup', 'AuditRecovery', 'ManagerBackup')
@@ -1374,11 +1523,41 @@ exit 0
             cwd=ROOT, text=True, capture_output=True)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn('--integration-shard requires --suite integration', rejected.stderr)
-        workflow = (ROOT/'.github/workflows/stack-xhttp.yml').read_text()
-        for shard in ('1', '2', '3'):
-            self.assertEqual(workflow.count('--suite integration --integration-shard '+shard), 1)
-        self.assertEqual(workflow.count('--suite nonroot'), 1)
-        self.assertNotIn('sudo', workflow.split('(parallel)', 1)[1].split('Whitespace validation', 1)[0])
+        self.assertIn('bash tests/ci_suites.sh xhttp', WORKFLOW.read_text())
+
+    def test_parallel_suite_commands_propagate_errors_and_isolate_peer_locks(self):
+        runner = self.repo/'.local/bin/auto-nginx-ci'
+        self.write('.local/bin/auto-nginx-ci', """#!/bin/bash
+set -eu
+if [[ $1 == --mount-ns ]]; then
+    shift
+    [[ $* == 'root --root-shard 4' ]] || exit 2
+elif [[ $* == 'root --root-shard 4' ]]; then
+    exit 2
+fi
+if [[ $1 == root && $3 == 5 ]]; then
+    for n in 1 2 3 4; do test -f "$HOME/root-$n"; done
+fi
+touch "$HOME/$1-${3:-all}"
+echo "$@"
+[[ ${FAIL:-} != "${3:-all}" ]]
+""")
+        runner.chmod(0o755)
+        for command, suite, count in (('xhttp', 'integration', 3), ('integration', 'integration', 3),
+                                      ('root', 'root', 5)):
+            for fail in ('', '2', str(count)):
+                for marker in self.repo.glob(suite+'-*'):
+                    marker.unlink()
+                result = subprocess.run(['bash', 'tests/ci_suites.sh', command], cwd=ROOT,
+                    env={**os.environ, 'HOME': str(self.repo), 'GITHUB_ACTIONS': '', 'FAIL': fail},
+                    capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, int(bool(fail)), result.stdout+result.stderr)
+                for n in range(1, count+1):
+                    self.assertEqual(result.stdout.count(f'{suite} --{suite}-shard {n}'), 1)
+                self.assertEqual(result.stdout.count('[nonroot] nonroot'), int(command == 'xhttp'))
+        script = (ROOT/'tests/ci_suites.sh').read_text()
+        self.assertIn('elif [[ $suite == root ]]; then\n        sudo --preserve-env=NGINX_BIN', script)
+        self.assertNotIn('sudo', script.split('    else\n', 1)[1])
 
     def test_kvm_preflight_requires_actual_vm_creation(self):
         import importlib.util
@@ -1405,28 +1584,31 @@ exit 0
             with self.assertRaisesRegex(RuntimeError,'four available CPUs'):module.preflight()
 
     def test_fresh_workflow_wires_independent_groups_and_kvm_budgets(self):
-        workflow=(ROOT/'.github/workflows/fresh-acceptance.yml').read_text()
-        scope=workflow.split('  scope:',1)[1].split('  positive:',1)[0]
-        self.assertEqual(scope.count("if: steps.scope.outputs.docs_only != 'true'"),4)
-        self.assertIn('python3 -m compileall -q tests/fresh',scope)
-        self.assertIn('python3 tests/run_ci.py --suite nonroot',scope)
-        self.assertIn('--test test_integrated_features.IntegratedFeatures.test_current_adguard_helper_builds_valid_domain_checks',scope)
-        self.assertIn('sudo python3 tests/run_ci.py --suite root',scope)
-        self.assertIn('--test test_personal_backup.PersonalBackup.test_same_host_restore_keeps_existing_cutover_snapshots',scope)
-        self.assertEqual(workflow.count('name: Full fresh installer (ubuntu-26.04)'),1)
-        self.assertIn('needs: [scope, positive, agh, negative, debian]',workflow)
-        self.assertIn('if: always()',workflow.split('  fresh:',1)[1])
-        self.assertEqual(workflow.count('timeout-minutes: 60'),4)
-        self.assertEqual(workflow.count("if: needs.scope.outputs.docs_only == 'false'"),4)
-        self.assertEqual(workflow.count('name: Fresh legacy recovery (ubuntu-26.04)'),1)
-        self.assertEqual(workflow.count('name: Fresh compatibility (debian-13)'),1)
-        for group in ('positive','agh','negative','debian'):
-            block=re.split(r'\n  [a-z]+:',workflow.split('  '+group+':',1)[1])[0]
-            self.assertIn('needs: scope',block)
-            self.assertIn('runs-on: ubuntu-26.04',block)
-            self.assertIn('ref: ${{ github.event.pull_request.head.sha }}',block)
-            self.assertIn('XUI_FRESH_GROUP: '+group,block)
-        self.assertIn('CI_DEBIAN_RESULT: ${{ needs.debian.result }}',workflow)
+        jobs = workflow()['jobs']
+        fast = commands(jobs['fast'])
+        self.assertIn("git ls-files -z -- '*.py'", fast)
+        self.assertIn('python3 -m py_compile', fast)
+        self.assertIn('bash -n "$script"', fast)
+        self.assertIn('bash tests/ci_suites.sh fast', fast)
+        checks = (ROOT/'tests/ci_suites.sh').read_text().split('    fast)')[1].split(';;')[0]
+        self.assertIn('run_suite nonroot', checks)
+        self.assertIn('--test test_integrated_features.IntegratedFeatures.test_current_adguard_helper_builds_valid_domain_checks', checks)
+        self.assertIn('run_suite root', checks)
+        self.assertIn('--test test_personal_backup.PersonalBackup.test_same_host_restore_keeps_existing_cutover_snapshots', checks)
+        self.assertIn('--test test_cover_sites.CoverResources.test_fixed_variants_of_every_template', checks)
+        self.assertNotIn('test_all_supplied_variants_and_local_resources', checks)
+        self.assertEqual(jobs['fresh']['name'], 'Full fresh installer (ubuntu-26.04)')
+        self.assertEqual(jobs['agh']['name'], 'Fresh legacy recovery (ubuntu-26.04)')
+        self.assertEqual(jobs['debian']['name'], 'Fresh compatibility (debian-13)')
+        for group in ('positive', 'agh', 'negative', 'debian'):
+            job = jobs[group]
+            self.assertCountEqual(job['needs'], ('scope', 'fast'))
+            self.assertEqual(job['if'], "needs.scope.outputs.mode == 'full'")
+            self.assertEqual(job['runs-on'], 'ubuntu-26.04')
+            self.assertEqual(job['timeout-minutes'], '60')
+            self.assertEqual(job['steps'][0], jobs['scope']['steps'][0])
+            self.assertEqual(job['steps'][-1]['env']['XUI_FRESH_GROUP'], group)
+            self.assertEqual(job['steps'][-1]['run'], 'bash tests/fresh/run.sh')
         script=(ROOT/'tests/fresh/run.sh').read_text()
         self.assertIn('--device=/dev/kvm',script)
         self.assertNotIn('--cpus=',script);self.assertNotIn('--memory=',script)
@@ -1444,7 +1626,7 @@ exit 0
         self.assertEqual(boot.count('qemu-system-x86_64'),2)
         self.assertIn('timeout 15m',boot);self.assertIn('timeout 4m',boot)
         self.assertNotIn('accel=tcg',boot+acceptance)
-        systemd=(ROOT/'.github/workflows/stack-services.yml').read_text()
+        systemd=commands(jobs['security-systemd'])
         self.assertIn('--network none --device=/dev/kvm',systemd)
         self.assertNotIn('--privileged',systemd)
         result=subprocess.run(['bash','tests/fresh/run.sh'],cwd=ROOT,text=True,capture_output=True,

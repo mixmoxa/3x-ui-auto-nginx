@@ -3,9 +3,7 @@ name: Auto rerun
 on:
   workflow_run:
     workflows:
-      - 3x-ui Auto Nginx Backup and restore validation
-      - 3x-ui Auto Nginx real service integration
-      - 3x-ui Auto Nginx XHTTP and security validation
+      - AUTO NGINX CI
       - Upstream 3x-ui Canary
     types: [completed]
 

@@ -1,0 +1,344 @@
+name: AUTO NGINX CI
+run-name: ${{ github.event.action || github.event_name }} · ${{ github.event.pull_request.head.sha || github.sha }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    name: Scope and PR identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      sha: ${{ steps.scope.outputs.sha }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify diff and validate documentation scope
+        id: scope
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python3 tests/ci_scope.py
+      - name: Validate PR commit identities
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tests/ci_git_identity.py
+      - name: Whitespace validation
+        if: steps.scope.outputs.mode != 'docs-only'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git diff --check
+          git show --format= --check HEAD
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA" HEAD
+          fi
+
+  fast:
+    name: Fast
+    needs: scope
+    if: needs.scope.outputs.mode != 'docs-only'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - name: Install regression dependencies
+        run: |
+          . tests/ci_retry.sh
+          ci_retry ci_apt_install ci_host_apt shellcheck python3-configobj python3-cryptography python3-yaml nginx libnginx-mod-stream sqlite3 openssl curl
+      - name: All tracked shell scripts (syntax and ShellCheck errors)
+        run: |
+          mapfile -d '' -t scripts < <(git ls-files -z -- '*.sh')
+          (( ${#scripts[@]} > 0 ))
+          for script in "${scripts[@]}"; do
+            printf 'bash -n %s\n' "$script"
+            bash -n "$script"
+          done
+          shellcheck --version
+          shellcheck --severity=error "${scripts[@]}"
+      - name: Validate all workflows with actionlint 1.7.12
+        env:
+          ACTIONLINT_VERSION: '1.7.12'
+          ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+        run: |
+          tool_dir=$(mktemp -d)
+          trap 'rm -rf "$tool_dir"' EXIT
+          curl -fLsS --retry 3 --connect-timeout 15 --max-time 120 \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            -o "$tool_dir/actionlint.tar.gz"
+          printf '%s  %s\n' "$ACTIONLINT_SHA256" "$tool_dir/actionlint.tar.gz" | sha256sum --check --status
+          tar -xzf "$tool_dir/actionlint.tar.gz" -C "$tool_dir" actionlint
+          mapfile -d '' -t workflows < <(git ls-files -z -- '.github/workflows/*.yml' '.github/workflows/*.yaml')
+          (( ${#workflows[@]} > 0 ))
+          "$tool_dir/actionlint" -version
+          "$tool_dir/actionlint" "${workflows[@]}"
+      - name: Python syntax and test inventory
+        run: |
+          mapfile -d '' -t files < <(git ls-files -z -- '*.py')
+          python3 -m py_compile "${files[@]}"
+          python3 tests/run_ci.py --check-completeness
+      - name: Regression tests and Fresh prerequisites
+        env:
+          NGINX_BIN: /usr/sbin/nginx
+        run: bash tests/ci_suites.sh fast
+
+  xhttp:
+    name: Stack XHTTP and security
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - name: Install test dependencies
+        run: |
+          . tests/ci_retry.sh
+          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography python3-yaml python3-aioquic tar gzip iproute2 qemu-user
+      - name: Transport, security and real Xray integration (parallel)
+        env:
+          NGINX_BIN: /usr/sbin/nginx
+        run: bash tests/ci_suites.sh xhttp
+
+  backup:
+    name: Stack Backup and restore
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - name: Install test dependencies
+        run: |
+          . tests/ci_retry.sh
+          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography tar gzip
+      - name: Backup and restore regression tests
+        env:
+          NGINX_BIN: /usr/sbin/nginx
+        run: bash tests/ci_suites.sh root
+
+  services:
+    name: Real services (${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - *checkout
+      - name: Install explicit service test dependencies
+        run: |
+          . tests/ci_retry.sh
+          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography apache2-utils iproute2 qemu-user tar gzip sudo
+      - name: Real AGH, HTTP-01 renewal and private Restore
+        env:
+          NGINX_BIN: /usr/sbin/nginx
+        run: python3 tests/run_ci.py --suite services
+      - name: Real Vision/client API and embedded AmneziaWG TCP/UDP/restart
+        env:
+          NGINX_BIN: /usr/sbin/nginx
+          PYTHONPATH: tests
+        run: |
+          python3 -m unittest -v \
+            test_real_integration.RealIntegration.test_vision_and_initial_client_official_api \
+            test_real_integration.RealIntegration.test_vision_deploy_hook_waits_for_delayed_xray \
+            test_real_integration.RealIntegration.test_amneziawg_tcp_udp_and_panel_restart
+
+  debian-native-api:
+    name: Native Vision and client API (debian-13)
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - name: Build Debian 13 native service environment
+        run: |
+          . tests/ci_retry.sh
+          ci_retry docker build --build-arg DISTRO=debian:13 -t xui-debian -f tests/systemd/Dockerfile .
+      - name: Native protocol/API integration with private nonroot state
+        run: |
+          docker run --rm --user 1000:1000 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+            -e PYTHONPATH=tests -w /repo xui-debian python3 -m unittest -v \
+            test_real_integration.RealIntegration.test_vision_and_initial_client_official_api \
+            test_real_integration.RealIntegration.test_vision_deploy_hook_waits_for_delayed_xray \
+            test_real_integration.RealIntegration.test_amneziawg_tcp_udp_and_panel_restart
+
+  security-systemd:
+    name: Security systemd (${{ matrix.distro }})
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ['ubuntu:24.04', 'ubuntu:26.04', 'debian:13']
+    steps:
+      - *checkout
+      - name: Build isolated systemd root filesystem and QEMU tools
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: |
+          . tests/ci_retry.sh
+          ca=(--secret "id=proxy_ca,src=/etc/ssl/certs/ca-certificates.crt")
+          if [[ "$DISTRO" == debian:13 ]]; then
+            ci_retry docker build --build-arg "DISTRO=$DISTRO" --build-arg MINIMAL_DNS=1 -t xui-systemd-root -f tests/systemd/Dockerfile .
+          else
+            docker build "${ca[@]}" --build-arg "DISTRO=$DISTRO" --build-arg MINIMAL_DNS=1 -t xui-systemd-root -f tests/systemd/Dockerfile .
+          fi
+          docker build "${ca[@]}" -t xui-systemd-tools -f tests/systemd/tools.Dockerfile .
+      - name: Real APT upgrade and console MTR installation (disposable container)
+        run: |
+          docker run --rm \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+            -e XUI_APT_TEST=container xui-systemd-root bash /repo/tests/apt_packages.sh /repo
+      - name: Native sshd, timers, authenticated TLS DNS and rollback inside VM
+        run: |
+          vm_directory=$(mktemp -d)
+          container_id=$(docker create xui-systemd-root)
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; sudo rm -rf "$vm_directory"' EXIT
+          docker export "$container_id" -o "$vm_directory/rootfs.tar"
+          docker run --rm --network none --device=/dev/kvm \
+            --mount "type=bind,src=$vm_directory,dst=/work" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+            xui-systemd-tools bash /repo/tests/systemd/boot.sh
+
+  positive:
+    name: Fresh positive scenarios (ubuntu-26.04)
+    needs: [scope, fast]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - name: Linked fresh installation, recovery and native AdGuard Home update
+        env:
+          XUI_FRESH_GROUP: positive
+        run: bash tests/fresh/run.sh
+
+  agh:
+    name: Fresh legacy recovery (ubuntu-26.04)
+    needs: [scope, fast]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - name: Restore and recovery from interrupted legacy operations
+        env:
+          XUI_FRESH_GROUP: agh
+        run: bash tests/fresh/run.sh
+
+  negative:
+    name: Fresh negative scenarios (ubuntu-26.04)
+    needs: [scope, fast]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - name: Clean-disk dependency failure and DoT outage with real consumers
+        env:
+          XUI_FRESH_GROUP: negative
+        run: bash tests/fresh/run.sh
+
+  debian:
+    name: Fresh compatibility (debian-13)
+    needs: [scope, fast]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - name: Debian Installation, Backup, Restore and cold boots
+        env:
+          XUI_FRESH_GROUP: debian
+        run: bash tests/fresh/run.sh
+
+  fresh:
+    name: Full fresh installer (ubuntu-26.04)
+    needs: [scope, fast, positive, agh, negative, debian]
+    if: always()
+    runs-on: ubuntu-26.04
+    steps: &verify
+      - name: Reject workflow cancellation
+        if: cancelled()
+        run: exit 1
+      - name: Require every result for the selected mode and revision
+        env:
+          JOBS: ${{ toJSON(needs) }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FAST_ALLOWED: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+        run: |
+          python3 - <<'PYRESULT'
+          import json, os, sys
+
+          def verify(jobs, sha, fast_allowed):
+              scope = jobs['scope']['outputs']
+              mode = scope.get('mode')
+              if scope.get('sha') != sha:
+                  return f'Scope did not verify the event revision {sha}'
+              if mode not in ('docs-only', 'fast', 'full'):
+                  return f'Invalid CI mode: {mode!r}'
+              if mode == 'fast' and not fast_allowed:
+                  return 'Fast cannot satisfy a ready PR or manual run'
+              for name, job in jobs.items():
+                  required = (name in ('scope', 'fresh') or mode == 'full'
+                              or (name == 'fast' and mode == 'fast'))
+                  expected = 'success' if required else 'skipped'
+                  actual = job['result']
+                  if actual != expected:
+                      return f'{name}: expected {expected}, got {actual}'
+
+          jobs = json.loads(os.environ['JOBS'])
+          sha = os.environ['SHA']
+          error = verify(jobs, sha, os.environ['FAST_ALLOWED'] == 'true')
+          mode = jobs['scope']['outputs'].get('mode')
+          if error:
+              message = 'FAIL: ' + error
+          elif os.environ['GITHUB_JOB'] == 'result':
+              message = f'CI PASS · {mode} · {sha}'
+          elif mode == 'docs-only':
+              message = 'DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.'
+          elif mode == 'fast':
+              message = 'FAST: Full Fresh E2E not executed. Fast regressions passed.'
+          else:
+              message = 'Full Fresh E2E: PASS. All four groups completed.'
+          print(message)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              out.write(message+'\n')
+          sys.exit(1 if error else 0)
+          PYRESULT
+
+  result:
+    # Only a ready PR can publish the protected context, even on the same SHA.
+    name: >-
+      ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.draft) == 'false' && 'CI (ready)' ||
+          github.event_name == 'pull_request' && 'CI (draft)' ||
+          github.event_name == 'push' && 'CI (main)' || 'CI (manual)' }}
+    needs: [scope, fast, xhttp, backup, services, debian-native-api, security-systemd, fresh]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps: *verify

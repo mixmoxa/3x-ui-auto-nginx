@@ -4,7 +4,12 @@
 
 `main` is the maintained production line. Create `feat/*`, `fix/*`, `docs/*` or `chore/*` branches and open pull requests against `main`. Upstream is a reference source; do not automatically synchronize it.
 
-Create all new PRs as **Draft**. Unless the task requires keeping the PR in Draft, the agent may mark its own PR **Ready for review** when implementation is complete, the final commit is pushed, necessary local checks pass, and no further changes are planned. Hosted CI may still be running. Switching Draft to Ready does not start a new Full Fresh run. If another commit is needed, push it; no Draft round-trip is required.
+Create all new PRs as **Draft**. Unless the task requires keeping the PR in
+Draft, the agent may mark its own PR **Ready for review** after pushing the
+final commit, completing the [local checks](#local-loop-on-prepared-wsl-hosts)
+and confirming that auto-merge is off. The transition starts a new validation
+on the same SHA. Every subsequent push to a ready PR starts a new validation
+on the new HEAD. No Draft round-trip is required.
 
 Task completion follows the agreed criteria. If the task requires successful hosted CI, wait for those results on the final HEAD before reporting completion. Merge requires explicit owner permission. Review readiness authorizes no tags or releases, Prepare Release dispatch, publication, Settings/Rulesets changes or VPS operations.
 
@@ -12,14 +17,33 @@ Review product wording with the maintainer in Russian (`README.md`) first, then 
 
 ## Required checks
 
-The repository Rulesets on GitHub define the required checks for the final HEAD.
-Changes to tests or workflows require full hosted CI. Eligible changes use
-[documentation-only CI](#documentation-only-ci).
+The active GitHub Ruleset defines the required checks. **AUTO NGINX CI**
+(`.github/workflows/ci.yml`) uses read-only permissions, full history and
+the exact event head. Every PR to `main` runs the [identity check](#public-git-metadata).
+`tests/ci_scope.py` selects the mode once using the event and the entire Git diff.
 
-The ordinary checks retain their unique names and run for pushes to `main`,
-pull requests targeting `main`, and manual `workflow_dispatch`. Full Fresh runs
-on `opened`, `reopened` and `synchronize` (every push) for a PR targeting `main`, Draft included; switching Draft to Ready does not start a new run. These PR validation workflows
-have read-only repository permissions and no repository-secret dependency.
+| Event | Internal code changes | Verified internal [docs-only](#documentation-only-ci) | Final check |
+| --- | --- | --- | --- |
+| Draft PR opened, reopened or updated | Fast | Smoke | `CI (draft)` |
+| Ready PR opened, reopened, marked ready or updated | Full | Smoke | `CI (ready)` |
+| Push to protected main | Fast | Smoke | `CI (main)` |
+| Manual dispatch | Full | Full | `CI (manual)` |
+
+Forks, missing PR metadata and uncertain scope require Full. Internal Draft
+changes to workflows, tests, the installer and executable scripts follow the
+same rule as other code. Fast checks whitespace, Bash and Python syntax,
+ShellCheck, actionlint, the test registry and targeted nonroot and root
+regressions. These include deterministic rendering and validation of all six
+cover templates. Full adds exhaustive variants, complete suites, the native
+and systemd matrix and all four Fresh groups. A documentation-only run skips
+Fast and the heavy jobs. The site build and Canary keep independent triggers.
+
+Only a ready PR produces **CI (ready)**. The final check verifies the scope
+checkout SHA and the expected results for that mode, including the Fresh
+aggregate. Failure, cancellation or an unexpected skip blocks success. Fast
+cannot satisfy a ready PR. Require a successful ready check on the final HEAD
+before merging. Measure elapsed time from run creation to the event-specific
+final result. The four-minute Draft target is informational.
 
 Auto rerun makes at most one automatic retry of failed jobs for a push to
 `main` or a scheduled Upstream Canary run. The job summary records the
@@ -27,17 +51,84 @@ decision and the failed jobs. PR runs receive no automatic retries.
 For a confirmed temporary infrastructure failure, rerun only the failed jobs
 on the current PR head SHA. Fix a reproducible defect before running it again.
 
-Choose local checks in proportion to the changed behavior, affected contracts and
-specific risks. Run broader local suites or Full Fresh locally when justified or
-required by the contract. Repeat a passed check only when the candidate or a relevant
-dependency changes, the contract requires it, or a specific concern puts the result
-in doubt.
+### Local loop on prepared WSL hosts
 
-To reproduce the full suites when needed, use a disposable Ubuntu 24.04 test environment:
+Use the same commands from the worktree root on either prepared host, as the
+ordinary developer account. Keep the existing `auto-nginx-local-ci:24.04` image
+and shared download cache. Verify the branch, HEAD and current remote main
+before testing. Reassess the diff if main moved.
+
+1. Reproduce defects with exact IDs before push, apply the fix and run the
+   same IDs again. For example, run
+   `~/.local/bin/auto-nginx-ci nonroot --test test_ci_scope.CIScope.test_draft_and_ready_routes_on_the_same_head`.
+   Use `~/.local/bin/auto-nginx-ci --mount-ns root --test test_client_restore.ClientRestoreNginx`
+   for a fixture requiring private bind mounts.
+2. Check the diff, syntax, committed range and identities, then push the
+   working branch. Confirm the Draft result on the pushed SHA.
+3. Before Ready, run the complete affected suites using the commands below.
+   Avoid repeating passed suites on an unchanged candidate. Run ManagerBackup
+   after the other root shards. If local [Fresh](#full-fresh-installation-acceptance)
+   is needed, use the pushed SHA and a clean tree with usable KVM. Installation
+   runs exclusively in disposable guests.
+4. If an environment lacks a prerequisite, require equivalent hosted coverage
+   on **that SHA**. Use Full dispatch when the PR mode would omit the check.
+   Investigate test failures before treating them as an environment issue.
+
+```bash
+git status -sb
+git rev-parse HEAD
+git ls-remote origin refs/heads/main
+git diff --check
+git diff --cached --check
+git diff --check origin/main...HEAD
+mapfile -d '' -t scripts < <(git ls-files -z -- '*.sh')
+for script in "${scripts[@]}"; do bash -n "$script" || exit 1; done
+shellcheck --severity=error "${scripts[@]}"
+~/.local/bin/actionlint-1.7.12
+python3 tests/run_ci.py --check-completeness
+```
+
+| Coverage | Command |
+| --- | --- |
+| Fast regression selection | `bash tests/ci_suites.sh fast` |
+| Nonroot only | `~/.local/bin/auto-nginx-ci nonroot` |
+| Integration shards only | `bash tests/ci_suites.sh integration` |
+| Nonroot and all integration shards together | `bash tests/ci_suites.sh xhttp` |
+| All root shards, then exclusive ManagerBackup | `bash tests/ci_suites.sh root` |
+| Native services, including signed AGH checks requiring gpg and gpgv | `~/.local/bin/auto-nginx-ci services` |
+
+`tests/ci_suites.sh` shares shard scheduling with hosted CI. Locally it uses
+the existing Docker runner, enabling `--mount-ns` only for root shard four
+(ClientRestoreNginx and Domains). Keep the host umask unchanged.
+
+#### Updating another prepared WSL host
+
+Use the same project Dockerfile and entrypoint under `~/.local/share/auto-nginx-ci`
+and the existing launcher under `~/.local/bin`. Keep a copy of the previous
+Dockerfile before updating its package list. Include `gpg` for the trusted
+key fingerprint, `gpgv` for signature verification and `python3-yaml` for
+workflow structure tests. Keep these packages inside the image. With local
+runs stopped, save the current image under an unused rollback tag and rebuild.
+
+```bash
+docker image tag auto-nginx-local-ci:24.04 auto-nginx-local-ci:24.04-before-f01
+docker build --pull=false -t auto-nginx-local-ci:24.04 ~/.local/share/auto-nginx-ci
+~/.local/bin/auto-nginx-ci services --test test_real_services.RealServices.test_health_checks_preserve_restricted_clientid_access
+~/.local/bin/auto-nginx-ci services
+```
+
+Expect the ClientID test and all services tests to pass. To roll back, restore
+the saved Dockerfile and run
+`docker image tag auto-nginx-local-ci:24.04-before-f01 auto-nginx-local-ci:24.04`.
+Keep the shared download cache.
+
+#### Disposable Ubuntu 24.04 test environment
+
+To reproduce the full suites separately, use a disposable Ubuntu 24.04 environment.
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography tar gzip shellcheck iproute2 apache2-utils
+sudo apt-get install -y --no-install-recommends nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography tar gzip shellcheck iproute2 apache2-utils python3-aioquic qemu-user gpg gpgv python3-yaml
 mapfile -d '' -t scripts < <(git ls-files -z -- '*.sh')
 for script in "${scripts[@]}"; do bash -n "$script"; done
 shellcheck --severity=error "${scripts[@]}"
@@ -66,7 +157,7 @@ python3 tests/run_ci.py --suite nonroot \
 ```
 
 The hosted Backup/Restore job runs four root-test shards concurrently, then
-runs the 14 `ManagerBackup` peer-lock tests exclusively. `--suite root --root-shard N`
+runs the `ManagerBackup` peer-lock tests exclusively. `--suite root --root-shard N`
 (N = 1..5) splits `PersonalBackup` between two shards, assigns `AuditRecovery`
 to the third, and the other non-lock root tests to the fourth; shard five
 isolates `ManagerBackup`. The canonical collector includes new methods, and any
@@ -90,7 +181,7 @@ run the same test GREEN, then run the necessary regression checks. Add tests for
 material uncovered scenarios and reuse adequate existing coverage. Do not weaken
 assertions, skip required checks or use retries to mask reproducible defects.
 
-Fast regression (`nonroot`/`root`) uses fixtures, fault injection and negative paths. Real integration uses nginx, pinned/checksummed Xray from the verified 3x-ui baseline, the real private-state x-ui subscription backend and Mihomo. The integration suite downloads verified official binaries automatically; there are no silent missing-binary skips or repository secrets. For offline runs, `INTEGRATION_ARTIFACTS` may point to downloaded `x-ui.tar.gz`, `x-ui.sha256` and `mihomo.gz`, plus each `x-ui-linux-armv5/armv6/armv7.tar.gz` archive and its `.sha256` sidecar for the verified-baseline ARM checks; the same hash verification remains mandatory. All listeners and state stay local/temporary, and child processes have bounded cleanup. Most GitHub jobs have 25-minute deadlines; the full fresh-install Ubuntu 26.04 job has a 60-minute deadline, including three Change Domains operations with full Backup v3.
+Regression testing (`nonroot`/`root`) uses fixtures, fault injection and negative paths. Real integration uses nginx, pinned/checksummed Xray from the verified 3x-ui baseline, the real private-state x-ui subscription backend and Mihomo. The integration suite downloads verified official binaries automatically; there are no silent missing-binary skips or repository secrets. For offline runs, `INTEGRATION_ARTIFACTS` may point to downloaded `x-ui.tar.gz`, `x-ui.sha256` and `mihomo.gz`, plus each `x-ui-linux-armv5/armv6/armv7.tar.gz` archive and its `.sha256` sidecar for the verified-baseline ARM checks; the same hash verification remains mandatory. All listeners and state stay local/temporary, and child processes have bounded cleanup. Most GitHub jobs have 25-minute deadlines; the full fresh-install Ubuntu 26.04 job has a 60-minute deadline, including three Change Domains operations with full Backup v3.
 
 Real services (`services`) runs on native `ubuntu-24.04` and `ubuntu-26.04` hosted runners. The existing service fixtures cover historical official AdGuard Home v0.107.79 and loopback DNS, nginx TLS DoH/admin, and Certbot HTTP-01 issuance/renewal against pinned Pebble v2.10.1 with validation enabled and local DNS. No public DNS, Let's Encrypt or secrets are used. Both native jobs also run the pinned official panel’s embedded AmneziaWG TCP/UDP, client export, restart and cryptographic-negative test; no kernel module or external VPN server is installed. `SERVICES_ARTIFACTS` can supply `agh.tar.gz`, `agh80.tar.gz`, `agh101.tar.gz` and `pebble.tar.gz` offline; the pinned hashes are still checked before execution. The same service suite also performs real `.79 → .80` and `.79 → 1.0.1` native updater/re-exec through nginx, retaining DNS, DoH, administrator access, ClientID, rewrite, data and the official signature file. Its TLS index fixture only controls the upstream announcement/download boundary; this process-level test does not claim native systemd recovery. Full Fresh separately exercises the historical released helpers, enablement, old-archive Restore, the actual systemd updater and signed `1.0.1` Backup/Restore/Change Domains in the existing guest.
 
@@ -114,7 +205,7 @@ The private Backup v3 fixture restores real files and runs the verified AGH bina
 The v2 integration case starts official 3x-ui v3.9.0 with its real client API, CSRF session, native RAW/JSON subscriptions and embedded Xray 26.9.30. It verifies REALITY/XHTTP/Hysteria2/Vision/AWG attachments and per-inbound credentials, then connects through Vision with Xray and Mihomo. HTTPS fallback, PROXY source IP, wrong UUID/SNI/ALPN/trust, closed administrative paths, restart and certificate replacement are real network checks. Certbot/Pebble separately issues and renews three webroot lineages; CI does not claim this is a complete public ACME/systemd/Xray deployment.
 The same Vision/API case and native AWG transfer case run in both Ubuntu service jobs and a normal Debian 13 container. Canonical suite privilege checks remain unchanged; these selected cross-distro cases use private nonroot state.
 
-`stack-services.yml` also runs the canonical `systemd` suite against Ubuntu 24.04, Ubuntu 26.04 and Debian 13 userspace inside QEMU KVM. Docker exports each root filesystem; an ordinary container boots it with the tools image's Ubuntu kernel. No privileged Docker, host cgroups, outside network or paid infrastructure is used. Native Fail2ban/sshd, APT configuration/timers and resolved are exercised. Generated test CA and local authenticated TLS DNS endpoints provide actual TLS traffic, with packet capture excluding plaintext fallback. This tests native distro userspace with a common CI kernel, not each distro's production kernel or cloud network.
+Full CI also runs the canonical `systemd` suite against Ubuntu 24.04, Ubuntu 26.04 and Debian 13 userspace inside QEMU KVM. Docker exports each root filesystem; an ordinary container boots it with the tools image's Ubuntu kernel. No privileged Docker, host cgroups, outside network or paid infrastructure is used. Native Fail2ban/sshd, APT configuration/timers and resolved are exercised. Generated test CA and local authenticated TLS DNS endpoints provide actual TLS traffic, with packet capture excluding plaintext fallback. This tests native distro userspace with a common CI kernel, not each distro's production kernel or cloud network.
 
 VM acceptance requires at least four available CPUs and usable KVM. The shared
 preflight opens `/dev/kvm`, checks its API and creates a VM; every QEMU boot uses
@@ -144,10 +235,9 @@ Do not run `x-ui-latest.sh` to test syntax: it removes an existing installation.
 
 ## Full fresh installation acceptance
 
-`fresh-acceptance.yml` runs `bash tests/fresh/run.sh` (Docker, Python 3, Git and
-passwordless sudo required) when a PR targeting `main` is opened, reopened, or updated by a push
-(Draft PRs included); switching Draft to Ready does not start a new run. It checks out the exact event's PR head SHA with full history.
-There is no branch-push or manual-dispatch trigger. A newer launch cancels an older running Full Fresh job for the same PR.
+Full CI runs `bash tests/fresh/run.sh` (Docker, Python 3, Git and passwordless
+sudo required) on the exact event SHA. A newer PR run cancels the older run for
+that PR. Changing Draft to Ready triggers Full for code on the same SHA.
 
 `tests/fresh/run.sh` selects a scenario group through `XUI_FRESH_GROUP`:
 `positive` (installation, consumers, cold boot, Change Domains, Restore and native AdGuard Home update),
@@ -172,14 +262,12 @@ cached. To refresh base images and invalidate the affected entries, stop local
 Fresh runs and run `docker pull ubuntu:24.04`, `docker pull ubuntu:26.04` and
 `docker pull debian:13` as appropriate. The next run rebuilds entries whose base
 image changed; old entries may be removed after all runs have stopped.
-The scope job gates all four independent scenario jobs. For full CI it runs
-shell and Fresh Python syntax checks, selected non-root infrastructure
-fixtures, the real Change Domains helper generator and one private root
-Restore fixture for cutover snapshots. Only `python3-configobj` and
-`python3-cryptography` are installed for this step. If any gate step fails,
-the four VM jobs are skipped and the `Full fresh installer (ubuntu-26.04)`
-aggregate fails. After the gate passes, all four groups must succeed.
-Verified docs-only changes use the documentation smoke with four skipped groups.
+
+Fast gates the four independent VM jobs. It includes the Fresh infrastructure
+fixtures, generated Change Domains helper and private Restore cutover snapshot
+test. If this gate fails, the VM jobs are skipped and both the Fresh aggregate
+and CI fail. Full requires all four groups to succeed. Docs-only and Fast
+require all four to be skipped and explicitly report the omission.
 
 The shared harness boots a minimal disk-based VM
 under QEMU KVM with 4 vCPU/4 GiB RAM, runs the unmodified installer `main()` with
@@ -215,27 +303,25 @@ coverage and all systemd jobs remain unchanged.
 
 ### Hosted acceptance
 
-New commits after a PASS start a new Full Fresh run automatically. A base update required by strict protection
-also needs fresh acceptance for the resulting revision. Do not merge until the final SHA has
-a real Full Fresh PASS for code changes or a verified documentation-only smoke.
-Never label the documentation exception as Full Fresh PASS.
+Each new ready PR head, including a strict base update, needs its own successful
+`CI (ready)`. Verify the selected mode on the final SHA. Only Full with four successful
+groups establishes Full Fresh acceptance. Task-specific and pre-release
+acceptance requirements still apply.
 
 ## Documentation-only CI
 
-Every ordinary job and the final-stage check run `tests/ci_scope.py` after exact
-checkout with full history. A nonempty, reliable Git diff may use the lightweight
+The scope job runs `tests/ci_scope.py` once after checkout with full history.
+A nonempty, reliable Git diff may use the documentation-only
 mode only for the eight listed root README files, `AGENTS.md`, `CLAUDE.md`,
 `CONTRIBUTING.md`, Markdown under `docs/`, Markdown, PNG and CSS under
 `docs-site/`, Markdown under `docs-site-en/`, `docs-site-en/nav.toml`,
 `docs-site-overrides/main.html`, `docs-site/google8b3bf29f3d844127.html`, PNG images
 under `assets/support/`, and the root `zensical.toml`.
-Workflows, code (including the site build/check scripts), tests, unknown paths/types
-(including other HTML, TOML, JS and SVG files), nonregular
-or executable files, renames/copies, and diffs containing any such change
-require full CI. A PR uses the merge-base of the event base/head; main pushes use
-before/head across the entire change. Invalid or unavailable revisions fall back to full CI;
-manual dispatch always runs full CI. Branch names, labels and commit messages do
-not classify it.
+Code, tests, unknown file types, executable files, symlinks, renames and copies
+are ineligible for docs-only. PRs use the event base/head merge-base and compare
+repository IDs. Main pushes use before/head across the entire change. Unreliable
+diffs and manual dispatch select Full. Branch names, labels and commit messages
+do not classify a diff.
 
 The stdlib-only smoke validates changed regular paths, UTF-8, the PNG signature
 and a 16 MiB size limit, local file/image references within the checkout, and diff whitespace.
@@ -245,9 +331,8 @@ English Markdown references to shared `assets/` and `stylesheets/` resolve again
 The Jinja template receives UTF-8 and whitespace checks; its generated links are
 validated by the separate strict bilingual site build rather than as source paths.
 The smoke does not contact external sites or enforce Markdown style. Corrupt documents
-fail the job. The ordinary jobs and final-stage check still run the scope/smoke
-step and report what ran. In docs-only mode they skip APT installs, binary
-downloads, test suites, Docker and QEMU.
+fail the scope job and CI. Docs-only skips APT installs, binary downloads,
+test suites, Docker and QEMU in the validation workflow.
 
 The separate `Documentation website` workflow runs `python tools/build_docs.py`
 on PRs targeting `main` and on pushes to `main`, independently of the docs-only
@@ -273,12 +358,10 @@ the source in **Settings → Pages** and set the repository Actions variable
 for the first deployment. Later pushes to `main` publish automatically while the
 variable is `true`.
 
-The protected check names stay unchanged. A verified
-documentation-only final check states exactly:
+A verified docs-only Fresh check reports
 `DOCS-ONLY: Full Fresh E2E not executed; documentation scope verified.`
-Production and code changes execute all four Full Fresh groups.
-The owner must confirm hosted docs-only behavior with a separately authorized PR
-after merge; synthetic Git-history tests do not prove GitHub merge enforcement.
+Confirm hosted docs-only behavior with a separately authorized PR after merge.
+Synthetic histories exercise the classifier independently of branch protection.
 
 Ordinary workflow concurrency cancels superseded runs only for the same PR and
 workflow. Main pushes and dispatches have independent run-ID groups; Canary and
@@ -358,7 +441,7 @@ Keep `Co-Authored-By`, `Claude-Session` and `Generated with` lines out of public
 commit messages and PR text. Remove any such lines added by the platform and
 re-read the PR description after creating it.
 
-The existing XHTTP job checks only commits introduced by a PR: head reachable
+The scope job checks only commits introduced by a PR: head reachable
 commits excluding everything reachable from the actual event base. Historical
 identities are preserved. Other supported identities are exact public GitHub
 login/noreply pairs (optional positive numeric ID prefix), conventional `[bot]`
@@ -405,7 +488,15 @@ the tag stays with the file when `XUI_AUTO_REF` changes the selected source.
 Source verification compares the script against the selected commit with just
 the two canonical metadata values normalized.
 
-Normal owner procedure after merge — no local SHA selection, tag commands, Python invocation or manual asset upload is needed:
+Before release preparation, run **Actions → AUTO NGINX CI → Run workflow**
+on **main**. This read-only dispatch runs Full including Fresh and creates no
+release or tag. Compare the run SHA with current protected main, require
+**CI (manual)** and all Full jobs to succeed, and complete the agreed live
+acceptance. If main moves, repeat acceptance on the new SHA. The automatic
+push result alone is insufficient. The same workflow accepts a working branch
+for manual Full testing.
+
+After acceptance and explicit owner authorization, follow these steps.
 
 1. Open **Actions → Prepare Release → Run workflow**, select **main**, and enter the new stable project version, for example `v2.1.5`.
 2. On success, open the **Draft Release** link in the job summary. The summary records the exact source SHA; the workflow has built and downloaded both attachments and verified their bytes, SHA-256, Bash syntax, tag and source-ref contract.

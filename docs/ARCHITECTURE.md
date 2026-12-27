@@ -111,7 +111,32 @@ Panel credentials, client UUIDs/passwords/keys, API sessions/tokens, subscriptio
 
 ## CI
 
-`tests/run_ci.py` has an explicit registry of TestCase classes (check with `--check-completeness`). Suites: `nonroot`, `root` (private Backup/ownership/recovery fixtures), `integration` (real pinned x-ui/Xray/nginx/Mihomo), `services` (real AGH/DNS/DoH, Certbot/Pebble), `systemd` (root inside a disposable QEMU guest). Required job names: `Stack XHTTP and security`, `Stack Backup and restore`, `Real services (ubuntu-24.04)`, `Real services (ubuntu-26.04)`, `Full fresh installer (ubuntu-26.04)`. `tests/ci_scope.py` limits the lightweight docs-only mode to the allowlisted regular documentation files described in [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-only-ci); everything else runs full CI. Upstream Canary is daily/manual and non-required; integration PASS is not full installer acceptance (public DNS/Let's Encrypt, provider UFW, full reboot and whole-system recovery need live acceptance). Details: [CONTRIBUTING.md](../CONTRIBUTING.md); history of acceptance boundaries: [V2_AUDIT.md](V2_AUDIT.md).
+`tests/run_ci.py` registers every TestCase once and validates the inventory
+with `--check-completeness`. The `nonroot` and `root` suites cover regressions,
+including private Backup, ownership and recovery fixtures. The `integration`
+suite uses real pinned x-ui, Xray, nginx and Mihomo. The `services` suite
+exercises AGH, DNS, DoH and Certbot with Pebble. The `systemd` suite runs as
+root inside a disposable QEMU guest.
+
+The read-only `AUTO NGINX CI` workflow checks the exact event SHA and runs Git
+identity validation on every PR. `tests/ci_scope.py` selects Fast for internal
+Draft code and protected main pushes. Ready PR code runs Full on transition,
+open, reopen and each new HEAD. Verified internal documentation changes use
+the [smoke check](../CONTRIBUTING.md#documentation-only-ci) at either stage
+and on main. Forks, uncertainty and manual dispatch require Full. Full includes
+native services, systemd and four KVM Fresh groups with GitHub delivery.
+`tests/ci_suites.sh` shares regression selection and parallel scheduling with
+local Docker while keeping ManagerBackup exclusive.
+
+The final job validates the checkout SHA and the results required for the
+selected mode. Only a ready PR produces `CI (ready)`. Draft, main and manual
+runs have [distinct check names](../CONTRIBUTING.md#required-checks).
+Before release, run manual Full on the exact protected main SHA.
+
+Upstream Canary runs daily or manually and is optional. Public DNS and
+Let's Encrypt, provider firewall policy, full reboot and whole-system recovery
+require [live acceptance](../CONTRIBUTING.md#acceptance-levels). See the
+[history of acceptance boundaries](V2_AUDIT.md).
 
 ## VPM and historical recovery
 
