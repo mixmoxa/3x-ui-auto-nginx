@@ -142,11 +142,15 @@ hide:
     </details>
     <details name="vpm-tour" open>
       <summary>Приложения</summary>
-      <p>Выбери 3X-UI или XRAY. Telegram Proxy и AdGuard Home можно добавить в любом порядке.</p>
+      <p>Установи 3X-UI или XRAY. Telegram Proxy и AdGuard Home работают и отдельно.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Telegram Proxy</summary>
+      <p>Выдай каждому свою ссылку, задай лимиты и смотри расход трафика. <a href="premium/index.md#telegram">Попробовать в демо →</a></p>
     </details>
     <details name="vpm-tour">
       <summary>Центр обновлений</summary>
-      <p>Сравни версии и выбери, что обновить. Сам VPM обновляется без перезапуска приложений.</p>
+      <p>Обновляй компоненты, правила Nginx и даже сайты без переустановки. Сам VPM обновляется без перезапуска приложений.</p>
     </details>
     <details name="vpm-tour">
       <summary>Резервная копия</summary>

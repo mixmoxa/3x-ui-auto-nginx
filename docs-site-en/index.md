@@ -142,11 +142,15 @@ Both projects are free. [Compare their features and choose the right one for you
     </details>
     <details name="vpm-tour" open>
       <summary>Apps</summary>
-      <p>Choose 3X-UI or XRAY. Add Telegram Proxy and AdGuard Home in either order.</p>
+      <p>Choose 3X-UI or XRAY. Telegram Proxy and AdGuard Home can also run on their own.</p>
+    </details>
+    <details name="vpm-tour">
+      <summary>Telegram Proxy</summary>
+      <p>Share individual links, set limits, and track usage per client. <a href="premium/index.md#telegram">Try the demo →</a></p>
     </details>
     <details name="vpm-tour">
       <summary>Update center</summary>
-      <p>Compare versions and choose what to update. Updating VPM leaves your apps running.</p>
+      <p>Refresh components, Nginx rules, and even websites without reinstalling. Apps stay up when VPM itself updates.</p>
     </details>
     <details name="vpm-tour">
       <summary>Backup</summary>

@@ -14,6 +14,8 @@ description: "Save a VPM backup, restore apps, or move them to another VPS. Lear
 
 **Full restore requires your own VPM 2.x backup.** It contains the installed apps, settings, clients, data, and certificates. Recent backups also include the inbound IPv6 mode. This is an app backup, not an OS image. VPM 1.x and free project archives cannot restore the full setup.
 
+The backup includes the current website files. For Telegram Proxy it also preserves profiles, keys, access settings, limits, and saved quota usage. After restoring, check the [client cards](telegram.md#clients). If the archive contains older sites, [update them without reinstalling](updates.md#sites).
+
 **The archive is unencrypted and contains secrets.** Store a copy off the VPS where only you can access it.
 
 ## Create and download a backup {#create}

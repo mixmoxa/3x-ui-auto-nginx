@@ -50,7 +50,7 @@ Open **[1] List clients** to verify the status. A deleted client disappears from
 
 ### Routing and updates
 
-A client uses the same identifier for both transports when both are installed. Keep links private. The starting policy for Russian IP addresses and domains is set during installation. Private address and BitTorrent restrictions apply in either mode. To route via a second server, see [Cascades](cascade.md). Use the [XRAY update](updates.md#xray) to maintain the core and geodata.
+A client uses the same identifier for both transports when both are installed. Keep links private. The starting policy for Russian IP addresses and domains is set during installation. Private address and BitTorrent restrictions apply in either mode. To route via a second server, see [Cascades](cascade.md). Use the [XRAY update](updates.md#xray) to maintain the core and geodata. You can also [replace sites](updates.md#sites) for all installed transports together.
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

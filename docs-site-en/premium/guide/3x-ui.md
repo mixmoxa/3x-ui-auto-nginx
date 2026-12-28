@@ -88,6 +88,8 @@ You can rename, enable, or disable connections and edit client quotas and routes
 2. **VPS terminal, root.** In `vpm` → **[1] 3X-UI**, select **Change domains**. Choose **Panel and subscription domain**, **REALITY domain**, or **Both domains**. Enter your unused names as prompted and review the summary. Avoid saving dashboard changes during the switch. Connections may briefly drop.
 3. **Browser and client apps.** Open the new full dashboard URL from the server details. Give clients their current subscription links and updated settings for manual connections, including AmneziaWG. Verify at least one connection with the new address before removing old DNS records.
 
+Changing a domain keeps the existing site. To refresh the design and content on both domains, check for [site updates](updates.md#sites). After upgrading to VPM 2.8, also check [Nginx configuration](updates.md#nginx).
+
 If the operation was interrupted, [return through VPM](troubleshooting.md#recovery).
 
 !!! note "Attribution and use of materials"

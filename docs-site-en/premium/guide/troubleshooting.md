@@ -39,11 +39,20 @@ VPM verifies the link to your public IPv4 address at sign-in. If the address cha
 2. **VPS terminal, root.** Open `vpm`, find the app, and read its status. If it shows **Stopped**, open the app and select its start action if you need the service and the item is available. **Service failed**, **Unknown status**, or **Needs attention** call for reading the reason VPM gives. If Telegram Proxy has no start action and its status does not recover, ask for help.
 3. After starting, look for **Running**, then try the full URL or client connection again. If startup fails or the problem remains, save the redacted message and [contact support](#support).
 
+## Telegram won't connect or limits are missing {#telegram}
+
+1. **On the VPS**, open `vpm` → **[3] Telegram Proxy**. If the service is stopped, you can still view clients and links. If it has failed, [contact support](#support). A working website alone does not confirm a working proxy.
+2. If just one person is affected, open **[2] Manage clients** and select their card. Check access and the remaining quota. If all IP slots are in use, close extra connections or [change the limit](telegram.md#limits). After rotating a key, send the [current link](telegram.md#connect).
+3. If **[5] Limits** is missing from the card, return to Telegram Proxy and check **[5] Stats and limits**. An older installation requires [a separate activation step](telegram.md#upgrade). If stats are enabled but unavailable, usage is unknown. You can still view links.
+4. **On the device**, select the correct proxy in Telegram and send a message to Saved Messages. If the issue persists, [report it](#support) without including the link or QR code.
+
 ## Expected update is missing {#updates}
 
 1. Open **[5] Update center** and select **Check for updates**. Compare the installed version with VPM's offer. For AdGuard Home, check whether VPM reached its release source.
 2. If **Nginx configuration** is absent, look for **Could not verify Nginx configuration**. Without that message, an absent item generally means there are no confirmed changes. See [how configuration applies](updates.md#nginx).
 3. If a check explicitly fails, a version shows **Version unverified**, or an update source is unavailable, check the app status. If the error persists, send it to [support](#support). Independent updates may still be available.
+
+To [replace sites](updates.md#sites), select the app even if its version hasn't changed. If the old page still appears after replacement, check for pending Nginx updates and reload the page without the browser cache.
 
 ## SSH dropped or VPM offers recovery {#recovery}
 

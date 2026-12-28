@@ -1,6 +1,6 @@
 ---
 title: "Update center"
-description: "Update VPM, apps, the Xray core, or Nginx settings separately and verify the result."
+description: "Update VPM, apps, proxy websites, and Nginx rules without reinstalling. Learn what to select in the Update center and how to check the result."
 ---
 
 # Update center {.vpm-guide}
@@ -8,6 +8,12 @@ description: "Update VPM, apps, the Xray core, or Nginx settings separately and 
 [VPM guide](index.md) · [Premium overview](../index.md)
 
 Connect to your VPS over SSH as root, run `vpm`, and open **[5] Update center**. For routine maintenance, check the Manager first, then return to the center and update apps one at a time as needed. Before changing apps, [save a backup](backup.md#create) and pick a time when a brief interruption is acceptable.
+
+**Moving from 2.7 to 2.8?** [Update Manager](#manager), then check the apps you use.
+
+- **Telegram Proxy.** [Personal links](telegram.md#clients) are ready to use. The old link stays with the Default client. Optionally [enable stats and limits](telegram.md#upgrade) in the proxy menu.
+- **3X-UI.** Apply [Nginx configuration](#nginx) if listed. The new rules disable directory listings for service assets. Subscription links stay valid. This change does not require a site replacement.
+- **Still using older websites on your domains?** [Review the available changes](#sites). You can keep your sites until you're ready.
 
 An arrow marks an app with a confirmed update. The banner at the top shows a Manager update. **Available** counts the Manager, one update per app, and any applicable Nginx configuration update. App numbers change. Select items by name. **Check for updates** refreshes the information. An upstream release can be available before VPM offers it in a verified bundle.
 
@@ -19,10 +25,22 @@ An arrow marks an app with a confirmed update. The banner at the top shows a Man
 
 If an older VPM 2.x version cannot verify access, open [VPM Assistant](https://t.me/VPManagerApp) and select **🚀 Install or update → 📋 Copy command**. Run the fresh command in the VPS terminal as root. If VPM requests a code, [get a new one](setup.md#activate) and confirm the offered update. You do not need to reinstall Ubuntu or the apps.
 
+## Websites on proxy domains {#sites}
+
+VPM creates websites during installation. A Manager update delivers new materials and leaves live sites in place. To replace them without reinstalling, select **the app itself**. Look for **Replace sites** in the summary even if the software version is unchanged.
+
+1. In **[5] Update center**, apply [Nginx configuration](#nginx) first if available. This lets browsers check for updated files on the next request. Starting with the app works too.
+2. Select **3X-UI**, **XRAY**, or **Telegram Proxy**. XRAY and Telegram Proxy must be running. Check the domains in the summary. VPM replaces both sites for 3X-UI, the sites for all installed XRAY transports, or the single site for Telegram Proxy.
+3. Read **the full summary**. Replacing the Telegram Proxy site also applies pending shared Nginx changes, including routes for other apps. If the list includes a software update, connections may briefly drop.
+4. On the final screen, **[1] Update** applies the entire list. Press **0** or Enter to postpone everything. When only sites change, VPM keeps settings and connections intact and skips software downloads and app restarts.
+5. After VPM reports success, open each listed domain over HTTPS without the dashboard path. Check the home page and one internal page. If the old design still appears, reload without the browser cache. Test your usual connection and return to the center. Completed changes disappear from the list.
+
+If Nginx configuration is still offered, apply it separately. You can leave the updated sites alone. [Restoring a backup](backup.md#restore) brings back the files in the archive, so older sites may be offered an update again.
+
 ## 3X-UI and its built-in Xray core {#panel}
 
 1. In the center, select **3X-UI**. You can also use **[1] 3X-UI** → **Update 3X-UI**. One action compares panel and core versions independently and offers upgrades for outdated components. A component newer than VPM's offer may remain in place while the other is updated.
-2. Read the summary. VPM may offer technical connection settings or a Clash template change even when versions match. An update can recreate a deleted standard connection in a disabled state, without its old clients or links. Avoid editing the dashboard during the operation. Confirm the changes you need and wait for the result.
+2. Read the summary. VPM may offer technical connection settings or a Clash template change even when versions match. An update can recreate a deleted standard connection in a disabled state, without its old clients or links. Avoid editing the dashboard during the operation. If you agree to all listed changes, confirm and wait for the result.
 3. Check the versions, sign in to the dashboard, refresh a subscription in your client app, and test a connection. If the panel was already stopped, start it from the 3X-UI menu when needed.
 
 VPM recommends this route. Supported native updates through the dashboard and `x-ui` SSH menu also work. If your panel is newer than VPM's offer, wait for a compatible release before using VPM to reconcile its technical settings.
@@ -33,7 +51,7 @@ Select **XRAY** in the center or **Update XRAY and geodata** in the app menu. Ge
 
 ## Telegram Proxy {#telegram}
 
-Select **Telegram Proxy** in the center or **Update Telegram Proxy** in the app menu. Review the Telemt version, confirm, and wait for completion. Check the proxy status in Telegram and send a message using the existing connection.
+With the proxy running, select **Telegram Proxy** in the center or open **[3] Telegram Proxy** → **[3] Update Telegram Proxy** from the main menu. Check the Telemt version and look for a [site replacement](#sites). Confirm the full list when ready. Afterward, check the proxy status in Telegram and send a message to Saved Messages using the existing connection.
 
 ## AdGuard Home {#adguard}
 

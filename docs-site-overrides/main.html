@@ -193,20 +193,67 @@ function setupPremium(root) {
   const modal = byId('demoModal')
   const expand = byId('expandDemo')
   const servers = byId('servers')
-  const fresh = i => ({apps: [i === 1, i === 2, !!i, !!i], update: !!i})
-  const profiles = [0, 1, 2].map(fresh)
+  const version = 'v2.8'
+  const sample = (id, key) => ({
+    id, key, enabled:true, connected:false, used:0, traffic:0, quota:0, ips:0
+  })
+  function fresh(i) {
+    const apps = [i === 1, i === 2, i !== 0, i === 1 || i === 2]
+    const clients = [sample(0, 1)]
+    if (apps[2]) {
+      Object.assign(clients[0], {connected:true, traffic:512})
+      clients.push({...sample(1, 2), connected:true, traffic:256, used:1, quota:2, ips:2})
+    }
+    return {apps, clients, nextKey:3, nginx:!!i, sites:apps.slice(0, 3)}
+  }
+  const profiles = [0, 1, 2, 3].map(fresh)
   let profile = 1
   let en = english
   const tr = (ru, us) => en ? us : ru
   const actions = new Map()
+  const clientName = (c, label) => [
+    label('Основной','Default'), label('Анна','Anna'), label('Планшет','Tablet'),
+    label('Макс','Max'), label('Ноутбук','Laptop')
+  ][c.id]
+  const exhausted = c => c.quota > 0 && c.used >= c.quota
+  const access = (c, label) => !c.enabled ? label('Отключён','Disabled')
+    : exhausted(c) ? label('Исчерпано','Exhausted') : label('Включён','Enabled')
+  const volume = (n, label) => n + label(' ГиБ',' GiB')
+  const allowance = (c, label) => c.quota
+    ? c.used + label(' из ',' of ') + volume(c.quota, label) : label('Без лимита','Unlimited')
+  const traffic = n => n + tr(' МиБ',' MiB')
 
-  function render(page = 0, focus = true) {
+  // The feature card and the standalone Telegram tab share the same sample VPS.
+  function previewClients() {
+    const preview = byId('clientPreview')
+    preview.replaceChildren()
+    for (const c of profiles[3].clients) {
+      const item = button(preview, '<span class="line"><strong>' + clientName(c, t)
+        + '</strong><span>' + access(c, t) + ' ↗</span></span>'
+        + '<span class="line"><span>' + t('Квота','Quota') + '</span><span>' + allowance(c, t)
+        + '</span></span>', () => {
+          profile = 3
+          render(3, false, 'card', c)
+          openDemo()
+        })
+      if (c.quota) {
+        const bar = document.createElement('span')
+        bar.className = 'usage'
+        bar.style.setProperty('--used', Math.min(100, c.used / c.quota * 100) + '%')
+        item.append(bar)
+      }
+    }
+  }
+
+  function render(page = 0, focus = true, view = '', client, detail) {
     const state = profiles[profile]
+    const pending = state.sites.filter(Boolean).length + Number(state.nginx)
+    let goBack = () => render()
     const apps = state.apps
     const running = tr('Работает', 'Running')
-    const back = tr('Назад', 'Back')
+    let back = tr('Назад', 'Back')
     const current = tr('Актуально', 'Up to date')
-    const change = tr('Доступно обновление', 'Update available')
+    const change = tr('Обновить', 'Update')
     const labels = [...names, tr('Центр обновлений','Update center'),
       tr('Резервное копирование','Backup'), tr('Каскады','Cascades'),
       tr('Настройки VPS','VPS settings'), tr('Сменить язык','Change language')]
@@ -229,12 +276,276 @@ function setupPremium(root) {
         byId(id).scrollIntoView({block:'center'})
       }).className = 'detail'
     }
+    function telegram() {
+      const clients = state.clients
+      const c = client
+      const go = (v, who = c, data) => render(3, true, v, who, data)
+      const name = who => clientName(who, tr)
+      const status = who => access(who, tr)
+      const tone = who => who.enabled && !exhausted(who) ? 'ok' : 'gold'
+      const manage = tr('Управление клиентами', 'Manage clients')
+      const stats = tr('Статистика и лимиты', 'Stats and limits')
+      const limits = tr('Лимиты', 'Limits')
+      const total = field => clients.reduce((n, item) => n + item[field], 0)
+      const left = who => Math.max(0, who.quota - who.used)
+      const cap = tr('Лимит трафика', 'Traffic limit')
+      const ip = tr('Лимит IP', 'IP limit')
+      const noLimit = tr('Без лимита','Unlimited')
+      const plans = {traffic:cap, ips:ip}
+      const formatted = (kind, n) => !n ? noLimit : kind === 'traffic' ? volume(n, tr) : String(n)
+      const credential = who => 'WEB · DEMO-' + String(who.key).padStart(2, '0')
+      const card = () => go('card')
+      const list = () => go('clients')
+      const home = () => render(3)
+      const limitMenu = () => go('limits')
+      const clientRow = () => note('<strong>' + name(c) + '</strong>', status(c), tone(c))
+      const nextId = [2, 3, 4].find(id => !clients.some(item => item.id === id))
+      if (!view) {
+        note('tg.example.com', running, 'ok')
+        note('Telemt · WEB', tr('Напрямую','Direct'))
+        note(tr('Клиенты','Clients'), clients.length)
+        rule()
+        option(1, tr('Ссылки и QR-коды','Links and QR codes'), () => clients.length === 1
+          ? go('link', clients[0], 'home') : go('links'))
+        option(2, manage, list)
+        option(3, tr('Обновить Telegram Proxy','Update Telegram Proxy'), () => render(5, true, 'proxy', null, {index:2}),
+          state.sites[2] ? tr('Сайт','Site') : current, state.sites[2] ? 'gold' : 'ok')
+        option(5, stats, () => go('stats'))
+        rule()
+        note(tr('Попробуй [2] и открой карточку клиента.','Try [2] and open a client card.'))
+        more('telegram')
+        return
+      }
+      goBack = home
+      if (view === 'clients' || view === 'links') {
+        const edit = view === 'clients'
+        note(edit ? manage : tr('Ссылки и QR-коды','Links and QR codes'))
+        if (detail) note(detail, '✓', 'ok')
+        if (edit && nextId !== undefined) option(1, tr('Добавить клиента','Add client'), () => go('add'))
+        clients.forEach((who, i) => option(i + (edit ? 2 : 1), name(who),
+          () => go(edit ? 'card' : 'link', who, view), status(who), tone(who)))
+        if (edit && nextId === undefined) note(tr('Все примеры добавлены. В VPM доступно до 32 профилей.',
+          'All samples added. VPM supports up to 32 profiles.'))
+      } else if (view === 'add') {
+        goBack = list
+        const next = sample(nextId, state.nextKey)
+        note(tr('Новый клиент','New client'), name(next), 'gold')
+        note(tr('В демо имя уже выбрано. На VPS ты задаёшь его сам.',
+          'The demo supplies a name. On your VPS you choose it.'))
+        option(1, tr('Создать личную ссылку','Create personal link'), () => {
+          state.nextKey++
+          clients.push(next)
+          go('link', next, 'new')
+        })
+      } else if (view === 'link') {
+        goBack = detail === 'links' ? () => go('links') : detail === 'home' ? home : card
+        if (detail === 'new') note(tr('Клиент добавлен','Client added'), '✓', 'ok')
+        if (detail === 'rotated') note(tr('Ключ изменён','Key rotated'), '✓', 'ok')
+        clientRow()
+        note(tr('Личная ссылка','Private link'), credential(c), 'gold')
+        note('tg.example.com', '443')
+        rule()
+        note(tr('Это пример. На VPS передай личную ссылку или QR-код только владельцу профиля.',
+          'This is a sample. On your VPS, share the private link or QR code only with this client.'))
+        if (c.enabled && !exhausted(c)) {
+          if (c.connected) note(tr('Telegram подключён','Telegram connected'), '✓', 'ok')
+          else option(1, tr('Подключиться в демо','Connect in demo'), () => {
+            c.connected = true
+            c.traffic += 1
+            go('card', c, tr('Telegram подключён','Telegram connected'))
+          })
+        }
+        if (detail === 'links' || detail === 'home') option(2, tr('Открыть карточку','Open client card'), card)
+      } else if (view === 'card') {
+        goBack = list
+        clientRow()
+        if (detail) note(detail, '✓', 'ok')
+        note(tr('Текущий трафик','Current traffic'), traffic(c.traffic))
+        note(tr('Соединения / IP', 'Connections / IP'), c.connected ? '2 / 1' : '0 / 0')
+        note(c.quota ? tr('Расход квоты','Quota used') : cap, allowance(c, tr))
+        if (c.quota) note(tr('Осталось','Remaining'), volume(left(c), tr), exhausted(c) ? 'gold' : 'ok')
+        note(tr('Лимит IP','IP limit'), c.ips || noLimit)
+        rule()
+        option(1, tr('Ссылка и QR-код','Link and QR code'), () => go('link'))
+        option(2, c.enabled ? tr('Отключить','Disable') : tr('Включить','Enable'), () => {
+          if (c.enabled) return go('disable')
+          c.enabled = true
+          go('card', c, tr('Доступ включён','Access enabled'))
+        })
+        option(3, tr('Сменить ключ','Rotate key'), () => go('rotate'))
+        option(4, tr('Удалить клиента','Delete client'), () => go('delete'))
+        option(5, limits, limitMenu)
+      } else if (view === 'limits') {
+        goBack = card
+        clientRow()
+        note(tr('Приём и передача вместе. Учитывается прежний расход.',
+          'Uploads and downloads count together. Previous usage is retained.'))
+        rule()
+        option(1, cap, () => go('traffic'), formatted('traffic', c.quota))
+        option(2, ip, () => go('ips'), formatted('ips', c.ips))
+        if (c.quota) option(3, tr('Снять лимит трафика','Remove traffic limit'),
+          () => go('apply', c, {kind:'traffic', value:0}))
+        if (c.ips) option(4, tr('Снять лимит IP','Remove IP limit'),
+          () => go('apply', c, {kind:'ips', value:0}))
+      } else if (view === 'traffic' || view === 'ips') {
+        goBack = limitMenu
+        const bytes = view === 'traffic'
+        note(plans[view], name(c), 'gold')
+        note(bytes ? tr('Сохранённый расход','Recorded usage') :
+          tr('Одно место на каждый одновременный IP.','One slot per concurrent IP.'),
+          bytes ? volume(c.used, tr) : '')
+        const values = bytes ? [1, 2, 5, 10] : [1, 2, 3]
+        values.forEach((value, i) => {
+          const label = formatted(view, value)
+          if (value === (bytes ? c.quota : c.ips)) note(label, tr('Сейчас','Current'), 'ok')
+          else option(i + 1, label, () => go('apply', c, {kind:view, value}))
+        })
+      } else if (view === 'apply') {
+        goBack = limitMenu
+        const {kind, value} = detail
+        clientRow()
+        note(plans[kind], formatted(kind, value), 'gold')
+        note(c.enabled ? tr('Соединения этого клиента прервутся. Ключ и расход сохранятся.',
+          "This client's connections will close. The key and usage stay the same.")
+          : tr('Клиент останется отключённым.','This client will stay disabled.'))
+        if (kind === 'traffic' && value && value <= c.used) {
+          note(tr('Квота уже исчерпана. Передача данных остановится.',
+            'Quota already exhausted. Data transfer will stop.'), '!', 'gold')
+        }
+        option(1, tr('Применить в демо','Apply in demo'), () => {
+          c[kind === 'traffic' ? 'quota' : 'ips'] = value
+          c.connected = false
+          go('card', c, value ? tr('Лимит изменён','Limit updated') : tr('Лимит снят','Limit removed'))
+        })
+      } else if (view === 'stats') {
+        note('<strong>' + stats + '</strong>')
+        note(tr('Текущий трафик','Current traffic'), traffic(total('traffic')))
+        note(tr('Активные подключения','Active connections'), 2 * total('connected'))
+        const limited = clients.filter(who => who.quota)
+        if (limited.length) {
+          rule()
+          note(tr('Клиенты с квотой','Clients with quotas'), limited.length)
+          note(tr('Израсходовано','Quota used'), volume(limited.reduce((n, who) => n + who.used, 0), tr))
+          note(tr('Осталось','Remaining'), volume(limited.reduce((n, who) => n + left(who), 0), tr))
+        }
+        note(tr('Текущий трафик может обнулиться при перезапуске. Расход квоты сохраняется отдельно.',
+          'Traffic may reset on restart. Quota usage is saved separately.'))
+        option(2, manage, list)
+      } else {
+        goBack = card
+        clientRow()
+        const remove = view === 'delete'
+        const rotate = view === 'rotate'
+        if (remove && clients.length === 1) {
+          note(tr('Нужен хотя бы один клиент. Его можно отключить.',
+            'Keep at least one client. You can disable it.'))
+          return
+        }
+        note(remove ? tr('Профиль и ключ будут удалены. Вернуть прежнюю ссылку нельзя.',
+          'This profile and key will be deleted. The old link cannot be recovered.') :
+          rotate ? tr('Старая ссылка перестанет работать. Передай клиенту новую.',
+            'The old link will stop working. Share the new one with this client.') :
+            tr('Ссылка перестанет работать до включения доступа.','The link will stop working until you enable access.'))
+        note(tr('Другие профили сохранят доступ.','Other profiles keep their access.'))
+        option(1, remove ? tr('Удалить клиента','Delete client') : rotate ? tr('Сменить ключ','Rotate key')
+          : tr('Отключить','Disable'), () => {
+          c.connected = false
+          if (remove) {
+            clients.splice(clients.indexOf(c), 1)
+            go('clients', null, tr('Клиент удалён','Client deleted'))
+          } else if (rotate) {
+            c.key = state.nextKey++
+            go('link', c, 'rotated')
+          } else {
+            c.enabled = false
+            card()
+          }
+        })
+      }
+    }
+
+    function updates() {
+      const nginx = tr('Конфигурация Nginx','Nginx configuration')
+      const sites = tr('Замена сайтов','Replace sites')
+      const available = tr('Доступно','Available')
+      const done = tr('Обновлено','Updated')
+      const domains = [['panel.example.com','reality.example.com'], ['proxy.example.com'], ['tg.example.com']]
+      const center = () => render(5)
+      if (!view) {
+        note('VPM ' + version, current, 'ok')
+        note(available, pending, pending ? 'gold' : 'ok')
+        rule()
+        let n = 2
+        names.forEach((name, i) => {
+          if (!apps[i]) return
+          if (state.sites[i]) option(n, name, () => render(5, true, 'review', null, {index:i}), sites, 'gold')
+          else note(name, current, 'ok')
+          n++
+        })
+        if (state.nginx) option(n, nginx, () => render(5, true, 'review', null, {index:3}), change, 'gold')
+        rule()
+        if (pending) note(tr('Выбери строку, чтобы увидеть изменения до подтверждения.',
+          'Select an update to preview all changes before confirming.'))
+        else {
+          note(tr('Обновлений нет','No updates available'), '✓', 'ok')
+          if (installed.length) option(1, tr('Повторить пример обновления','Replay update demo'), () => {
+            state.sites = apps.slice(0, 3)
+            state.nginx = true
+            center()
+          })
+        }
+        more('updates')
+        return
+      }
+      const {index:i, shared} = detail
+      const isNginx = i === 3
+      const applied = view === 'applied'
+      goBack = view === 'proxy' ? () => render(3) : center
+      note('<strong>' + (isNginx ? nginx : names[i]) + '</strong>', applied ? done : tr('Сводка','Review'), applied ? 'ok' : 'gold')
+      if (isNginx) {
+        note(tr('Новые правила для сайтов и маршрутов приложений.',
+          'New rules for sites and app routes.'))
+        note(tr('Версии программ, файлы сайтов и сертификаты сохраняются.',
+          'Software versions, site files, and certificates stay the same.'))
+      } else {
+        note(tr('Версия программы','Software version'), tr('Без изменений','Unchanged'), 'ok')
+        if (!applied && !state.sites[i]) {
+          note(tr('Сайт уже обновлён.','Site already up to date.'))
+          return
+        }
+        rule()
+        note(sites, domains[i].length, 'gold')
+        domains[i].forEach(domain => note(domain, applied ? '✓' : '', 'ok'))
+        if (i === 2 && (applied ? shared : state.nginx)) {
+          if (applied) note(tr('Конфигурация Nginx обновлена.','Nginx configuration updated.'), '✓', 'ok')
+          else note(tr('Вместе с сайтом обновятся общие правила Nginx, включая маршруты других приложений.',
+            'Updating this site will also apply shared Nginx rules, including routes for other apps.'), '!', 'gold')
+        }
+        note(tr('Без переустановки и перезапуска приложения. Ссылки и настройки сохраняются.',
+          'No app reinstall or restart. Links and settings stay the same.'))
+      }
+      rule()
+      if (applied) {
+        note(tr('Осталось обновлений','Updates left'), pending, pending ? 'gold' : 'ok')
+        option(1, labels[4], center)
+      } else {
+        option(1, tr('Применить в демо','Apply in demo'), () => {
+          const shared = i === 2 && state.nginx
+          if (isNginx || shared) state.nginx = false
+          if (!isNginx) state.sites[i] = false
+          render(5, true, 'applied', null, {index:i, shared})
+        })
+        back = tr('Отмена без изменений','Cancel without changes')
+      }
+    }
+
+    if (profile === 3 || !byId('clientPreview').childElementCount) previewClients()
     servers.replaceChildren()
-    ;[t('Чистый VPS','Clean VPS'), '3X-UI', 'XRAY'].forEach((label, i) =>
+    ;[t('Чистый VPS','Clean VPS'), '3X-UI', 'XRAY', 'Telegram'].forEach((label, i) =>
       button(servers, label, () => { profile = i; render() }, profile === i))
     actions.clear()
     screen.lang = en ? 'en' : 'ru'
-    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : 'v2.6')
+    screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : version)
     rule()
     if (!page) {
       note(tr('Обновление менеджера','Manager update'), current, 'ok')
@@ -244,8 +555,8 @@ function setupPremium(root) {
         apps[i] ? 'ok' : 'dim'))
       rule()
       note('<b>' + tr('Управление','Management') + '</b>')
-      option(5, state.update ? '<span class="ok">' + labels[4] + '</span>' : labels[4],
-        () => render(5), tr('Доступно: ','Available: ') + Number(state.update), state.update ? 'gold' : 'dim')
+      option(5, pending ? '<span class="ok">' + labels[4] + '</span>' : labels[4],
+        () => render(5), tr('Доступно: ','Available: ') + pending, pending ? 'gold' : 'dim')
       for (const n of [6,7,8]) option(n, labels[n-1], () => render(n))
       option(9, labels[8], () => { en = !en; render() }, en ? 'EN' : 'RU')
       rule()
@@ -254,6 +565,8 @@ function setupPremium(root) {
     } else if (page === 10) {
       screen.innerHTML = '<strong>VPS PREMIUM MANAGER</strong><hr>'
       option(1, tr('Открыть меню','Open menu'), () => render())
+    } else if (page === 3 && apps[2]) {
+      telegram()
     } else if (page <= 4) {
       const i = page - 1
       if (blocked(i)) {
@@ -270,29 +583,18 @@ function setupPremium(root) {
         note(['REALITY + XHTTP','REALITY','Telemt · WEB','DNS-over-HTTPS'][i])
         rule()
         if (i < 2) {
-          note(tr('Клиент','Client'), state.client ? 'demo' : '—')
+          note(tr('Клиент','Client'), state.client ? 'demo' : tr('Нет','None'))
           option(1, state.client ? tr('Отключить клиента','Disable client') : tr('Добавить клиента','Add client'),
             () => { state.client = !state.client; render(page) })
           option(2, labels[6], () => render(7))
         } else {
-          option(1, i === 2 ? tr('Данные подключения','Connection details') : tr('Адрес DNS','DNS address'),
-            () => { state.details = page; render(page) })
-          if (state.details === page) note(i === 2 ? 'tg.example.com · 443 · WEB' : 'https://dns.example.com/dns-query')
+          option(1, tr('Адрес DNS','DNS address'), () => { state.details = page; render(page) })
+          if (state.details === page) note('https://dns.example.com/dns-query')
         }
       }
       more('tabs', i)
     } else if (page === 5) {
-      note('VPM v2.6', current, 'ok')
-      installed.forEach(name => note(name, current, 'ok'))
-      if (state.update) {
-        rule()
-        note(tr('Конфигурация Nginx','Nginx configuration'), change, 'gold')
-        note(tr('Настройки приложений, подключения и сертификаты сохранятся.',
-          'App settings, connections, and certificates will be preserved.'))
-        option(1, tr('Применить в демо','Apply in demo'), () => { state.update = false; state.updated = true; render(5) })
-      } else if (state.updated) note(tr('Конфигурация Nginx обновлена.','Nginx configuration updated.'), '✓', 'ok')
-      else note(tr('Обновлений нет','No updates available'))
-      more('benefits')
+      updates()
     } else if (page === 6) {
       if (state.checked) {
         note(tr('Пример загруженного архива','Sample uploaded backup'), '3X-UI AUTO NGINX')
@@ -359,7 +661,7 @@ function setupPremium(root) {
       more('cascade')
     } else if (page === 8) {
       note('UFW', tr('Включён','Enabled'), 'ok')
-      note('Swap', state.swap ? '1 GiB' : '—')
+      note('Swap', state.swap ? '1 GiB' : tr('Нет','None'))
       option(4, state.swap ? tr('Удалить Swap','Remove swap') : tr('Создать Swap · 1 ГиБ','Create swap · 1 GiB'),
         () => { state.swap = !state.swap; render(8) })
       option(5, tr('Входящий IPv6','Inbound IPv6'),
@@ -373,9 +675,10 @@ function setupPremium(root) {
         if (page === 6 && state.checked) {
           state.checked = false
           render(6)
-        } else render()
+        } else goBack()
       })
     }
+    if (modal.open) modal.scrollTop = 0
     if (focus) screen.focus({preventScroll:true})
   }
 
@@ -409,8 +712,9 @@ function setupPremium(root) {
   root.querySelectorAll('[data-demo]').forEach(link => {
     link.onclick = () => {
       const page = Number(link.dataset.demo)
-      if (page === 2) profile = 2
-      else if (page === 1 || (page && !profile)) profile = 1
+      if (link.hasAttribute('data-telegram')) profile = 3
+      else if (page === 2) profile = 2
+      else if (page === 1 || (page && !profile) || (page === 7 && profile === 3)) profile = 1
       if (link.hasAttribute('data-check')) profile = 0
       if (page === 6) profiles[profile].checked = link.hasAttribute('data-check')
       render(page, false)

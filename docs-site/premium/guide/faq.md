@@ -168,6 +168,53 @@ VPM проверяет членство при подтверждении дос
 
 </details>
 
+## Telegram Proxy
+
+<details class="vpm-question" id="telegram-only" markdown="1">
+<summary>Можно установить только Telegram Proxy?</summary>
+
+Да. Достаточно VPM и одного доменного имени. На устройстве открой персональную ссылку в Telegram. [Установка и подключение](telegram.md#install).
+
+[Ссылка на вопрос](#telegram-only)
+
+</details>
+
+<details class="vpm-question" id="telegram-shared" markdown="1">
+<summary>Нужно ли менять общую ссылку после обновления до 2.8?</summary>
+
+Нет. Она останется у клиента «Основной». Чтобы отключать людей по отдельности, [выдай каждому свою ссылку](telegram.md#upgrade).
+
+[Ссылка на вопрос](#telegram-shared)
+
+</details>
+
+<details class="vpm-question" id="telegram-rotate" markdown="1">
+<summary>Как отозвать одну ссылку и оставить остальные?</summary>
+
+В карточке нужного клиента выбери **Сменить ключ**. Остальные профили продолжат работать. Для временной паузы выбери **Отключить**. [Управление доступом](telegram.md#access).
+
+[Ссылка на вопрос](#telegram-rotate)
+
+</details>
+
+<details class="vpm-question" id="telegram-usage" markdown="1">
+<summary>Почему текущий трафик отличается от расхода квоты?</summary>
+
+Текущий счётчик может обнулиться после перезапуска или простоя. Расход квоты сохраняется отдельно. [Как читать статистику](telegram.md#stats) и [изменить лимит](telegram.md#limits).
+
+[Ссылка на вопрос](#telegram-usage)
+
+</details>
+
+<details class="vpm-question" id="telegram-ip" markdown="1">
+<summary>Один IP означает одно устройство?</summary>
+
+Нет. Несколько устройств за одним роутером могут использовать один внешний IP. Место освободится после закрытия последнего соединения с этого адреса. [Как работает лимит IP](telegram.md#ip).
+
+[Ссылка на вопрос](#telegram-ip)
+
+</details>
+
 ## Обновления
 
 <details class="vpm-question" id="panel-update" markdown="1">
@@ -185,6 +232,15 @@ VPM проверяет членство при подтверждении дос
 Обновление Manager заменяет сам менеджер, приложения продолжают работать. Для каждого приложения есть [своё действие в Центре](updates.md).
 
 [Ссылка на вопрос](#manager-only)
+
+</details>
+
+<details class="vpm-question" id="site-update" markdown="1">
+<summary>Как обновить сайт, если приложение уже актуально?</summary>
+
+Выбери приложение в Центре обновлений. Если доступна **Замена сайтов**, проверь домены и весь список изменений. Само обновление VPM оставляет сайты на месте. [Как заменить сайты](updates.md#sites).
+
+[Ссылка на вопрос](#site-update)
 
 </details>
 

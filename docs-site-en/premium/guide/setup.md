@@ -56,7 +56,7 @@ If you no longer need a server, select **🔓 Unlink VPS**, read the warning, an
 
 Use **3X-UI** to manage users and connections in a browser. It includes Xray, which handles the connections. **XRAY** runs without a web dashboard and is a good fit for terminal-based management or a VPS with less memory.
 
-Choose either 3X-UI or standalone XRAY on each VPS. Telegram Proxy and AdGuard Home can run alone, alongside each other, or with either option. You can install them in any order.
+Only need Telegram? Go straight to [Telegram Proxy setup](telegram.md#install). One name serves all its clients. Telegram Proxy and AdGuard Home can run alone, together, or with either 3X-UI or standalone XRAY. Install them in any order.
 
 You can register a single domain such as `example.com` and create a separate subdomain for each role. Enter full names such as `panel.example.com`. Use an available name for each role.
 

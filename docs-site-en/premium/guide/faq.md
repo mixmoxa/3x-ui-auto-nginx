@@ -168,6 +168,53 @@ Traffic assigned to the cascade cannot fall back to direct access. Check the con
 
 </details>
 
+## Telegram Proxy
+
+<details class="vpm-question" id="telegram-only" markdown="1">
+<summary>Can I run just Telegram Proxy?</summary>
+
+Yes. All you need on the server is VPM and one domain name. Open your personal link in Telegram. [Install and connect](telegram.md#install).
+
+[Link to this question](#telegram-only)
+
+</details>
+
+<details class="vpm-question" id="telegram-shared" markdown="1">
+<summary>Do I need a new link after updating to 2.8?</summary>
+
+No. The old link stays with the Default client. To revoke access individually, [give each person a separate link](telegram.md#upgrade).
+
+[Link to this question](#telegram-shared)
+
+</details>
+
+<details class="vpm-question" id="telegram-rotate" markdown="1">
+<summary>Can I revoke a single link?</summary>
+
+Yes. Select **Rotate key** on that client's card. Other profiles keep working. Use **Disable** for a temporary pause. [Manage access](telegram.md#access).
+
+[Link to this question](#telegram-rotate)
+
+</details>
+
+<details class="vpm-question" id="telegram-usage" markdown="1">
+<summary>Why does current traffic differ from quota usage?</summary>
+
+The traffic counter can reset after a restart or inactivity. Quota usage is tracked separately. [Read the stats](telegram.md#stats) or [change a limit](telegram.md#limits).
+
+[Link to this question](#telegram-usage)
+
+</details>
+
+<details class="vpm-question" id="telegram-ip" markdown="1">
+<summary>Does one IP mean one device?</summary>
+
+No. Several devices behind one router may share a public IP. A slot becomes available when the last connection from that IP closes. [How IP limits work](telegram.md#ip).
+
+[Link to this question](#telegram-ip)
+
+</details>
+
 ## Updates
 
 <details class="vpm-question" id="panel-update" markdown="1">
@@ -185,6 +232,15 @@ Use **3X-UI** in the Update center. VPM compares the versions independently and 
 A Manager update replaces Manager itself while the apps keep running. Each app has [its own update action](updates.md).
 
 [Link to this question](#manager-only)
+
+</details>
+
+<details class="vpm-question" id="site-update" markdown="1">
+<summary>How can I update a site if the app is up to date?</summary>
+
+Open the app in the Update center. If you see **Replace sites**, check the domains and the full list of changes. Updating VPM alone leaves sites intact. [Replace sites](updates.md#sites).
+
+[Link to this question](#site-update)
 
 </details>
 

@@ -976,8 +976,10 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 #compare .btn { margin-top:22px }
 @media(max-width:600px) {
   .md-typeset .vpm2 .compare { font-size:14px }
-  .md-typeset .vpm2 #demo .screen { font-size:clamp(11px,3.18vw,15px); padding:5% 4%; min-height:36em }
-  .md-typeset .vpm2 .screen button { min-height:2.45em }
+  .md-typeset .vpm2 #demo .screen { font-size:clamp(13px,3.55vw,15px); padding:5% 4%; min-height:32em }
+  .md-typeset .vpm2 #demo .screen button { min-height:40px; line-height:1.4 }
+  .md-typeset .vpm2 #demo .screen hr { margin:8px 0 }
+  .md-typeset .vpm2 #demo .demo-tools button { min-height:40px }
   .md-typeset .vpm2 .demo-tools span { flex-basis:100% }
   .md-typeset .vpm2 .demo-tools { justify-content:space-between; gap:3px }
 }
@@ -1090,4 +1092,30 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-content__inner.md-typeset table:not([class]) :is(th,td) {
     min-width:0; white-space:normal; padding:.55em; overflow-wrap:anywhere;
   }
+}
+
+/* Telegram client cards use the same demo state as the terminal. */
+.md-typeset .vpm2 #telegram { scroll-margin-top:90px }
+.md-typeset .vpm2 #clientPreview { display:grid; gap:10px; margin-top:15px }
+.md-typeset .vpm2 #clientPreview button {
+  background:var(--bg); border:1px solid var(--line); border-radius:13px;
+  text-align:left; padding:16px 18px; color:var(--text);
+}
+.md-typeset .vpm2 #clientPreview button:is(:hover,:focus-visible) { border-color:var(--gold) }
+.md-typeset .vpm2 #clientPreview .line:first-child span { color:var(--gold); font-size:14px }
+.md-typeset .vpm2 #clientPreview .line + .line { color:var(--muted); font-size:14px; margin-top:7px }
+.md-typeset .vpm2 #clientPreview .usage {
+  display:block; margin-top:9px; height:5px; border-radius:4px;
+  background:linear-gradient(to right,var(--gold) var(--used),var(--line) var(--used));
+}
+.md-typeset .vpm2 :is(#telegram,#updates) .move-actions { margin-top:14px; align-items:baseline }
+.md-typeset .vpm2 :is(#telegram,#updates) .move-actions > * { margin:0; font-size:15px }
+.md-typeset .vpm2 .screen .line > :last-child { text-align:right }
+.md-typeset .vpm2 .screen .line > :first-child { min-width:0 }
+.md-typeset .vpm2 .screen .line > :last-child:empty { display:none }
+@media (max-width:480px) {
+  .md-typeset .vpm2 .profiles { font-size:12px }
+  .md-typeset .vpm2 .profiles button { min-height:42px }
+  .md-typeset .vpm2 #clientPreview button { padding:12px }
+  .md-typeset .vpm2 #demo .bar { padding-left:37px }
 }

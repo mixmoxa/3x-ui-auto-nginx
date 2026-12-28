@@ -1,6 +1,6 @@
 ---
 title: "VPS Premium Manager (VPM)"
-description: "Manage proxies, Telegram, and DNS on one VPS. Move from 3X-UI AUTO NGINX, keep your subscription links, and manage cascades in VPM."
+description: "Manage 3X-UI, XRAY, Telegram Proxy, and DNS on your VPS. Share personal Telegram links, set limits, and update websites without reinstalling."
 hide:
   - navigation
   - toc
@@ -22,9 +22,10 @@ hide:
 <button type="button" class="link try" data-demo="0">Try the demo ↗</button>
 </div>
 <div class="highlights">
+<a href="#telegram"><span>Give everyone a personal Telegram link<small>Control access, traffic, and concurrent IPs for each client.</small></span></a>
 <a href="guide/transfer.md"><span>Bring your AUTO NGINX clients<small>Keep the panel domain to preserve subscription links.</small></span></a>
 <a href="#cascade"><span>Change your exit country<small>Replace the exit VPS in a cascade without changing device settings.</small></span></a>
-<a href="#updates"><span>Update individual components<small>Update the Xray core or Nginx settings and keep your panel version.</small></span></a>
+<a href="#updates"><span>Update your websites too<small>Refresh sites and Nginx rules without reinstalling your apps.</small></span></a>
 </div>
 <div class="jump">
 <a href="#apps">Apps</a>
@@ -36,7 +37,7 @@ hide:
 <div id="demo">
 <div class="profiles" id="servers"></div>
 <div class="term">
-<div class="bar">Demo · Ubuntu 24.04</div>
+<div class="bar">Demo · No VPS connection</div>
 <div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
 <div class="demo-tools"><span>Click a menu item or press a number</span><button id="resetDemo">Reset</button><button id="expandDemo">Expand ⤢</button></div>
@@ -88,14 +89,14 @@ hide:
 <div class="box split app-panel">
 <div>
 <div class="label">Telegram Proxy</div>
-<h3>Your own Telegram WEB proxy</h3>
-<p>Visitors see a working website in their browser. Telegram uses a personal link to send traffic over a real HTTPS connection to the same domain.</p>
-<p>VPM installs Telemt, deploys the website, configures NGINX and TLS, checks WEB and generates a link. Open it in Telegram and add the proxy. No separate app is required.</p>
+<h3>One domain for your site and Telegram</h3>
+<p>Visitors see a website in their browser. Your personal link connects Telegram to the WEB proxy over HTTPS. All you need on your phone is Telegram.</p>
+<p>Start with Telegram Proxy alone. VPM installs Telemt, sets up Nginx and TLS, checks the connection, and shows your first link. Add more clients from the same menu.</p>
 <details>
 <summary>How WEB works</summary>
 <p>The web transport preserves MTProto encryption. The connection resembles a visit to an HTTPS site. Choose a direct connection or SOCKS5.</p>
 </details>
-<button type="button" class="link try" data-demo="3">Explore in demo ↗</button>
+<button type="button" class="link try" data-demo="3" data-telegram>Try Telegram Proxy ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -117,7 +118,7 @@ hide:
 </div>
 <div class="gallery">
 <h2>A website on your proxy domain</h2>
-<p class="lead">VPM creates a website when you install 3X-UI or XRAY. Here are two examples of what visitors see in a browser.</p>
+<p class="lead">VPM selects from 12 designs for 3X-UI and XRAY and 6 more for Telegram Proxy. An app with two domains gets two different designs. Here are two examples.</p>
 <div class="vpm-grid block">
 <button>
 <img loading="lazy" alt="Signalbay Operations" src="../assets/vpm-signal.png">
@@ -151,6 +152,23 @@ hide:
 </div>
 </div>
 </div>
+<div class="box wide split" id="telegram">
+<div>
+<div class="label">Telegram Proxy · VPM 2.8</div>
+<h3>A personal link for everyone</h3>
+<p>Give friends and family access to Telegram through your VPS. Create up to 32 profiles, each with a link and a QR code. Check usage and set traffic and concurrent IP limits per client.</p>
+<p>Someone posted a link in a group chat? Rotate that client's key. Everyone else keeps their existing connection.</p>
+<div class="move-actions">
+<button type="button" class="link try" data-demo="3" data-telegram>Try the client manager ↗</button>
+<a class="link" href="guide/telegram.md">Setup guide ↗</a>
+</div>
+</div>
+<div>
+<div class="label">Pick a demo client</div>
+<div id="clientPreview"></div>
+<div class="caption">Try changing a limit. You'll see the result here.</div>
+</div>
+</div>
 <div class="box wide split" id="cascade">
 <div>
 <div class="label">Cascades</div>
@@ -168,10 +186,13 @@ hide:
 </div>
 <div class="box" id="updates">
 <div class="label">Update center</div>
-<h3>Core, panel, and Nginx</h3>
-<p>If only the Xray core is out of date, VPM updates it and keeps the current panel version. Apply new Nginx rules for your sites separately.</p>
-<p>Updating the manager keeps your apps running.</p>
-<button type="button" class="link try" data-demo="5">Try an update ↗</button>
+<h3>Fresh sites without a reinstall</h3>
+<p>New content for your proxy domains? Open the app in the Update center. VPM lists the domains and every change before you confirm.</p>
+<p>When only websites change, apps keep running and links stay valid. You can also update the Xray core separately from the panel or apply new Nginx rules.</p>
+<div class="move-actions">
+<button type="button" class="link try" data-demo="5">Update demo sites ↗</button>
+<a class="link" href="guide/updates.md#sites">How it works ↗</a>
+</div>
 </div>
 <div class="box">
 <div class="label">Reliability</div>
@@ -246,7 +267,7 @@ hide:
 <div><span>3X-UI with a built-in Xray core</span><span>Choose the 3X-UI web panel or manage standalone XRAY from the terminal. Add Telegram Proxy and AdGuard Home independently.</span></div>
 <div><span>A cascade with 3X-UI on both servers</span><span>Run standalone XRAY on either VPS or both. Replace the exit server from the entry VPS.</span></div>
 <div><span>Download the manager for a project update</span><span>Open <code>vpm</code> to see installed versions and available updates in one place.</span></div>
-<div><span>Update the 3X-UI package</span><span>VPM checks the panel and Xray core separately. Apply updated Nginx settings for your sites as soon as they are available.</span></div>
+<div><span>Update the 3X-UI package</span><span>VPM checks the panel and Xray core separately. Update your proxy websites even when your app is already current.</span></div>
 <div><span>Back up AUTO NGINX and its components</span><span>Move all VPM apps, users, websites, and certificates together in a single archive.</span></div>
 <div><span>Restore clients in a fresh AUTO NGINX installation</span><span>Check the archive before switching DNS. Transfer clients while installing 3X-UI, even when switching between supported Ubuntu versions.</span></div>
 </div>
@@ -313,6 +334,10 @@ hide:
 <details>
 <summary>How does Premium differ from the free projects?</summary>
 <p>One menu covers four apps, cascades, individual component updates, and a shared backup. <a class="link" href="#compare">Compare features ↑</a></p>
+</details>
+<details>
+<summary>Can I run Telegram Proxy without a panel?</summary>
+<p>Yes. Install Telegram Proxy on one domain. Add clients, rotate keys, and set limits directly in VPM. <a class="link" href="guide/telegram.md#install">Get started ↗</a></p>
 </details>
 <details>
 <summary>Should I choose 3X-UI or XRAY?</summary>

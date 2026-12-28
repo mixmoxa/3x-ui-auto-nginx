@@ -16,16 +16,18 @@ description: "Установка VPM, переход с AUTO NGINX, прилож
 
 ## Выбери приложения
 
-[Проверь, сколько нужно доменных имён](setup.md#choose-apps). Для прокси выбери 3X-UI или XRAY. Telegram Proxy и AdGuard Home можно установить и отдельно.
+[Проверь, сколько нужно доменных имён](setup.md#choose-apps). Если нужен только Telegram, начни с Telegram Proxy. Для других прокси выбери 3X-UI или XRAY. AdGuard Home работает с любым из них и отдельно.
 
 - [:lucide-panels-top-left: 3X-UI](3x-ui.md#install) для управления пользователями в браузере
 - [:lucide-terminal: XRAY](xray.md#install) для управления через терминал
-- [:lucide-send: Telegram Proxy](telegram.md) для отдельного подключения в Telegram
+- [:lucide-send: Telegram Proxy](telegram.md) для личных ссылок, статистики и лимитов
 - [:lucide-shield-check: AdGuard Home](adguard.md) для фильтрации DNS-запросов
 
 ## Управление сервером
 
 - [Обновить VPM или отдельные компоненты](updates.md)
+- [Заменить сайты на доменах без переустановки](updates.md#sites)
+- [Выдать личную ссылку Telegram и настроить лимиты](telegram.md#clients)
 - [Связать два сервера в каскад](cascade.md#connect)
 - [Переустановить 3X-UI с сохранением клиентов](transfer.md#reinstall)
 - [Создать или восстановить резервную копию](backup.md)
