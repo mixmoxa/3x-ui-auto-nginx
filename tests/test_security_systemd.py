@@ -355,11 +355,11 @@ apt_system() {
             code='set -Eeuo pipefail; die() { echo "$*" >&2; exit 1; }; warn() { echo "$*" >&2; };\n'
             for name in ('restore_snapshot_digest','restore_effect_digest','arm_restore_effect',
                          'snapshot_restore_firewall','restore_allow','restore_dot_firewall','restore_firewall','recover_restore_firewall',
-                         'snapshot_restore_sysctl','recover_restore_sysctl'):
+                         'recover_restore_sysctl'):
                 code+=function(name,source)+'\n'
             def apply(command,rollback):
                 return subprocess.run(['bash','-c',code+'\n'+command],env={**os.environ,'DB':str(db),
-                    'ROLLBACK_DIR':str(rollback),'SYSCTL_FILE':str(root/'incoming.conf')},capture_output=True,text=True,timeout=90)
+                    'ROLLBACK_DIR':str(rollback)},capture_output=True,text=True,timeout=90)
             initial_active=run('ufw','status').startswith('Status: active')
             saved=root/'original';saved.mkdir()
             files=[Path('/etc/ufw/user.rules'),Path('/etc/ufw/user6.rules')]
@@ -426,8 +426,9 @@ apt_system() {
                         self.assertIn('ufw allow 2222/tcp',run('ufw','show','added'))
                         self.assertEqual(run('ufw','status').startswith('Status: active'),active)
                 rollback=root/'sysctl';rollback.mkdir(mode=0o700)
-                (root/'incoming.conf').write_text(key+'='+('0' if original=='1' else '1')+'\n')
-                result=apply('snapshot_restore_sysctl; sysctl -p "$SYSCTL_FILE"; recover_restore_sysctl',rollback)
+                (rollback/'sysctl.after').write_text(key+'='+('0' if original=='1' else '1')+'\n')
+                (rollback/'sysctl.before').write_text(key+'='+original+'\n')
+                result=apply('arm_restore_effect sysctl; sysctl -p "$ROLLBACK_DIR/sysctl.after"; recover_restore_sysctl',rollback)
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertEqual(run('sysctl','-n',key).strip(),original)
                 self.assertEqual(run('sysctl','-n','net.ipv4.tcp_sack').strip(),unrelated)

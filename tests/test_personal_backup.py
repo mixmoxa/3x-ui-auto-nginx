@@ -367,21 +367,21 @@ elif name == 'tar':
 elif name == 'id':
     sys.exit(1 if os.environ.get('MTR_ABSENT') else 0)
 elif name == 'sysctl':
-    if args[0] == '-p' and os.environ.get('FAIL_SYSCTL'): fault(); sys.exit(1)
     state=root/'runtime-sysctl.json'
     values=json.loads(state.read_text()) if state.exists() else {}
-    if args[0] == '-n': print(values.get(args[1],'1'))
+    if args[0] == '-n':
+        if args[1] == os.environ.get('UNSUPPORTED_KEY'): sys.exit(1)
+        print(values.get(args[1],'1'))
     elif args[:2] == ['-q', '-w']:
         key, value = args[2].split('=', 1)
+        if key == os.environ.get('FAIL_SYSCTL'): fault(); sys.exit(1)
         if key == 'net.netfilter.nf_conntrack_max':
             if os.environ.get('FAIL_CONNTRACK_WRITE'): sys.exit(1)
             (root/'proc/sys/net/netfilter/nf_conntrack_max').write_text(value + '\n')
-    elif args[0] == '-p':
-        if '.rollback-' in args[1] and os.environ.get('FAIL_SYSCTL_RECOVERY'): sys.exit(1)
-        for line in pathlib.Path(args[1]).read_text().splitlines():
-            if '=' in line:
-                key,value=line.split('=',1);values[key.strip()]=value.strip()
-        state.write_text(json.dumps(values))
+        else:
+            if os.environ.get('FAIL_SYSCTL_RECOVERY'): sys.exit(1)
+            values[key] = value
+            state.write_text(json.dumps(values))
     sys.exit(0)
 elif name == 'setcap':
     sys.exit(1 if pathlib.Path(args[-1]).name in os.environ.get('FAIL_SETCAP', '').split() else 0)
@@ -398,7 +398,7 @@ class PersonalBackup(unittest.TestCase):
         self.bin = Path(self.temp.name) / "mock-bin"
         self.bin.mkdir()
         commands = ['systemctl', 'crontab', 'ip', 'curl', 'dpkg-query', 'apt-get',
-                    'ufw', 'nginx', 'ss', 'cp', 'truncate', 'tar', 'python3', 'id', 'useradd', 'setcap', 'sysctl', 'mtr', 'mtr-packet']
+                    'ufw', 'nginx', 'ss', 'cp', 'truncate', 'tar', 'python3', 'id', 'useradd', 'setcap', 'modprobe', 'sysctl', 'mtr', 'mtr-packet']
         if os.geteuid() != 0:
             commands += ['chown', 'install']
         for name in commands:
@@ -1353,13 +1353,14 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
 
     def test_installer_integration(self):
         tuning = function('tune_system')
-        self.assertNotIn('/etc/sysctl.conf', tuning)
-        self.assertNotIn('sysctl --system', tuning)
-        self.assertIn('/etc/sysctl.d/99-3x-ui-pro.conf', tuning)
+        self.assertNotIn('/etc/sysctl.conf', SOURCE)
+        self.assertNotIn('sysctl --system', SOURCE)
+        self.assertIn('/etc/sysctl.d/99-3x-ui-pro.conf', SOURCE)
+        (self.root/'x-ui-backup.sh').symlink_to(self.script)
         # Supported-kernel fixture; unavailable keys/BBR are covered separately.
         (self.root/'runtime-sysctl.json').write_text(json.dumps({'net.ipv4.tcp_available_congestion_control':'reno cubic bbr'}))
         run = 'msg_warn() { echo "$*" >&2; };\n' + relocated(tuning, self.root) + '\ntune_system; echo TUNING=$TUNING_RESULT\n'
-        result = subprocess.run(['bash', '-eu', '-c', run], env=self.env, text=True, capture_output=True)
+        result = subprocess.run(['bash', '-eu', '-c', run], env={**self.env,'PANEL_STAGE':str(self.root)}, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         path = self.path('/etc/sysctl.d/99-3x-ui-pro.conf')
         self.assertEqual(path.read_text().splitlines(), PARAMS)
@@ -1519,7 +1520,7 @@ ln() { sandbox_io ln "$@"; }
                 if fault == 'after':
                     f.check_manager_after_recovery(archive, path, sandbox)
 
-    def check_manager_after_recovery(self, archive, path, sandbox):
+    def check_manager_after_recovery(self, archive, path, expected):
         from test_manager import tty_run
         # Other root shards scan /proc for the production helper's basename.
         helper = '/usr/local/bin/fixture-backup'
@@ -1536,7 +1537,7 @@ ln() { sandbox_io ln "$@"; }
         code, output = tty_run(manager, b'1\n3\n3\n'+os.fsencode(archive)+b'\nn\nn\nYES\n', timeout=90, env=self.env)
         self.assertEqual(code, 0)
         self.assertIn('Restore: SUCCESS', output)
-        self.assertEqual(path.read_text(), sandbox)
+        self.assertEqual(path.read_text(), expected)
         self.assertFalse((archive.parent/'.restore-pending').exists())
 
     def test_sandbox_publication_preserves_conflicts_and_edits(self):
@@ -1952,6 +1953,7 @@ esac
                 pending=f.interrupt_restore(archive,'    finish_committed_restore "$BACKUP_STORE/.restore-pending" || {')
                 f.script.write_text(current)
                 snapshot,=archive.parent.glob('.rollback-*')
+                if case=='damaged': f.arm_legacy_sysctl(snapshot)
                 self.assertTrue((snapshot/'sysctl.changed').exists())
                 if case=='renamed': snapshot.rename(snapshot.with_name(snapshot.name.replace('.rollback-','.previous-')))
                 if case=='damaged': (snapshot/'sysctl.after').unlink()
@@ -1980,10 +1982,11 @@ esac
 
     def test_failed_effect_retries_preserve_foreign_changes(self):
         archive = self.backup()
+        (self.root/'crontab').write_text(CRON+'\n')
         pending = self.interrupt_restore(archive, "    stage 'Restoring saved service states'")
-        result = self.run_tool('recover-restore', FAIL_SYSCTL_RECOVERY='1')
+        result = self.run_tool('recover-restore', FAIL_CRON_WRITE='1')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('sysctl', result.stderr)
+        self.assertIn('crontab', result.stderr)
         self.assertTrue(pending.exists())
         hook = '/etc/letsencrypt/renewal-hooks/deploy/third-party'
         self.write(hook, 'keep')
@@ -2725,7 +2728,7 @@ systemctl() {
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.path(key).read_text(), '7680\n')
                 self.assertFalse(config.exists())
-        failed = self.run_tool('restore', archive, FAIL_SYSCTL='1')
+        failed = self.run_tool('restore', archive, FAIL_XUI_START='1')
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('Automatic rollback could not be verified', failed.stderr)
         self.assertEqual(self.path(key).read_text(), '7680\n')
@@ -2760,6 +2763,8 @@ systemctl() {
                     '/etc/systemd/system/mtr-backend.service')}
         (self.root / 'crontab').write_text('@hourly /opt/current-unrelated\n' + CRON + '\n')
         (self.root / 'commands').write_text('')
+        (self.root/'runtime-sysctl.json').write_text(json.dumps({'net.ipv4.tcp_available_congestion_control':'reno cubic bbr'}))
+        self.path('/etc/sysctl.d/99-3x-ui-pro.conf').unlink()
         result = self.run_tool('restore', archive, TEST_IPV4='198.51.100.20', MTR_ABSENT='1')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Restore completed successfully.', result.stdout)
@@ -2782,9 +2787,10 @@ systemctl() {
         calls = self.commands()
         self.assertEqual([c for c in calls if c[0] == 'ufw'], [
             ['ufw','show','added'], ['ufw', 'status'], ['ufw', 'allow', '80/tcp'], ['ufw', 'allow', '443/tcp'], ['ufw', 'allow', '443/udp'], ['ufw', 'status']])
-        self.assertEqual([c for c in calls if c[0] == 'sysctl'],
-                         [['sysctl','-n',line.split('=',1)[0]] for line in PARAMS] +
-                         [['sysctl', '-p', str(self.path('/etc/sysctl.d/99-3x-ui-pro.conf'))]])
+        self.assertEqual([c[3] for c in calls if c[:3] == ['sysctl','-q','-w']], PARAMS)
+        self.assertEqual(self.path('/etc/sysctl.d/99-3x-ui-pro.conf').read_text().splitlines(), PARAMS)
+        previous, = archive.parent.glob('.previous-*')
+        self.assertFalse(list(previous.glob('sysctl.*')))
         self.assertFalse(any(c[0] == 'apt-get' for c in calls))
         self.assertIn(['useradd', '--system', '--no-create-home', '--shell', '/usr/sbin/nologin', 'mtr-backend'], calls)
         self.assertEqual(len([c for c in calls if c[0] == 'setcap']), 2)
@@ -3622,8 +3628,8 @@ systemctl() {
                     self.assertIn('Previous managed state/service states restored and checked',result.stderr)
                 self.assertNotIn('Restore completed successfully',result.stdout)
 
-    def test_rollback_restores_actual_sysctl_values_not_previous_file_values(self):
-        for scenario in ('different','no-old-file','recovery-failure'):
+    def test_failed_restore_leaves_runtime_sysctl_and_previous_file_untouched(self):
+        for scenario in ('different','no-old-file'):
             with self.subTest(scenario=scenario):
                 f=PersonalBackup('runTest');f.setUp();self.addCleanup(f.doCleanups)
                 archive=f.backup();file=f.path('/etc/sysctl.d/99-3x-ui-pro.conf')
@@ -3632,18 +3638,13 @@ systemctl() {
                 old=file.read_bytes() if file.exists() else None
                 runtime={line.split('=',1)[0]:'7' for line in PARAMS};runtime['unrelated.value']='unchanged'
                 (f.root/'runtime-sysctl.json').write_text(json.dumps(runtime))
-                result=f.run_tool('restore',archive,FAIL_HEALTH_SERVICE='mtr-backend',FAIL_ONCE='1',
-                                  FAIL_SYSCTL_RECOVERY='1' if scenario=='recovery-failure' else '')
+                result=f.run_tool('restore',archive,FAIL_HEALTH_SERVICE='mtr-backend',FAIL_ONCE='1')
                 self.assertNotEqual(result.returncode,0);self.assertTrue((f.root/'fault-used').exists())
                 self.assertEqual(file.read_bytes() if file.exists() else None,old)
-                self.assertTrue(any(c[:2]==['sysctl','-p'] for c in f.commands()))
-                if scenario!='recovery-failure':self.assertEqual(json.loads((f.root/'runtime-sysctl.json').read_text()),runtime)
-                self.assertIn('Automatic rollback could not be verified' if scenario=='recovery-failure' else 'Previous managed state/service states restored and checked',result.stderr)
-                self.assertEqual(bool(list(f.path('/var/backups/x-ui').glob('.rollback-*'))),scenario=='recovery-failure')
-                if scenario=='recovery-failure':
-                    recovery=next(f.path('/var/backups/x-ui').glob('.rollback-*'))
-                    self.assertEqual(stat.S_IMODE(recovery.stat().st_mode),0o700)
-                    self.assertIn('fs.file-max=7', (recovery/'sysctl.before').read_text())
+                self.assertFalse(any(c[0]=='sysctl' for c in f.commands()))
+                self.assertEqual(json.loads((f.root/'runtime-sysctl.json').read_text()),runtime)
+                self.assertIn('Previous managed state/service states restored and checked',result.stderr)
+                self.assertFalse(list(archive.parent.glob('.rollback-*')))
                 self.assertNotIn('Restore completed successfully',result.stdout)
 
     def test_rollback_restores_preexisting_acme_challenge_directory(self):
@@ -3681,24 +3682,69 @@ systemctl() {
         self.assertEqual(archive.read_bytes(),before)
         self.assertNotIn('Restore completed successfully',result.stdout)
 
-    def test_rollback_preserves_independent_acme_file_and_reports_unverified(self):
+    def test_rollback_preserves_independent_acme_file(self):
         archive=self.backup()
         for path in ('/var/www/acme/.well-known/acme-challenge','/var/www/acme/.well-known','/var/www/acme'):
             self.path(path).rmdir()
         result=self.run_tool('restore',archive,FAIL_HEALTH_SERVICE='mtr-backend',FAIL_ONCE='1',CONCURRENT_ACME='1')
         self.assertNotEqual(result.returncode,0);self.assertTrue((self.root/'fault-used').exists())
         self.assertEqual(self.path('/var/www/acme/.well-known/independent-file').read_text(),'keep independent data')
-        self.assertIn('Automatic rollback could not be verified',result.stderr)
-        self.assertNotIn('Previous managed state/service states restored and checked',result.stderr)
-        recovery=next(self.path('/var/backups/x-ui').glob('.rollback-*'))
-        self.assertEqual(stat.S_IMODE(recovery.stat().st_mode),0o700)
-        self.assertTrue((recovery/'ready').is_file())
+        self.assertIn('independent contents',result.stderr)
+        self.assertIn('Previous managed state/service states restored and checked',result.stderr)
         self.assertFalse(self.path('/var/www/acme/.well-known/acme-challenge').exists())
         self.assertNotIn('Restore completed successfully',result.stdout)
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+        self.check_manager_after_recovery(archive, self.path('/var/www/acme/.well-known/independent-file'),
+                                          'keep independent data')
 
-    def test_mandatory_health_and_sysctl_failures_never_report_success(self):
+    def test_restore_skips_unavailable_tuning(self):
+        archive = self.backup()
+        config = self.path('/etc/sysctl.d/99-3x-ui-pro.conf')
+        config.unlink()
+        self.write('/etc/x-ui/target-marker', 'previous')
+        result = self.run_tool('restore', archive, UNSUPPORTED_KEY='fs.file-max', FAIL_SYSCTL='net.ipv4.tcp_sack')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for key in ('BBR', 'fs.file-max', 'net.ipv4.tcp_sack'):
+            self.assertIn(key, result.stderr)
+        self.assertEqual(config.read_text().splitlines(), [line for line in PARAMS[3:] if 'tcp_sack' not in line])
+        self.assertFalse(self.path('/etc/x-ui/target-marker').exists())
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+        self.assertEqual(json.loads((self.root/'services.json').read_text())['x-ui'], 'active')
+        self.backup()
+
+    def test_backup_and_restore_without_tuning(self):
+        config = self.path('/etc/sysctl.d/99-3x-ui-pro.conf')
+        config.unlink()
+        archive = self.backup()
+        config.write_text('fs.file-max=987654\n')
+        result = self.run_tool('restore', archive)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(config.read_text(), 'fs.file-max=987654\n')
+        self.assertFalse(any(c[0] == 'sysctl' for c in self.commands()))
+
+    def arm_legacy_sysctl(self, snapshot):
+        (snapshot/'sysctl.before').write_text('fs.file-max=7\n')
+        (snapshot/'sysctl.after').write_text('fs.file-max=2097152\n')
+        subprocess.run(['bash','-c','source "$1"; ROLLBACK_DIR=$2; arm_restore_effect sysctl',
+                        'fixture', self.script, snapshot], env=self.env, check=True)
+
+    def test_legacy_sysctl_recovery_warning_closes_journal(self):
+        archive = self.backup()
+        pending = self.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+        snapshot, = archive.parent.glob('.rollback-*')
+        self.arm_legacy_sysctl(snapshot)
+        runtime = self.root/'runtime-sysctl.json'
+        runtime.write_text(json.dumps({'fs.file-max':'2097152'}))
+        result = self.run_tool('recover-restore', FAIL_SYSCTL_RECOVERY='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Cannot restore sysctl fs.file-max', result.stderr)
+        self.assertFalse(pending.exists())
+        self.assertEqual(json.loads(runtime.read_text())['fs.file-max'], '2097152')
+        self.backup()
+
+    def test_mandatory_health_failures_never_report_success(self):
         for env in ({'FAIL_NGINX': '1'}, {'FAIL_HEALTH_SERVICE': 'mtr-backend'},
-                    {'CORRUPT_RUNNING_DB': '1'}, {'FAIL_HEALTH_SERVICE': 'x-ui'}, {'FAIL_SYSCTL': '1'}):
+                    {'CORRUPT_RUNNING_DB': '1'}, {'FAIL_HEALTH_SERVICE': 'x-ui'}):
             with self.subTest(failure=env):
                 f = PersonalBackup('runTest'); f.setUp()
                 self.addCleanup(f.doCleanups)
@@ -3730,8 +3776,6 @@ systemctl() {
                         self.assertIn(['fault','running-db'], calls)
                     if 'MISSING_SOCKET' in env:
                         self.assertIn(['fault','missing-socket'], calls)
-                    if 'FAIL_SYSCTL' in env:
-                        self.assertTrue(any(c[0]=='sysctl' for c in calls))
                     self.assertIn('Previous managed state/service states restored and checked', result.stderr)
                     self.assertFalse(list(f.path('/var/backups/x-ui').glob('.rollback-*')))
                     with sqlite3.connect(f.path('/etc/x-ui/x-ui.db')) as db:

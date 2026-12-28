@@ -1007,12 +1007,6 @@ replace_managed_state() {
         [[ ! -L "$sandbox_temp" && ! -L "$XUI_SANDBOX" && "$sandbox_temp" -ef "$XUI_SANDBOX" ]] &&
             rm -- "$sandbox_temp" || die "Cannot retire prepared x-ui sandbox: $sandbox_temp"
     fi
-    if [[ -f "$STAGING/files$SYSCTL_FILE" ]]; then
-        mkdir -p "$(dirname "$SYSCTL_FILE")"
-        install -o root -g root -m 0644 "$STAGING/files$SYSCTL_FILE" "$SYSCTL_FILE"
-        snapshot_restore_sysctl || die 'Cannot save current managed sysctl values.'
-        sysctl -p "$SYSCTL_FILE" || die 'Cannot apply managed sysctl file.'
-    fi
 }
 
 check_retained_target_lineage() {
@@ -2715,45 +2709,22 @@ arm_restore_effect() {
         sync -f -- "$ROLLBACK_DIR"
 }
 
-# Capture only keys about to be applied; old file contents are not runtime state.
-snapshot_restore_sysctl() {
-    local line key value
-    local -A seen=()
-    : > "$ROLLBACK_DIR/sysctl.after" || return 1
-    : > "$ROLLBACK_DIR/sysctl.before" || return 1
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        line=${line%%#*}; line=${line%%;*}
-        if [[ "$line" =~ ^[[:space:]]*-?([a-zA-Z0-9_./-]+)[[:space:]]*= ]]; then
-            key=${BASH_REMATCH[1]}
-            [[ ! ${seen[$key]+present} ]] || continue
-            value=$(sysctl -n "$key") || return 1
-            [[ "$value" != *$'\n'* ]] || return 1
-            printf '%s=%s\n' "$key" "$value" >> "$ROLLBACK_DIR/sysctl.before" || return 1
-            printf '%s=%s\n' "$key" "${line#*=}" >> "$ROLLBACK_DIR/sysctl.after" || return 1
-            seen[$key]=1
-        elif [[ "$line" =~ [^[:space:]] ]]; then
-            warn 'Cannot snapshot unsupported managed sysctl assignment.'; return 1
-        fi
-    done < "$SYSCTL_FILE" || return 1
-    arm_restore_effect sysctl
-}
-
+# Only older journals can contain a runtime sysctl effect.
 recover_restore_sysctl() {
-    [[ -f "$ROLLBACK_DIR/sysctl.changed" ]] || return 0
     local key value actual expected
     local -A applied=()
-    while IFS='=' read -r key value; do applied[$key]=$value; done < "$ROLLBACK_DIR/sysctl.after"
+    while IFS='=' read -r key value; do applied[$key]=$value; done < "$ROLLBACK_DIR/sysctl.after" || return 1
     while IFS='=' read -r key value; do
-        actual=$(sysctl -n "$key") || return 1
         expected=${applied[$key]}
-        if [[ $actual != "$value" && $(awk '{$1=$1;print}' <<< "$actual") != "$(awk '{$1=$1;print}' <<< "$expected")" ]]; then
+        if ! actual=$(sysctl -n "$key"); then
+            warn "Не удалось прочитать / Cannot read sysctl $key."
+        elif [[ $actual == "$value" ]]; then
+            continue
+        elif [[ $(awk '{$1=$1;print}' <<< "$actual") != "$(awk '{$1=$1;print}' <<< "$expected")" ]]; then
             warn "Стороннее изменение sysctl сохранено. / Independent sysctl change retained for $key."
-            return 1
+        elif ! sysctl -q -w "$key=$value" || ! actual=$(sysctl -n "$key") || [[ "$actual" != "$value" ]]; then
+            warn "Не удалось вернуть / Cannot restore sysctl $key."
         fi
-    done < "$ROLLBACK_DIR/sysctl.before"
-    sysctl -p "$ROLLBACK_DIR/sysctl.before" || return 1
-    while IFS='=' read -r key value; do
-        actual=$(sysctl -n "$key") && [[ "$actual" == "$value" ]] || return 1
     done < "$ROLLBACK_DIR/sysctl.before"
 }
 
@@ -2775,7 +2746,10 @@ recover_restore_acme_parents() {
         saved=$(cat "$ROLLBACK_DIR/acme-parent-${path##*/}") || return 1
         if [[ "$saved" == absent ]]; then
             if [[ -e "$path" || -L "$path" ]]; then
-                [[ -d "$path" && ! -L "$path" ]] && rmdir -- "$path" || return 1
+                [[ -d "$path" && ! -L "$path" ]] && rmdir --ignore-fail-on-non-empty -- "$path" || return 1
+                if [[ -d "$path" ]]; then
+                    warn "ACME: независимое содержимое сохранено / independent contents retained at $path."
+                fi
             fi
         else
             read -r uid gid mode <<< "$saved"
@@ -2975,6 +2949,11 @@ recover_restore_target() {
             detach_panel_runtime || { warn 'Cannot detach x-ui binaries before database rollback.'; return 1; }
         fi
         for path in "${RESTORE_PATHS[@]:returned}"; do
+            # Keep the journal index stable. Only an older armed effect needs a file rollback.
+            if [[ $path == "$SYSCTL_FILE" && ! -f "$ROLLBACK_DIR/sysctl.changed" ]]; then
+                returned=$((returned + 1))
+                continue
+            fi
             if [[ "$path" == /etc/letsencrypt ]]; then
                 reconcile_certbot rollback || return 1
             elif [[ "$path" == /etc/nginx ]]; then
@@ -3015,6 +2994,7 @@ recover_restore_target() {
     if [[ $phase == effects ]]; then
         local effect
         for effect in acme_parents firewall cron sysctl; do
+            [[ $effect != sysctl || -f "$ROLLBACK_DIR/sysctl.changed" ]] || continue
             [[ ! -f "$ROLLBACK_DIR/$effect.done" ]] || continue
             if "recover_restore_$effect"; then
                 sync && touch "$ROLLBACK_DIR/$effect.done" && sync -f "$ROLLBACK_DIR" || return 1
@@ -3203,6 +3183,52 @@ recover_pending_restore() {
     fi
     # Stop the original operation even when recovery succeeded.
     return 1
+}
+
+tune_kernel() {
+    local assignment key skipped='' bbr=n
+    local params=(
+        "fs.file-max=2097152"
+        "net.ipv4.tcp_timestamps=1"
+        "net.ipv4.tcp_sack=1"
+        "net.ipv4.tcp_window_scaling=1"
+        "net.core.rmem_max=16777216"
+        "net.core.wmem_max=16777216"
+        "net.ipv4.tcp_rmem=4096 87380 16777216"
+        "net.ipv4.tcp_wmem=4096 65536 16777216"
+    )
+    if [[ -L "$SYSCTL_FILE" || -L "${SYSCTL_FILE%/*}" || ( -e "$SYSCTL_FILE" && ! -f "$SYSCTL_FILE" ) ]]; then
+        warn "Sysctl: путь оставлен без изменений / unsafe tuning path retained: $SYSCTL_FILE"
+        return 1
+    fi
+    mkdir -p "${SYSCTL_FILE%/*}" && install -o root -g root -m 0644 /dev/null "$SYSCTL_FILE" || {
+        warn "Sysctl: не удалось подготовить / cannot prepare $SYSCTL_FILE"
+        return 1
+    }
+    # Module loading is optional; actual kernel support is checked below.
+    if command -v modprobe >/dev/null; then modprobe tcp_bbr 2>/dev/null || :; fi
+    if sysctl -n net.ipv4.tcp_available_congestion_control 2>/dev/null | grep -qw bbr; then
+        bbr=y
+        params=("net.core.default_qdisc=fq" "net.ipv4.tcp_congestion_control=bbr" "${params[@]}")
+    else skipped='BBR/fq'; fi
+    for assignment in "${params[@]}"; do
+        key=${assignment%%=*}
+        if [[ "$key" == net.ipv4.tcp_congestion_control && "$bbr" != y ]] ||
+           ! sysctl -n "$key" >/dev/null 2>&1 || ! sysctl -q -w "$assignment"; then
+            [[ "$key" != net.core.default_qdisc ]] || bbr=n
+            skipped+=" $key"
+            continue
+        fi
+        printf '%s\n' "$assignment" >> "$SYSCTL_FILE" || {
+            warn "Sysctl: не удалось записать / cannot write $key to $SYSCTL_FILE"
+            return 1
+        }
+    done
+    if [[ -n "$skipped" ]]; then
+        warn "Sysctl: недоступные параметры пропущены / unavailable tuning skipped: $skipped"
+        return 1
+    fi
+    return 0
 }
 
 # Shared with fresh installation via the installed, sourceable Backup helper.
@@ -3408,6 +3434,8 @@ cmd_restore() {
         warn_restore_blocked "$BACKUP_STORE/.restore-pending"
         return 1
     }
+    # The archive records whether tuning was managed. Probe the target kernel afresh.
+    if [[ -f "$STAGING/files$SYSCTL_FILE" ]]; then tune_kernel || :; fi
     tune_conntrack || warn 'Conntrack: shared tuning helper could not run.'
     if [[ -f $STAGING/tls-not-current ]]; then
         local tls

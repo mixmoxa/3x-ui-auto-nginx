@@ -1155,6 +1155,8 @@ preflight_cover_sites
 [[ ! -e $ROOT/usr/local/bin/x-ui-backup ]]
 curl() { echo blocked >> "$ROOT/urls"; return 22; }
 install_clash_sub
+msg_warn() { echo "$*" >&2; }
+if [[ $REF == main ]]; then truncate() { return 1; }; fi
 install_diagnostics
 install_backup_tool
 '''
@@ -1163,6 +1165,13 @@ install_backup_tool
                     'REF':ref,'SHA':sha,'PROJECT_REF':ref,'INSTALL_AGH':'y','GITHUB_RAW':'https://example.invalid/'+sha})
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertEqual((root/'urls').read_text().splitlines(),['source'])
+                files = root/'var/www/diagnostics/testfiles'
+                if ref == 'main':
+                    self.assertIn('Speedtest', result.stderr)
+                    self.assertFalse((files/'test-1g.bin').exists())
+                else:
+                    for label,size in [('15k',15360),('17k',17408),('100m',100*1024**2),('1g',1024**3)]:
+                        self.assertEqual((files/f'test-{label}.bin').stat().st_size, size)
                 for target,source in (('usr/local/bin/x-ui-backup','backup/x-ui-backup.sh'),
                                       ('usr/local/lib/3x-ui-pro/mtr-backend.py','diagnostics/mtr-backend.py'),
                                       ('stage/managed-adguard.sh','adguard/managed.sh'),

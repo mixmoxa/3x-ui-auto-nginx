@@ -733,10 +733,12 @@ mv() { echo mv >> "$CALLS"; [[ "$CASE" != fstab ]] || return 1; command mv "$@";
         for bbr in (False,True):
             with self.subTest(bbr=bbr), tempfile.TemporaryDirectory() as directory:
                 root=Path(directory); calls=root/'calls'; config=root/'etc/sysctl.d/99-3x-ui-pro.conf'
-                script=function('tune_system').replace('/etc/sysctl.d',str(root/'etc/sysctl.d'))
+                script=function('tune_system')
+                source=(ROOT/'assets/backup/x-ui-backup.sh').read_text()
+                (root/'x-ui-backup.sh').write_text(source.replace('/etc/sysctl.d',str(root/'etc/sysctl.d')))
                 mocks=r'''
 msg_warn() { echo "$*"; }
-chown() { :; } # Private nonroot fixture; production still requires root ownership.
+install() { command install -m 0644 /dev/null "${!#}"; } # Nonroot fixture.
 modprobe() { return 1; }
 sysctl() {
     echo "$*" >> "$CALLS"
@@ -751,7 +753,7 @@ sysctl() {
 }
 '''
                 result=subprocess.run(['bash','-eu','-c',mocks+script+'\ntune_system; echo RESULT=$TUNING_RESULT; echo CORE_CONTINUES'],
-                    env={**os.environ,'CALLS':str(calls),'BBR':'yes' if bbr else 'no'},capture_output=True,text=True)
+                    env={**os.environ,'PANEL_STAGE':directory,'CALLS':str(calls),'BBR':'yes' if bbr else 'no'},capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertIn('CORE_CONTINUES',result.stdout); self.assertIn('RESULT=partially_skipped',result.stdout)
                 text=config.read_text()

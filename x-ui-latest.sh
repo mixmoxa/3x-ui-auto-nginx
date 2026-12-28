@@ -2207,7 +2207,11 @@ install_diagnostics() {
     cp -- "$PANEL_STAGE"/{speedtest.js,speedtest_worker.js} "$diag_webroot/" || return 1
     chown www-data:www-data "$diag_webroot" "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} || return 1
     chmod 0644 "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} || return 1
-    ( . "$PANEL_STAGE/x-ui-backup.sh" && create_diagnostics_testfiles "$diag_webroot/testfiles" ) || return 1
+    (
+        . "$PANEL_STAGE/x-ui-backup.sh" || exit 1
+        create_diagnostics_testfiles "$diag_webroot/testfiles" ||
+            msg_warn "$(ui_text 'Speedtest is partially available. Could not create test files in %s.' 'Speedtest доступен не полностью. Не удалось создать тестовые файлы в %s.' "$diag_webroot/testfiles")"
+    ) || return 1
 
     # MTR backend Python script
     mkdir -p "$(dirname "${backend_script}")" || return 1
@@ -2238,44 +2242,11 @@ install_diagnostics() {
 # SYSTEM TUNING (BBR + kernel params)
 # ─────────────────────────────────────────────────────────────────────────────
 tune_system() {
-    local managed_file=/etc/sysctl.d/99-3x-ui-pro.conf assignment key skipped='' bbr=n
-    local params=(
-        "fs.file-max=2097152"
-        "net.ipv4.tcp_timestamps=1"
-        "net.ipv4.tcp_sack=1"
-        "net.ipv4.tcp_window_scaling=1"
-        "net.core.rmem_max=16777216"
-        "net.core.wmem_max=16777216"
-        "net.ipv4.tcp_rmem=4096 87380 16777216"
-        "net.ipv4.tcp_wmem=4096 65536 16777216"
-    )
-    TUNING_RESULT=partially_skipped
-    mkdir -p /etc/sysctl.d && : > "$managed_file" &&
-        chown root:root "$managed_file" && chmod 0644 "$managed_file" || {
-        msg_warn 'Sysctl: cannot prepare managed tuning file; core installation continues.'; return 0;
-    }
-    # Module loading is optional; actual kernel support is checked below.
-    if command -v modprobe >/dev/null; then modprobe tcp_bbr 2>/dev/null || :; fi
-    if sysctl -n net.ipv4.tcp_available_congestion_control 2>/dev/null | grep -qw bbr; then
-        bbr=y
-        params=("net.core.default_qdisc=fq" "net.ipv4.tcp_congestion_control=bbr" "${params[@]}")
-    else skipped='BBR/fq'; fi
-    for assignment in "${params[@]}"; do
-        key=${assignment%%=*}
-        if [[ "$key" == net.ipv4.tcp_congestion_control && "$bbr" != y ]] ||
-           ! sysctl -n "$key" >/dev/null 2>&1 || ! sysctl -q -w "$assignment"; then
-            [[ "$key" != net.core.default_qdisc ]] || bbr=n
-            skipped+=" $key"
-            continue
-        fi
-        printf '%s\n' "$assignment" >> "$managed_file" || {
-            msg_warn 'Sysctl: cannot persist tuning; core installation continues.'; return 0;
-        }
-    done
-    if [[ -n "$skipped" ]]; then
-        msg_warn "Sysctl: unsupported or unavailable tuning skipped:$skipped; core installation continues."
-    else TUNING_RESULT=applied; fi
-    return 0
+    if ( . "$PANEL_STAGE/x-ui-backup.sh" && tune_kernel ); then
+        TUNING_RESULT=applied
+    else
+        TUNING_RESULT=partially_skipped
+    fi
 }
 
 backup_helper_path_safe() {
@@ -3529,7 +3500,7 @@ show_results() {
         server_details_row "$(ui_text '[!] Diagnostics' '[!] Диагностика')" "$health_note" err "$columns"
     elif [[ -s /var/www/diagnostics/index.html && -s /var/www/diagnostics/speedtest.js &&
           -s /var/www/diagnostics/speedtest_worker.js && -s /usr/local/lib/3x-ui-pro/mtr-backend.py ]]; then
-        server_details_row "$(ui_text '[✓] Diagnostics' '[✓] Диагностика')" "$(ui_text 'Ready' 'Готова')" ok "$columns"
+        server_details_row "$(ui_text '[✓] Diagnostics' '[✓] Диагностика')" "$(ui_text 'Page installed' 'Страница установлена')" ok "$columns"
     else
         server_details_row "$(ui_text '[!] Diagnostics' '[!] Диагностика')" "$(ui_text 'Check diagnostics files' 'Проверьте файлы диагностики')" warn "$columns"
     fi
@@ -4069,7 +4040,7 @@ main() {
     configure_xui_db || { msg_err "$(ui_text '3X-UI database configuration failed (exit %s). See the cause above; installation stopped.' 'Настройка базы 3X-UI завершилась ошибкой (exit %s). См. причину выше; установка остановлена.' "$?")"; exit 1; }
     install_clash_sub || { msg_err "$(ui_text 'Clash template download/setup failed (exit %s). See the cause above; installation stopped.' 'Загрузка или настройка шаблона Clash завершилась ошибкой (exit %s). См. причину выше; установка остановлена.' "$?")"; exit 1; }
     install_diagnostics || { msg_err "$(ui_text 'Diagnostics download/setup failed (exit %s). See the cause above; installation stopped.' 'Загрузка или настройка диагностики завершилась ошибкой (exit %s). См. причину выше; установка остановлена.' "$?")"; exit 1; }
-    tune_system || { TUNING_RESULT=partially_skipped; msg_warn "$(ui_text 'Kernel tuning failed; core installation continues.' 'Не удалось настроить параметры ядра; установка основного стека продолжается.')"; }
+    tune_system
     install_backup_tool || { msg_err "$(ui_text 'Backup tool setup failed (exit %s). See the cause above; installation stopped.' 'Установка утилиты Backup завершилась ошибкой (exit %s). См. причину выше; установка остановлена.' "$?")"; exit 1; }
     setup_certificate_renewal || { msg_err "$(ui_text 'Certificate renewal setup failed.' 'Не удалось настроить продление сертификатов.')"; exit 1; }
 
