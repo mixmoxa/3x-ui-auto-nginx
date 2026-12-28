@@ -22,7 +22,7 @@ import unittest
 from unittest.mock import patch
 
 from certificate_fixtures import function
-from test_personal_xhttp import ROOT, MAIN, SHARED, cover_rate_snippets, render, seed
+from test_personal_xhttp import PANEL_DEFAULT_MASQUERADE, ROOT, MAIN, SHARED, cover_rate_snippets, render, seed
 from test_integrated_features import domain_checks, helper
 from release_contract import baseline
 
@@ -364,6 +364,103 @@ class DomainFixture:
 
 
 class Domains(unittest.TestCase):
+    def test_panel_saved_hysteria_cover_survives_change_domains_and_runtime_check(self):
+        for historical, enabled in ((False, 1), (False, 0), (True, 1)):
+            with self.subTest(historical=historical, enabled=enabled):
+                f = self.fixture(historical=historical)
+                identity = f.operation.discover()
+                iid = identity['inbound_roles']['hysteria2']
+                stream = identity['streams'][iid]
+                hy = stream['hysteriaSettings']
+                hy['masquerade'] = {**PANEL_DEFAULT_MASQUERADE, **hy.get('masquerade', {})}
+                if not historical:
+                    hy['masquerade'].update(xForwarded=False, content='retained inactive string body')
+                with f.operation.connection(False) as db:
+                    db.execute('UPDATE inbounds SET stream_settings=?,enable=? WHERE id=?',
+                               (json.dumps(stream), enabled, iid))
+                before = f.state()
+                panel, reality = 'new-panel.example', 'new-cover.example'
+                f.change(panel, reality)
+                after = f.state()
+                updated = f.operation.discover()
+                domain = panel if historical else reality
+                base = ('/root/cert/' if historical else '/etc/letsencrypt/live/') + domain
+                stream['tlsSettings']['serverName'] = domain
+                cert = stream['tlsSettings']['certificates'][0]
+                cert.update(certificateFile=base+'/fullchain.pem', keyFile=base+'/privkey.pem')
+                self.assertEqual(updated['streams'][iid], stream)
+                self.assertEqual(updated['rows'][iid]['enable'], enabled)
+                self.assertEqual(updated['hosts']['hysteria2'], {**identity['hosts']['hysteria2'], 'address': domain})
+                for table in ('clients', 'client_inbounds', 'client_traffics'):
+                    self.assertEqual(after[table], before[table])
+
+                executable = '/usr/local/x-ui/bin/xray-linux-fixture'
+                f.write(executable, '', 0o755)
+                proc_exe = f.p('/proc/54321/exe')
+                proc_exe.unlink()
+                proc_exe.symlink_to(f.p(executable))
+                f.write('/usr/local/x-ui/bin/ss', """#!/bin/sh
+case "$2" in
+    -lntup)
+        printf '%s\n' 'tcp LISTEN 0 128 127.0.0.1:8443 *:* pid=54321'
+        if [ "$HYSTERIA_ENABLED" = 1 ]; then
+            printf '%s\n' 'udp UNCONN 0 0 0.0.0.0:443 *:* pid=54321'
+        fi ;;
+    -lxnp) printf '%s\n' 'u_str LISTEN 0 128 /dev/shm/uds2023.sock * pid=54321' ;;
+esac
+""", 0o755)
+                runtime = function('check_configured_xray_runtime').replace('/etc/nginx/', str(f.p('/etc/nginx'))+'/')
+                runtime = runtime.replace('/usr/local/x-ui/bin', str(f.p('/usr/local/x-ui/bin')))
+                command = ['bash', '-c', runtime + '\nsystemctl() { return 0; }\n'
+                           'check_configured_xray_runtime "$1"', 'fixture', str(f.p('/proc'))]
+                env = {**os.environ, 'XUIDB': str(f.p(f.module.DB)), 'HYSTERIA_ENABLED': str(enabled),
+                       'PATH': str(f.p('/usr/local/x-ui/bin'))+':'+os.environ['PATH']}
+                result = subprocess.run(command, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if historical:
+                    f.write(f.module.HYSTERIA, 'fixture cover marker')
+                    result = subprocess.run(command, env=env, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('cover requires proxy mode', result.stderr)
+                    with self.assertRaisesRegex(f.module.Refusal, 'Unexpected Hysteria2 static backend'):
+                        f.change('unsafe.example')
+                    self.assertEqual(f.state(), after)
+
+    def test_fresh_managed_state_accepts_panel_fields_but_requires_cover(self):
+        f = self.fixture()
+        context = f.operation.discover()
+        roles = context['inbound_roles']
+        iid = roles['hysteria2']
+        stage = f.root/'stage'
+        stage.mkdir()
+        (stage/'core-roles.json').write_text(json.dumps({
+            role: [inbound, context['hosts'][role]['id']] for role, inbound in roles.items()
+        }))
+        stream = context['streams'][iid]
+        hy = stream['hysteriaSettings']
+        hy['masquerade'] = {**PANEL_DEFAULT_MASQUERADE, **hy['masquerade']}
+        command = ['bash', '-c', function('write_managed_state')+'\nwrite_managed_state 1']
+        env = {**os.environ, 'XUIDB': str(f.p(f.module.DB)), 'PANEL_STAGE': str(stage), 'CORE_RESULT': 'configured',
+               'PROJECT_SOURCE_SHA': SOURCE, 'domain': f.panel, 'reality_domain': f.reality, 'mtr_backend_port': '40000'}
+        marker = f.p(f.module.MANIFEST)
+        for masq, success in ((hy['masquerade'], True), (PANEL_DEFAULT_MASQUERADE, False)):
+            with self.subTest(success=success):
+                hy['masquerade'] = masq
+                with f.operation.connection(False) as db:
+                    db.execute('UPDATE inbounds SET stream_settings=? WHERE id=?', (json.dumps(stream), iid))
+                before = marker.read_bytes()
+                result = subprocess.run(command, env=env, capture_output=True, text=True)
+                if success:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    state = json.loads(marker.read_text())
+                    self.assertEqual(state['inbound_roles'], roles)
+                    self.assertEqual(state['host_roles'], {role: host['id'] for role, host in context['hosts'].items()})
+                    self.assertEqual(state['update_contract'], 1)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('cover requires proxy mode', result.stderr)
+                    self.assertEqual(marker.read_bytes(), before)
+
     def test_hysteria_static_backend_unknown_objects_refuse_before_backup(self):
         for fault in ('root','proxy','host','backup','primary','link'):
             with self.subTest(fault=fault):

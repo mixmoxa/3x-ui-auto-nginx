@@ -43,7 +43,6 @@ HTTP = '/etc/nginx/sites-available/80.conf'
 HOOK = '/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx'
 HYSTERIA = '/etc/nginx/sites-available/hysteria-cover.conf'
 HYSTERIA_ENABLED = '/etc/nginx/sites-enabled/hysteria-cover.conf'
-HYSTERIA_MASQUERADE = dict(type='proxy', url='unix:/run/3x-ui-hysteria-cover.sock', rewriteHost=False)
 CLASH = '/var/www/subpage/clash.yaml.tpl'
 DIAGNOSTICS = '/var/www/diagnostics/index.html'
 AGH = '/opt/AdGuardHome/managed.json'
@@ -175,9 +174,16 @@ def database_context(db, panel, reality, manifest=None):
     _, hy = role('hysteria2', lambda r, s: r['protocol'] == 'hysteria' and r['listen'] in ('', '0.0.0.0') and r['port'] == 443 and s.get('network') == 'hysteria')
     require(hy.get('hysteriaSettings', {}).get('version') == 2, 'Unknown managed Hysteria2 version.')
     masquerade = hy.get('hysteriaSettings', {}).get('masquerade')
-    cover = masquerade is not None
-    require(not cover or masquerade == HYSTERIA_MASQUERADE, 'Unknown managed Hysteria2 masquerade.')
+    if masquerade is None:
+        masquerade = {}
+    require(isinstance(masquerade, dict), 'Invalid Hysteria2 masquerade object.')
+    cover = masquerade.get('type', '') != ''
+    if cover:
+        require(masquerade.get('type') == 'proxy', 'Managed Hysteria2 cover requires proxy mode.')
+        require(masquerade.get('url') == 'unix:/run/3x-ui-hysteria-cover.sock', 'Unexpected Hysteria2 cover backend.')
+        require(masquerade.get('rewriteHost', False) is False, 'Hysteria2 cover must preserve Host.')
     hy_domain = reality if cover else panel
+    require(hy.get('security') == 'tls', 'Managed Hysteria2 requires TLS.')
     require(hy.get('tlsSettings', {}).get('serverName') == hy_domain and
             (not cover or hy['tlsSettings'].get('rejectUnknownSni') is True), 'Hysteria2 TLS domain/policy differs from its managed layout.')
     require(hy['tlsSettings'].get('certificates') and len(hy['tlsSettings']['certificates']) == 1, 'Ambiguous Hysteria2 TLS certificates.')

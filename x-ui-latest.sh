@@ -2547,10 +2547,14 @@ PY
 # Maintenance accepts explicit Disable of the three known local roles. Keep the
 # strict function above byte-for-byte: historical certificate hooks embed it.
 check_configured_xray_runtime() {
-    local attempt proc_root=${1:-/proc}
+    local attempt failure proc_root=${1:-/proc}
     for attempt in {1..10}; do
-        if systemctl is-active --quiet x-ui && python3 - "$proc_root" "$XUIDB" <<'PY'
+        failure=''
+        if systemctl is-active --quiet x-ui && failure=$(python3 - "$proc_root" "$XUIDB" <<'PY'
 import json, os, pathlib, re, sqlite3, subprocess, sys
+class HysteriaError(ValueError):
+    pass
+
 try:
     with sqlite3.connect(pathlib.Path(sys.argv[2]).as_uri()+'?mode=ro', uri=True) as db:
         rows = db.execute('SELECT protocol,listen,port,stream_settings,enable,node_id FROM inbounds').fetchall()
@@ -2566,21 +2570,34 @@ try:
     xhttp, xs = role(lambda r,s: r[:3] == ('vless','/dev/shm/uds2023.sock,0666',0) and s.get('network') == 'xhttp' and
                      s.get('security') == 'none' and s.get('xhttpSettings',{}).get('mode') == 'stream-up')
     hy, hs = role(lambda r,s: r[0] == 'hysteria' and r[1] in ('','0.0.0.0') and r[2] == 443 and
-                  s.get('network') == 'hysteria' and s.get('security') == 'tls')
+                  s.get('network') == 'hysteria')
+    if hs.get('security') != 'tls': raise HysteriaError('Managed Hysteria2 requires TLS.')
     panel = re.fullmatch(r'/root/cert/([^/]+)/fullchain.pem', settings.get('webCertFile',''))
     reality = rs.get('realitySettings',{}).get('serverNames',[])
     if not panel or len(reality) != 1: raise ValueError('Unknown domains')
     if hs.get('hysteriaSettings',{}).get('version') != 2: raise ValueError('Unknown Hysteria version')
     masq = hs.get('hysteriaSettings',{}).get('masquerade')
-    if masq is None:
+    if masq is None: masq = {}
+    if not isinstance(masq, dict): raise HysteriaError('Invalid Hysteria2 masquerade object.')
+    cover = masq.get('type','') != ''
+    if not cover:
+        stream = pathlib.Path('/etc/nginx/stream-enabled/stream.conf')
+        blocks = re.findall(r'\bupstream\s+xray\s*\{([^{}]*)\}', stream.read_text()) if stream.exists() else []
+        if (any('backup' in block for block in blocks) or
+                any(os.path.lexists(path) for path in ('/etc/nginx/sites-available/hysteria-cover.conf',
+                                                       '/etc/nginx/sites-enabled/hysteria-cover.conf'))):
+            raise HysteriaError('Configured Hysteria2 cover requires proxy mode.')
         name, base = panel[1], '/root/cert/'+panel[1]
     else:
-        if masq != dict(type='proxy',url='unix:/run/3x-ui-hysteria-cover.sock',rewriteHost=False): raise ValueError('Unknown cover')
+        if masq.get('type') != 'proxy': raise HysteriaError('Configured Hysteria2 cover requires proxy mode.')
+        if masq.get('url') != 'unix:/run/3x-ui-hysteria-cover.sock': raise HysteriaError('Unexpected Hysteria2 cover backend.')
+        if masq.get('rewriteHost',False) is not False: raise HysteriaError('Hysteria2 cover must preserve Host.')
         name, base = reality[0], '/etc/letsencrypt/live/'+reality[0]
-        if hs['tlsSettings'].get('rejectUnknownSni') is not True: raise ValueError('Unknown SNI policy')
-    tls = hs['tlsSettings']; certs = tls.get('certificates',[])
-    if tls.get('serverName') != name or len(certs) != 1 or certs[0].get('certificateFile') != base+'/fullchain.pem' or certs[0].get('keyFile') != base+'/privkey.pem':
-        raise ValueError('Unknown TLS')
+    tls = hs.get('tlsSettings',{}); certs = tls.get('certificates',[])
+    if tls.get('serverName') != name or (cover and tls.get('rejectUnknownSni') is not True):
+        raise HysteriaError('Unexpected Hysteria2 SNI policy.')
+    if len(certs) != 1 or certs[0].get('certificateFile') != base+'/fullchain.pem' or certs[0].get('keyFile') != base+'/privkey.pem':
+        raise HysteriaError('Unexpected Hysteria2 certificate paths.')
     network = subprocess.check_output(['ss','-H','-lntup'],text=True)
     unix = subprocess.check_output(['ss','-H','-lxnp'],text=True)
     expected = []
@@ -2604,14 +2621,17 @@ try:
             executable = pathlib.Path(os.readlink(proc/str(pid)/'exe'))
             if executable.parent == managed and re.fullmatch(r'xray-linux-[A-Za-z0-9_-]+',executable.name) and executable.is_file(): sys.exit(0)
         except OSError: pass
+except HysteriaError as exc:
+    print(exc)
 except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error, subprocess.CalledProcessError):
     pass
 sys.exit(1)
 PY
+        )
         then return 0; fi
         sleep 0.5
     done
-    printf '[FAIL] Configured local transport roles/listeners or Xray ownership are invalid.\n' >&2
+    printf '[FAIL] %s\n' "${failure:-Configured local transport roles/listeners or Xray ownership are invalid.}" >&2
     return 1
 }
 
@@ -4167,7 +4187,12 @@ with sqlite3.connect('file:'+path+'?mode=ro',uri=True) as db:
         single(role,lambda r,s,proto=proto,network=network:r[1]==proto and r[2]=='127.0.0.1' and
                s.get('network')==network and s.get('security')=='none',optional=True)
     single('xhttp',lambda r,s:r[1:4]==('vless','/dev/shm/uds2023.sock,0666',0) and s.get('network')=='xhttp' and s.get('xhttpSettings',{}).get('mode')=='stream-up')
-    single('hysteria2',lambda r,s:r[1]=='hysteria' and r[3]==443 and s.get('tlsSettings',{}).get('serverName')==reality and s.get('hysteriaSettings',{}).get('masquerade')=={'type':'proxy','url':'unix:/run/3x-ui-hysteria-cover.sock','rewriteHost':False})
+    hy=single('hysteria2',lambda r,s:r[1]=='hysteria' and r[3]==443)
+    masq=hy.get('hysteriaSettings',{}).get('masquerade')
+    if not isinstance(masq,dict) or masq.get('type')!='proxy': raise ValueError('Installed Hysteria2 cover requires proxy mode')
+    if masq.get('url')!='unix:/run/3x-ui-hysteria-cover.sock': raise ValueError('Unexpected installed Hysteria2 cover backend')
+    if masq.get('rewriteHost',False) is not False: raise ValueError('Installed Hysteria2 cover must preserve Host')
+    if hy.get('tlsSettings',{}).get('serverName')!=reality: raise ValueError('Unexpected installed Hysteria2 SNI')
     if vision_result=='configured':
         stream=single('vision',lambda r,s:r[1]=='vless' and r[2]=='127.0.0.1' and s.get('security')=='tls')
         vision=stream['tlsSettings']['serverName']

@@ -44,6 +44,10 @@ FIXTURE = {
 }
 
 
+PANEL_DEFAULT_MASQUERADE = dict(type='', dir='', url='', rewriteHost=False, insecure=False,
+                               content='', headers={}, statusCode=0)
+
+
 def legacy_hysteria_source(source=SOURCE):
     """Deterministic prior Panel profile for legacy v3 fixtures, without Git history."""
     return source.replace('upstream xray {\n    server 127.0.0.1:8443 max_fails=0;\n    server 127.0.0.1:9443 backup;\n}',

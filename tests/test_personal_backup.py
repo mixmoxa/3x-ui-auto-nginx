@@ -3322,6 +3322,8 @@ systemctl() {
         self.assertEqual(self.path('/etc/nginx/snippets/includes.conf').read_text(), shared)
 
     def test_hysteria_cover_restore_ignores_remote_nodes(self):
+        from test_personal_xhttp import PANEL_DEFAULT_MASQUERADE
+
         self.seed_hysteria_cover()
         # Remote Hysteria2 can share UDP/443; remote REALITY can share :8443.
         # Their TLS files belong to other servers, not the backed-up local VPS.
@@ -3329,6 +3331,11 @@ systemctl() {
         self.add_node_inbound_fixture('hysteria', 3, 0, remote_tls=True)
         self.add_node_inbound_fixture('vless', 4, 1)
         with sqlite3.connect(self.path('/etc/x-ui/x-ui.db')) as db:
+            iid, value = db.execute("SELECT id,stream_settings FROM inbounds WHERE protocol='hysteria' AND node_id IS NULL").fetchone()
+            stream = json.loads(value)
+            masq = stream['hysteriaSettings']['masquerade']
+            stream['hysteriaSettings']['masquerade'] = {**PANEL_DEFAULT_MASQUERADE, **masq, 'xForwarded': False}
+            db.execute('UPDATE inbounds SET stream_settings=? WHERE id=?', (json.dumps(stream), iid))
             before = db.execute('SELECT id,node_id,enable,protocol,stream_settings FROM inbounds ORDER BY id').fetchall()
         archive = self.backup()
         saved_archive = archive.read_bytes()
@@ -3340,11 +3347,25 @@ systemctl() {
         self.assertEqual(archive.read_bytes(), saved_archive)
 
     def test_legacy_local_hysteria_ignores_remote_masquerade(self):
+        from test_personal_xhttp import PANEL_DEFAULT_MASQUERADE
+
         # The old local layout must not be mistaken for a new local HTTP/3 cover.
         self.add_node_inbound_fixture('hysteria', 2, 0, masquerade=True)
-        archive = self.backup()
-        result = self.run_tool('restore', archive)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for masq in (None, PANEL_DEFAULT_MASQUERADE):
+            with self.subTest(default_404=masq is not None):
+                path = self.path('/etc/x-ui/x-ui.db')
+                with sqlite3.connect(path) as db:
+                    if masq is not None:
+                        db.execute("""UPDATE inbounds SET stream_settings=json_set(
+                            stream_settings, '$.hysteriaSettings.masquerade', json(?))
+                            WHERE protocol='hysteria' AND node_id IS NULL""", (json.dumps(masq),))
+                    original = db.execute('SELECT * FROM inbounds ORDER BY id').fetchall()
+                archive = self.backup()
+                result = self.run_tool('restore', archive)
+                archive.unlink()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                with sqlite3.connect(path) as db:
+                    self.assertEqual(db.execute('SELECT * FROM inbounds ORDER BY id').fetchall(), original)
 
     def test_hysteria_cover_still_rejects_conflicting_local_roles(self):
         self.seed_hysteria_cover()
@@ -3355,6 +3376,54 @@ systemctl() {
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Ambiguous staged Hysteria cover', result.stdout + result.stderr)
         self.assertFalse(any(c[:2] == ['systemctl', 'stop'] for c in self.commands()))
+
+    def test_hysteria_cover_restore_after_panel_save(self):
+        self.seed_hysteria_cover()
+        path = self.path('/etc/x-ui/x-ui.db')
+        with sqlite3.connect(path) as db:
+            db.execute("""UPDATE inbounds SET stream_settings=json_set(
+                stream_settings, '$.hysteriaSettings.masquerade.insecure', json('false'))
+                WHERE protocol='hysteria'""")
+            original = db.execute("SELECT * FROM inbounds ORDER BY id").fetchall()
+        archive = self.backup()
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE inbounds SET enable=1 WHERE protocol='hysteria'")
+        result = self.run_tool('restore', archive)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with sqlite3.connect(path) as db:
+            self.assertEqual(db.execute("SELECT * FROM inbounds ORDER BY id").fetchall(), original)
+
+    def test_hysteria_cover_restore_refuses_invalid_inbound_before_cutover(self):
+        self.seed_hysteria_cover()
+        path = self.path('/etc/x-ui/x-ui.db')
+        with sqlite3.connect(path) as db:
+            original, = db.execute("SELECT stream_settings FROM inbounds WHERE protocol='hysteria'").fetchone()
+        for field, value, cause in (
+            ('hysteriaSettings.masquerade.url', 'unix:/wrong.sock', 'cover backend'),
+            ('hysteriaSettings.masquerade.type', 'file', 'requires proxy mode'),
+            ('hysteriaSettings.masquerade.type', '', 'requires proxy mode'),
+            ('hysteriaSettings.masquerade.rewriteHost', True, 'must preserve Host'),
+            ('security', 'none', 'requires TLS'),
+            ('tlsSettings.rejectUnknownSni', False, 'SNI policy'),
+            ('tlsSettings.serverName', 'example.com', 'SNI policy'),
+            ('tlsSettings.certificates[0].certificateFile', '/root/cert/example.com/fullchain.pem',
+             'Unowned Hysteria REALITY certificate'),
+        ):
+            with self.subTest(field=field, cause=cause):
+                with sqlite3.connect(path) as db:
+                    db.execute("""UPDATE inbounds SET stream_settings=json_set(?, ?, json(?))
+                        WHERE protocol='hysteria'""", (original, '$.'+field, json.dumps(value)))
+                archive = self.backup()
+                with sqlite3.connect(path) as db:
+                    db.execute("UPDATE inbounds SET stream_settings=? WHERE protocol='hysteria'", (original,))
+                before = path.read_bytes()
+                (self.root / 'commands').write_text('')
+                result = self.run_tool('restore', archive)
+                archive.unlink()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(cause, result.stderr)
+                self.assertFalse(any(c[:2] == ['systemctl', 'stop'] for c in self.commands()))
+                self.assertEqual(path.read_bytes(), before)
 
     def test_hysteria_cover_restore_and_unknown_backend_refusal(self):
         f=self

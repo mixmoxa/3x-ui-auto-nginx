@@ -2165,8 +2165,7 @@ def staged(path, tls_reference=False):
             if not p.is_file(): raise ValueError('Missing staged file: ' + str(path))
             return p
     raise ValueError('Staged link cycle')
-# The new cover layout is one exact contract. Legacy archives without these
-# objects retain their existing validation; never execute a helper from staging.
+# A default 404 masquerade in panel JSON is equivalent to no cover.
 cover_site = root / (nginx+'/sites-available/hysteria-cover.conf').lstrip('/')
 cover_enabled = root / (nginx+'/sites-enabled/hysteria-cover.conf').lstrip('/')
 stream_path = root / (nginx+'/stream-enabled/stream.conf').lstrip('/')
@@ -2178,17 +2177,26 @@ with sqlite3.connect(staged(dbpath).as_uri()+'?mode=ro',uri=True) as cover_db:
     local_filter = ' AND (node_id IS NULL OR node_id=0)' if node == 'node_id' else ''
     for row in cover_db.execute("SELECT listen,port,stream_settings,"+node+" FROM inbounds WHERE protocol='hysteria'"+local_filter):
         stream_settings = json.loads(row[2])
-        if str(row[1]) == '443': cover_rows.append((row,stream_settings))
-new_cover = (cover_site.exists() or cover_site.is_symlink() or cover_enabled.exists() or cover_enabled.is_symlink() or
+        if str(row[1]) == '443':
+            masq = stream_settings.get('hysteriaSettings',{}).get('masquerade')
+            if masq is None: masq = {}
+            if not isinstance(masq, dict): raise ValueError('Invalid staged Hysteria2 masquerade object')
+            cover_rows.append((row,stream_settings,masq))
+new_cover = (os.path.lexists(cover_site) or os.path.lexists(cover_enabled) or
              any('backup' in block for block in xray_blocks) or
-             any(s.get('hysteriaSettings',{}).get('masquerade') is not None for r,s in cover_rows))
+             any(masq.get('type','') != '' for _,_,masq in cover_rows))
 if new_cover:
     if len(cover_rows) != 1 or len(xray_blocks) != 1: raise ValueError('Ambiguous staged Hysteria cover')
-    row, hs = cover_rows[0]; tls = hs.get('tlsSettings',{})
-    if (row[0] not in ('','0.0.0.0') or row[3] not in (None,0) or hs.get('hysteriaSettings',{}).get('version') != 2 or hs.get('network') != 'hysteria' or hs.get('security') != 'tls' or
-            hs.get('hysteriaSettings',{}).get('masquerade') != dict(type='proxy',url='unix:/run/3x-ui-hysteria-cover.sock',rewriteHost=False) or
-            tls.get('serverName') != reality or tls.get('rejectUnknownSni') is not True or len(tls.get('certificates',[])) != 1):
-        raise ValueError('Unknown staged Hysteria cover/TLS policy')
+    row, hs, masq = cover_rows[0]; tls = hs.get('tlsSettings',{})
+    if row[0] not in ('','0.0.0.0') or hs.get('hysteriaSettings',{}).get('version') != 2 or hs.get('network') != 'hysteria':
+        raise ValueError('Unexpected staged Hysteria2 listener or transport')
+    if masq.get('type') != 'proxy': raise ValueError('Staged Hysteria2 cover requires proxy mode')
+    if masq.get('url') != 'unix:/run/3x-ui-hysteria-cover.sock': raise ValueError('Unexpected staged Hysteria2 cover backend')
+    if masq.get('rewriteHost',False) is not False: raise ValueError('Staged Hysteria2 cover must preserve Host')
+    if hs.get('security') != 'tls': raise ValueError('Staged Hysteria2 cover requires TLS')
+    if tls.get('serverName') != reality or tls.get('rejectUnknownSni') is not True:
+        raise ValueError('Unexpected staged Hysteria2 SNI policy')
+    if len(tls.get('certificates',[])) != 1: raise ValueError('Ambiguous staged Hysteria2 TLS certificates')
     cert = tls['certificates'][0]
     if cert.get('certificateFile') != letsencrypt+'/live/'+reality+'/fullchain.pem' or cert.get('keyFile') != letsencrypt+'/live/'+reality+'/privkey.pem':
         raise ValueError('Unowned Hysteria REALITY certificate')
