@@ -238,7 +238,6 @@ LEGACY_CERTBOT_CRON='@monthly certbot renew --non-interactive --pre-hook "system
 domain=""
 reality_domain=""
 INSTALL="y"
-AUTODOMAIN="n"
 CFALLOW="n"
 PANEL_VERSION=""
 INSTALL_AGH=n
@@ -254,17 +253,7 @@ vision_domain=''
 
 # ─── Stop & clean previous install (called from main, after domain validation) ─
 clean_previous_install() {
-    # A confirmed full rebuild removes only the exact previously owned route.
-    # Preserve an unknown or independently modified optional snippet.
-    local cdn_route=/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf
-    if [[ -e $cdn_route || -L $cdn_route ]]; then
-        [[ -f $cdn_route && ! -L $cdn_route && $(stat -c '%u:%a:%h' "$cdn_route") == 0:600:1 &&
-           -n ${XHTTP_CDN_PREVIOUS_SHA:-} && $(sha256sum "$cdn_route" | cut -d ' ' -f1) == "$XHTTP_CDN_PREVIOUS_SHA" ]] || {
-            msg_err 'XHTTP CDN route ownership changed; rebuild stopped before cleanup.'; return 1;
-        }
-        rm -f "$cdn_route" || return 1
-    fi
-    systemctl stop x-ui 2>/dev/null || true
+    rm -f /etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf || return 1
     if [[ -n ${VISION_PREVIOUS_DOMAIN:-} &&
           ( ${INSTALL_VISION:-n} != y || "$VISION_PREVIOUS_DOMAIN" != "${vision_domain:-}" ) ]]; then
         rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision || return 1
@@ -275,12 +264,7 @@ clean_previous_install() {
     fi
     local had_awg=n
     if [[ ${INSTALL_AWG:-n} != y ]] && has_managed_awg_inbound "${XUIDB:-/etc/x-ui/x-ui.db}"; then had_awg=y; fi
-    rm -rf /etc/systemd/system/x-ui.service || return 1
-    rm -rf /usr/local/x-ui || return 1
-    rm -rf /etc/x-ui || return 1
-    # Cover-site state lived in /etc/x-ui (removed above); preflight_cover_sites already
-    # confirmed these exact directories as owned, so remove them for a fresh publish.
-    rm -rf /var/www/html/cover-panel /var/www/html/cover-reality /var/www/html/cover-vision || return 1
+    rm -rf /etc/systemd/system/x-ui.service /usr/local/x-ui /etc/x-ui || return 1
     rm -rf /etc/nginx/sites-enabled/* || return 1
     rm -rf /etc/nginx/sites-available/* || return 1
     rm -rf /etc/nginx/stream-enabled/* || return 1
@@ -300,13 +284,24 @@ clean_previous_install() {
             '$0 == old { $0 = new } { print }' "$nginx_conf" && printf '.'); then
         printf '%s' "${restored_config%.}" > "$nginx_conf" || true
     fi
-    if [[ $had_dot == y ]]; then ufw delete allow 853/tcp || true; fi
-    local rules
-    # UFW deletes an equivalent commented rule too when no comment is supplied.
-    if [[ $had_awg == y ]] && rules=$(LC_ALL=C ufw show added) &&
-       grep -Fxq 'ufw allow 8443/udp' <<< "$rules" &&
-       ! grep -q '^ufw allow 8443/udp comment ' <<< "$rules"; then
-        ufw delete allow 8443/udp || true
+    # UFW ignores comments when deleting by selector. Require the exact
+    # project rule and no alternative policy for the other address family.
+    local rules matches port
+    if [[ $had_awg == y || $had_dot == y ]]; then
+        if ! rules=$(LC_ALL=C ufw show added); then
+            msg_warn "$(ui_text 'Cannot inspect UFW. Rules retained.' 'Не удалось проверить UFW. Правила сохранены.')"
+            return 0
+        fi
+        for port in 8443/udp 853/tcp; do
+            [[ ( $port == 8443/udp && $had_awg == y ) || ( $port == 853/tcp && $had_dot == y ) ]] || continue
+            matches=$(grep -E "^ufw (allow|deny|reject|limit)( log(-all)?)? ($port|proto ${port#*/} from any to any port ${port%/*})( |$)" <<< "$rules") || continue
+            if [[ $matches == "ufw allow $port comment '3x-ui-auto-nginx'" ]]; then
+                ufw delete allow "$port" comment 3x-ui-auto-nginx ||
+                    msg_warn "$(ui_text 'Cannot delete the managed UFW rule for %s.' 'Не удалось удалить правило UFW проекта для %s.' "$port")"
+            else
+                msg_warn "$(ui_text 'UFW rule for %s retained. Ownership is unconfirmed.' 'Правило UFW для %s сохранено. Принадлежность не подтверждена.' "$port")"
+            fi
+        done
     fi
 }
 
@@ -480,13 +475,58 @@ remove_legacy_certbot_cron() {
 }
 
 cleanup_adguard() {
-    # Only the upstream-generated project unit is owned here; never run an old binary.
-    if systemctl cat AdGuardHome >/dev/null 2>&1 || systemctl is-active --quiet AdGuardHome 2>/dev/null; then
-        local fragment
+    local fragment unit=n
+    if [[ -e /etc/systemd/system/AdGuardHome.service || -L /etc/systemd/system/AdGuardHome.service ]] ||
+       systemctl cat AdGuardHome >/dev/null 2>&1 || systemctl is-active --quiet AdGuardHome 2>/dev/null; then
+        unit=y
         fragment=$(systemctl show -p FragmentPath --value AdGuardHome) || return 1
-        [[ "$fragment" == /etc/systemd/system/AdGuardHome.service ]] || return 1
-        systemctl stop AdGuardHome && systemctl disable AdGuardHome || return 1
-        systemctl is-active --quiet AdGuardHome && return 1
+        [[ "$fragment" == /etc/systemd/system/AdGuardHome.service && ! -L $fragment ]] || {
+            msg_err "$(ui_text 'Unowned AdGuard Home unit at %s.' 'Чужой unit AdGuard Home по пути %s.' "$fragment")"
+            return 1
+        }
+    fi
+    if [[ $unit == y || -e /opt/AdGuardHome || -L /opt/AdGuardHome ||
+          -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf || -e /etc/nginx/snippets/adguard.conf ]]; then
+        # Use the selected project's parser. Do not source the old local helper.
+        (
+            . "$PANEL_STAGE/managed-adguard.sh" || exit 1
+            [[ -f /usr/local/lib/3x-ui-pro/managed-adguard.sh && ! -L /usr/local/lib/3x-ui-pro/managed-adguard.sh ]] &&
+                agh_config ownership >/dev/null 2>&1 || {
+                    msg_err "$(ui_text 'Cannot match /opt/AdGuardHome/managed.json to AdGuardHome.yaml. Files retained.' 'Не подтверждено соответствие /opt/AdGuardHome/managed.json и AdGuardHome.yaml. Файлы сохранены.')"
+                    exit 1
+                }
+            [[ $unit != y ]] || agh_unit >/dev/null 2>&1 || {
+                msg_err "$(ui_text 'Unrecognized ExecStart in %s. Service retained.' 'Неизвестный ExecStart в %s. Служба сохранена.' "$fragment")"
+                exit 1
+            }
+        ) || return 1
+    fi
+    [[ ${1:-} != check ]] || return 0
+    local was_active=n was_enabled=n failed=n
+    if [[ $unit == y ]]; then
+        if systemctl is-active --quiet AdGuardHome; then was_active=y; fi
+        if systemctl is-enabled --quiet AdGuardHome; then was_enabled=y; fi
+        if ! systemctl stop AdGuardHome || systemctl is-active --quiet AdGuardHome ||
+           ! systemctl disable AdGuardHome; then
+            failed=y
+        fi
+    fi
+    # During reinstall, recheck the sites at the deletion boundary. Both
+    # service changes are still reversible and no project file was removed.
+    if [[ $failed == n && ${1:-} == clean-sites ]] && ! manage_cover_sites clean; then
+        failed=y
+    fi
+    if [[ $failed == y ]]; then
+        if [[ $was_enabled == y ]] && ! systemctl is-enabled --quiet AdGuardHome; then
+            systemctl enable AdGuardHome || msg_warn "$(ui_text 'Cannot re-enable AdGuard Home.' 'Не удалось вернуть автозапуск AdGuard Home.')"
+        fi
+        if [[ $was_active == y ]] && ! systemctl is-active --quiet AdGuardHome; then
+            systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome ||
+                msg_warn "$(ui_text 'Cannot confirm AdGuard Home restart.' 'Не удалось подтвердить запуск AdGuard Home.')"
+        fi
+        return 1
+    fi
+    if [[ $unit == y ]]; then
         rm -f /etc/systemd/system/AdGuardHome.service || return 1
         systemctl daemon-reload || return 1
     fi
@@ -499,15 +539,11 @@ cleanup_adguard() {
 # GET SERVER IP
 # ─────────────────────────────────────────────────────────────────────────────
 IP4_REGEX="^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$"
-IP6_REGEX="([a-f0-9:]+:+)+[a-f0-9]+"
 
 get_server_ip() {
     IP4=$(ip route get 8.8.8.8 2>&1 | grep -Po -- 'src \K\S*')
-    IP6=$(ip route get 2620:fe::fe 2>&1 | grep -Po -- 'src \K\S*')
     [[ $IP4 =~ $IP4_REGEX ]] || IP4=$(curl -4 -fsS --connect-timeout 5 --max-time 10 https://ipv4.icanhazip.com | tr -d '[:space:]')
-    [[ $IP6 =~ $IP6_REGEX ]] || IP6=$(curl -6 -fsS --connect-timeout 5 --max-time 10 https://ipv6.icanhazip.com 2>/dev/null | tr -d '[:space:]')
     [[ $IP4 =~ $IP4_REGEX ]] || IP4=""
-    [[ $IP6 =~ $IP6_REGEX ]] || IP6=""
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -533,9 +569,6 @@ validate_domains() {
     done
     valid_hostname "$domain" || { msg_err "$(ui_text 'Invalid panel hostname: use ASCII DNS labels (punycode supported), without URL, whitespace or terminal dot.' 'Некорректный домен панели: используйте DNS-имя в ASCII (punycode поддерживается), без URL, пробелов и точки в конце.')"; return 1; }
     domain=${domain,,}
-    SubDomain=$(echo "$domain"   | sed 's/^[^ ]* \|\..*//g')
-    MainDomain=$(echo "$domain"  | sed 's/.*\.\([^.]*\..*\)$/\1/')
-    [[ "${SubDomain}.${MainDomain}" != "${domain}" ]] && MainDomain=${domain}
 
     while true; do
         [[ -n "$reality_domain" ]] && break
@@ -544,9 +577,6 @@ validate_domains() {
     done
     valid_hostname "$reality_domain" || { msg_err "$(ui_text 'Invalid REALITY hostname: use ASCII DNS labels (punycode supported), without URL, whitespace or terminal dot.' 'Некорректный домен REALITY: используйте DNS-имя в ASCII (punycode поддерживается), без URL, пробелов и точки в конце.')"; return 1; }
     reality_domain=${reality_domain,,}
-    RealitySubDomain=$(echo "$reality_domain" | sed 's/^[^ ]* \|\..*//g')
-    RealityMainDomain=$(echo "$reality_domain" | sed 's/.*\.\([^.]*\..*\)$/\1/')
-    [[ "${RealitySubDomain}.${RealityMainDomain}" != "${reality_domain}" ]] && RealityMainDomain=${reality_domain}
 
     if [[ "$domain" == "$reality_domain" ]]; then
         msg_err "$(ui_text 'Panel domain and REALITY domain must be different! Got: %s' 'Домены панели и REALITY должны различаться! Указано: %s' "$domain")"
@@ -675,6 +705,10 @@ preflight_base_os() {
     for binary in apt-get apt-config dpkg systemctl timedatectl getent /usr/sbin/sshd; do
         command -v "$binary" >/dev/null || { msg_err "Base OS tool unavailable: $binary"; return 1; }
     done
+    command -v mount >/dev/null && unshare --mount --propagation private -- true || {
+        msg_err "$(ui_text 'Private nginx validation requires a mount namespace. Existing files retained.' 'Для изолированной проверки nginx требуется пространство монтирования. Данные сохранены.')"
+        return 1
+    }
     audit=$(dpkg --audit) || return 1
     [[ -z "$audit" ]] || { msg_err 'Incomplete dpkg state; repair it before installation.'; return 1; }
     ensure_sshd_runtime_dir || return 1
@@ -686,7 +720,7 @@ preflight_base_os() {
     else
         msg_err 'No active SSH service/socket; refusing OS preparation.'; return 1;
     fi
-    getent ahosts debian.org >/dev/null || { msg_err 'Initial libc DNS resolution failed.'; return 1; }
+    getent ahosts debian.org >/dev/null || getent ahosts cloudflare.com >/dev/null || { msg_err 'Initial libc DNS resolution failed.'; return 1; }
 }
 
 verify_base_os() {
@@ -697,10 +731,10 @@ verify_base_os() {
     systemctl is-active --quiet "$BASE_SSH_UNIT" || {
         msg_err "Original SSH activation unit is not active after OS preparation: $BASE_SSH_UNIT."; return 1;
     }
-    for binary in curl wget jq python3 openssl ip ss ufw; do
+    for binary in curl wget jq python3 openssl ip ss ufw htpasswd; do
         command -v "$binary" >/dev/null || return 1
     done
-    getent ahosts debian.org >/dev/null
+    getent ahosts debian.org >/dev/null || getent ahosts cloudflare.com >/dev/null
 }
 
 prepare_base_os() {
@@ -710,7 +744,7 @@ prepare_base_os() {
     apt_system -s -y dist-upgrade || { msg_err "$(ui_text 'Full upgrade simulation failed (exit %s). No deployment cleanup was performed.' 'Проверка полного обновления завершилась ошибкой (exit %s). Данные установки не удалялись.' "$?")"; return 1; }
     apt_system -y dist-upgrade || { msg_err "$(ui_text 'Full OS upgrade failed (exit %s). Package changes are not rolled back.' 'Полное обновление ОС завершилось ошибкой (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
     apt_system -y --no-install-recommends install curl wget jq python3 openssl \
-        ca-certificates procps iproute2 ufw tar gzip || { msg_err "$(ui_text 'System dependency installation failed (exit %s). Package changes are not rolled back.' 'Установка системных зависимостей завершилась ошибкой (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
+        ca-certificates procps iproute2 ufw tar gzip apache2-utils || { msg_err "$(ui_text 'System dependency installation failed (exit %s). Package changes are not rolled back.' 'Установка системных зависимостей завершилась ошибкой (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
     verify_base_os || return 1
     BASE_OS_RESULT=configured
 }
@@ -763,19 +797,13 @@ finish_initial_reboot() {
 
 install_packages() {
     if [[ ${INSTALL} == *"y"* ]]; then
-        local version
-        version=$(grep -oP '(?<=VERSION_ID=")[0-9]+' /etc/os-release)
-        [[ "$version" == "20" || "$version" == "22" ]] && echo "System: Ubuntu $version"
-
-        apt_system -o APT::Update::Error-Mode=any update || { msg_err "$(ui_text 'APT list refresh failed (exit %s). Package changes are not rolled back.' 'Не удалось обновить списки APT (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
-        apt_system -y install curl wget jq bash sudo nginx-full certbot sqlite3 ufw netcat-openbsd mtr-tiny python3 python3-configobj python3-cryptography libcap2-bin openssl procps iproute2 tar gzip tzdata ca-certificates || return 1
+        apt_system -y install bash sudo nginx-full certbot sqlite3 netcat-openbsd mtr-tiny python3-configobj python3-cryptography libcap2-bin tzdata || return 1
         if ! ipv6_available; then
             rm -f /etc/nginx/sites-enabled/default || return 1
         fi
         systemctl daemon-reload && systemctl enable --now nginx || return 1
     fi
 
-    apt_system -y --no-install-recommends install ca-certificates || return 1
     local binary
     for binary in openssl sysctl ip ss tar gzip curl wget jq bash sudo nginx certbot sqlite3 ufw nc mtr python3 setcap; do
         command -v "$binary" >/dev/null || { msg_err "Required binary is missing: $binary"; return 1; }
@@ -876,7 +904,6 @@ setup_acme_http() { (
     stage=$(mktemp -d) || return 1
     trap 'rm -rf -- "$stage"' EXIT
     render_acme_nginx "$stage" params && activate_install_nginx "$stage" acme || return 1
-    nginx -t && systemctl enable --now nginx && systemctl reload nginx && systemctl is-active --quiet nginx
 )
 }
 
@@ -993,18 +1020,6 @@ issue_install_certificate() {
 }
 
 get_ssl_certs() {
-    if [[ ${AUTODOMAIN} == *"y"* ]]; then
-        local resolve_ok=true
-        for d in "$domain" "$reality_domain"; do
-            local a
-            a=$(getent ahostsv4 "$d" 2>/dev/null | awk 'NR==1{print $1}')
-            if [[ "$a" != "$IP4" ]]; then
-                msg_err "$(ui_text 'Auto-domain %s does not resolve to %s. Fix DNS and retry.' 'Домен %s не разрешается в %s. Исправьте DNS и повторите попытку.' "$d" "$IP4")"
-                resolve_ok=false
-            fi
-        done
-        [[ $resolve_ok == false ]] && return 1
-    fi
     # Rebuild only our hook after runtime configuration; preserve all lineages.
     rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx || return 1
     local d
@@ -1038,16 +1053,33 @@ render_nginx_main() {
     stream=$(managed_stream_block n)
     with_dot=$(managed_stream_block y)
     cp -p -- "$source" "$candidate" || return 1
-    if ! grep -Fxq -e "$stream" -e "$with_dot" "$source" && ! grep -FxRq -e "$stream" -e "$with_dot" "$tree"/*; then
-        printf '%s\n' "$stream" >> "$candidate" || return 1
-    fi
-    if ! grep -Fq 'load_module /usr/lib/nginx/modules/ngx_stream_module.so;' "$source" &&
-       ! grep -FxRq 'load_module modules/ngx_stream_module.so;' "$tree"/*; then
-        sed -i '1s/^/load_module \/usr\/lib\/nginx\/modules\/ngx_stream_module.so; /' "$candidate" || return 1
-    fi
-    grep -Fxq 'worker_rlimit_nofile 16384;' "$source" || grep -FxRq 'worker_rlimit_nofile 16384;' "$tree"/* ||
-        printf '%s\n' 'worker_rlimit_nofile 16384;' >> "$candidate" || return 1
-    sed -i '/worker_connections/c\worker_connections 4096;' "$candidate"
+    # Follow include expressions from the main file only. Treat inactive
+    # backups as ordinary files; the final include graph is tested by nginx.
+    python3 - "$candidate" "$tree" "$stream" "$with_dot" <<'PYMAIN'
+import glob, pathlib, re, sys
+candidate, tree, stream, dot = sys.argv[1:]
+main = pathlib.Path(candidate)
+seen = set()
+def active(path):
+    if path in seen:
+        return
+    seen.add(path)
+    text = re.sub(r'(?m)#.*$', '', path.read_text())
+    yield text
+    for name in re.findall(r'(?:^|(?<=[;{}]))\s*include\s+([^;]+);', text, re.M):
+        pattern = pathlib.Path(tree)/name.strip().strip("\"'")
+        for file in glob.glob(str(pattern)):
+            yield from active(pathlib.Path(file))
+text = main.read_text()
+effective = '\n'.join(active(main))
+if not any(line in effective for line in (stream,dot)):
+    text += '\n'+stream+'\n'
+if not re.search(r'\bload_module\s+["\x27]?(?:[^; ]*/)?ngx_stream_module\.so["\x27]?\s*;', effective):
+    text = 'load_module /usr/lib/nginx/modules/ngx_stream_module.so;\n'+text
+if not re.search(r'\bworker_rlimit_nofile\s+', effective):
+    text += '\nworker_rlimit_nofile 16384;\n'
+main.write_text(re.sub(r'\bworker_connections\s+[^;]+;', 'worker_connections 4096;', text))
+PYMAIN
 }
 
 render_hysteria_cover() {
@@ -1508,33 +1540,84 @@ EOF
     render_hysteria_cover "$reality_domain" > "$stage/sites-available/hysteria-cover.conf" || return 1
 }
 
+test_install_nginx() {
+    # Bind only in the child. Absolute includes, symlinks and distro modules
+    # must resolve exactly as they will for the live service.
+    local tree=$1
+    shift
+    unshare --mount --propagation private -- sh -ec '
+        mount --bind "$1" "$2"
+        root=$2 dump=$3
+        shift 3
+        nginx -T -c "$root/nginx.conf" > "$dump" 2>"$dump.error"
+        for include do
+            grep -Fxq "# configuration file $root/$include:" "$dump" ||
+                { printf "nginx: inactive include %s\n" "$include" >&2; exit 1; }
+        done
+    ' sh "$tree" /etc/nginx "$tree.dump" "$@" || {
+        msg_err "$(ui_text 'nginx rejected the prepared configuration or a required include is inactive.' 'nginx отклонил подготовленную конфигурацию или обязательный include не подключён.')"
+        return 1
+    }
+}
+
 activate_install_nginx() {
-    local stage=$1 phase=$2 file site
-    local -a sites
-    mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/snippets || return 1
+    local stage=$1 phase=$2 file site live=/etc/nginx before="$1/before" tree="$1/tree" failed=0
+    local -a sites changed=(sites-enabled/default) required=()
+    cp -a -- "$live" "$before" && cp -a -- "$before" "$tree" || return 1
+    mkdir -p "$tree/sites-available" "$tree/sites-enabled" "$tree/snippets" || return 1
+    rm -f "$tree/sites-enabled/default" || return 1
     if [[ $phase == acme ]]; then
         sites=(80.conf)
-        rm -f /etc/nginx/sites-enabled/default || return 1
     else
         sites=(00-maps.conf "$domain" "$reality_domain" hysteria-cover.conf)
-        rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-available/default || return 1
-        install -d -o root -g root -m 0755 /etc/nginx/snippets/x-ui-auto-optional || return 1
-        install -d -o root -g root -m 0755 /etc/nginx/stream-sni.d /etc/nginx/stream-upstreams.d || return 1
-        mkdir -p /etc/nginx/stream-enabled || return 1
-        cp -- "$stage/stream-enabled/stream.conf" /etc/nginx/stream-enabled/stream.conf || return 1
-        cat "$stage/nginx.conf" > /etc/nginx/nginx.conf || return 1
+        changed+=(sites-available/default stream-enabled/stream.conf nginx.conf)
+        required=(stream-enabled/stream.conf snippets/includes.conf)
+        rm -f "$tree/sites-available/default" || return 1
+        install -d -o root -g root -m 0755 "$tree/snippets/x-ui-auto-optional" || return 1
+        install -d -o root -g root -m 0755 "$tree/stream-sni.d" "$tree/stream-upstreams.d" "$tree/stream-enabled" || return 1
+        cp --remove-destination -- "$stage/stream-enabled/stream.conf" "$tree/stream-enabled/" || return 1
+        cp -p --remove-destination -- "$stage/nginx.conf" "$tree/nginx.conf" || return 1
     fi
     for file in "$stage"/snippets/*.conf; do
-        cp -- "$file" /etc/nginx/snippets/ || return 1
+        cp --remove-destination -- "$file" "$tree/snippets/" || return 1
+        changed+=("snippets/${file##*/}")
     done
     for site in "${sites[@]}"; do
         if [[ $site == "$domain" || $site == hysteria-cover.conf ]]; then
-            install -m 0600 -- "$stage/sites-available/$site" "/etc/nginx/sites-available/$site" || return 1
+            install -m 0600 -- "$stage/sites-available/$site" "$tree/sites-available/$site" || return 1
         else
-            cp -- "$stage/sites-available/$site" "/etc/nginx/sites-available/$site" || return 1
+            cp --remove-destination -- "$stage/sites-available/$site" "$tree/sites-available/$site" || return 1
         fi
-        ln -sf "/etc/nginx/sites-available/$site" "/etc/nginx/sites-enabled/$site" || return 1
+        ln -sfT "$live/sites-available/$site" "$tree/sites-enabled/$site" || return 1
+        required+=("sites-enabled/$site")
+        changed+=("sites-available/$site" "sites-enabled/$site")
     done
+    test_install_nginx "$tree" "${required[@]}" || return 1
+    mkdir -p "$live/sites-available" "$live/sites-enabled" "$live/snippets" || return 1
+    if [[ $phase == core ]]; then
+        install -d -o root -g root -m 0755 "$live/snippets/x-ui-auto-optional" "$live/stream-sni.d" \
+            "$live/stream-upstreams.d" "$live/stream-enabled" || return 1
+    fi
+    local -a applied=()
+    for file in "${changed[@]}"; do
+        applied+=("$file")
+        if [[ -e $tree/$file || -L $tree/$file ]]; then
+            cp -aT --remove-destination -- "$tree/$file" "$live/$file" || { failed=1; break; }
+        else
+            rm -f -- "$live/$file" || { failed=1; break; }
+        fi
+    done
+    if (( ! failed )) && { [[ $phase != acme ]] || systemctl enable --now nginx; } &&
+       systemctl reload nginx && systemctl is-active --quiet nginx; then return 0; fi
+    for file in "${applied[@]}"; do
+        if [[ -e $before/$file || -L $before/$file ]]; then
+            cp -aT --remove-destination -- "$before/$file" "$live/$file" || msg_err "nginx: cannot restore $live/$file"
+        else
+            rm -f -- "$live/$file" || msg_err "nginx: cannot remove $live/$file"
+        fi
+    done
+    nginx -t && systemctl reload nginx || msg_err "$(ui_text 'nginx rollback could not be verified.' 'Откат nginx не подтверждён.')"
+    return 1
 }
 
 configure_nginx() { (
@@ -1553,8 +1636,6 @@ configure_nginx() { (
     render_core_nginx "$stage" params &&
         render_nginx_main /etc/nginx/nginx.conf "$stage/nginx.conf" /etc/nginx &&
         activate_install_nginx "$stage" core || return 1
-    nginx -t || { msg_err "$(ui_text 'nginx configuration test failed; see nginx error above.' 'Проверка конфигурации nginx не пройдена; см. ошибку nginx выше.')"; return 1; }
-    systemctl reload nginx || return 1
 )
 }
 
@@ -1574,24 +1655,47 @@ _arch() {
     esac
 }
 
-_panel_initial_config() {
-    /usr/local/x-ui/x-ui setting -username "$config_username" -password "$config_password" \
-        -port "$panel_port" -webBasePath "$panel_path" || return 1
-    /usr/local/x-ui/x-ui migrate || return 1
-    # No service is started until the managed backend bind is persisted.
-    sqlite3 "$XUIDB" "BEGIN; DELETE FROM settings WHERE key='webListen';
-        INSERT INTO settings(key,value) VALUES('webListen','127.0.0.1'); COMMIT;" || return 1
-    # The upstream CLI can report individual setting errors with exit code 0.
-    local initialized
-    initialized=$(sqlite3 "$XUIDB" "SELECT
-        (SELECT username FROM users ORDER BY id LIMIT 1),
-        COALESCE((SELECT value FROM settings WHERE key='webListen'), ''),
-        (SELECT value FROM settings WHERE key='webPort'),
-        (SELECT value FROM settings WHERE key='webBasePath');") || return 1
-    [[ "$initialized" == "$config_username|127.0.0.1|$panel_port|/$panel_path/" ]] || {
+_panel_initial_config() { (
+    umask 077
+    [[ ! -e $XUIDB && ! -L $XUIDB && -n $config_username && -n $config_password && -n $panel_path ]] || return 1
+    /usr/local/x-ui/x-ui setting -port "$panel_port" >/dev/null 2>&1 || return 1
+    /usr/local/x-ui/x-ui migrate >/dev/null 2>&1 || return 1
+    [[ -f $XUIDB && ! -L $XUIDB ]] && chmod 0600 "$XUIDB" || return 1
+    # Older releases seed a single user. Newer migrations leave users empty.
+    if ! printf '%s\0%s\0%s' "$config_username" "$config_password" "$panel_path" |
+        python3 -I -c '
+import re, sqlite3, subprocess, sys
+user, password, path = sys.stdin.read().split("\0")
+db, port = sys.argv[1:]
+result = subprocess.run(["htpasswd", "-niB", "-C", "10", "panel"], input=password + "\n",
+                        check=True, capture_output=True, text=True)
+digest = result.stdout.strip().removeprefix("panel:")
+if not re.fullmatch(r"\$2[aby]\$10\$[./0-9A-Za-z]{53}", digest):
+    sys.exit(1)
+with sqlite3.connect(db) as conn:
+    conn.execute("BEGIN IMMEDIATE")
+    if conn.execute("SELECT value FROM settings WHERE key=?", ("webPort",)).fetchall() != [(port,)]:
+        sys.exit(1)
+    count = conn.execute("SELECT count(*) FROM users").fetchone()[0]
+    if count == 0:
+        conn.execute("INSERT INTO users(username,password) VALUES(?,?)", (user,digest))
+    elif count == 1:
+        conn.execute("UPDATE users SET username=?, password=?", (user,digest))
+    else:
+        sys.exit(1)
+    settings = {"webListen":"127.0.0.1", "webBasePath":"/"+path+"/"}
+    for key, value in settings.items():
+        conn.execute("DELETE FROM settings WHERE key=?", (key,))
+        conn.execute("INSERT INTO settings(key,value) VALUES(?,?)", (key,value))
+    if (conn.execute("SELECT username,password FROM users").fetchall() != [(user,digest)]
+            or any(conn.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchall() != [(v,)]
+                   for k,v in settings.items())):
+        sys.exit(1)
+' "$XUIDB" "$panel_port" 2>/dev/null; then
         msg_err "$(ui_text '3X-UI initial settings were not saved correctly.' 'Первоначальные настройки 3X-UI не удалось сохранить корректно.')"
         return 1
-    }
+    fi
+)
 }
 
 # Single release baseline for the installer and real integration/Canary tooling.
@@ -1619,6 +1723,11 @@ VERIFIED_RELEASE_JSON
 
 bootstrap_panel_dependencies() {
     local binary missing=0
+    local -a tls=()
+    if [[ -d /etc/letsencrypt/live ]] && ! python3 -c 'import cryptography, configobj' 2>/dev/null; then
+        tls=(python3-cryptography python3-configobj)
+        missing=1
+    fi
     for binary in curl python3 tar gzip sha256sum ip ss; do
         command -v "$binary" >/dev/null 2>&1 || missing=1
     done
@@ -1626,7 +1735,7 @@ bootstrap_panel_dependencies() {
     if (( missing )); then
         apt_system -o APT::Update::Error-Mode=any update || { msg_err "$(ui_text 'APT list refresh failed (exit %s). Package changes are not rolled back.' 'Не удалось обновить списки APT (exit %s). Изменения пакетов не откатываются.' "$?")"; return 1; }
         apt_system -y --no-install-recommends install \
-            curl ca-certificates python3 tar gzip iproute2 || return 1
+            curl ca-certificates python3 tar gzip iproute2 "${tls[@]}" || return 1
     fi
     for binary in curl python3 tar gzip sha256sum ip ss; do
         command -v "$binary" >/dev/null 2>&1 || { msg_err "Release preflight requires $binary."; return 1; }
@@ -1702,7 +1811,6 @@ PY
 preflight_panel_release() {
     bootstrap_panel_dependencies || return 1
     pin_project_source || return 1
-    prepare_backup_helper || return 1
     PANEL_STAGE=$(mktemp -d /tmp/x-ui-release.XXXXXX) || return 1
     trap release_panel_preflight EXIT
     chmod 700 "$PANEL_STAGE" || return 1
@@ -1792,7 +1900,6 @@ install_panel() {
     cd /usr/local/ || return 1
     ui_text 'Installing 3X-UI %s ...\n' 'Установка 3X-UI %s ...\n' "$tag_version"
 
-    [[ -d /usr/local/x-ui/ ]] && systemctl stop x-ui 2>/dev/null; rm -rf /usr/local/x-ui/
     prepare_panel_binaries "$archive" /usr/local || return 1
     rm -f "$archive"
     cd /usr/local/x-ui || return 1
@@ -1829,8 +1936,6 @@ configure_xui_db() {
     if [[ ! -f $XUIDB ]]; then
         msg_err "x-ui.db not found — panel may not be installed." && exit 1
     fi
-
-    x-ui stop 2>/dev/null || true
 
     local output private_key public_key xray_bin
     # install_panel renames armv5/6/7 binaries to xray-linux-arm32
@@ -1921,16 +2026,22 @@ render_clash_template() {
 install_clash_sub() {
     local clash_dir="/var/www/subpage"
     mkdir -p "${clash_dir}" || return 1
-    if curl -fsSL "${GITHUB_RAW}/assets/clash/clash.yaml" -o "${clash_dir}/clash.yaml.tpl"; then
+    if cp -- "$PANEL_STAGE/clash.yaml" "${clash_dir}/clash.yaml.tpl"; then
         # Substitute domain and sub_path; leave ${EMAIL} for mtr-backend to fill per-request
         render_clash_template "${clash_dir}/clash.yaml.tpl" "$domain" "$sub_path" || return 1
         chown www-data:www-data "$clash_dir" "$clash_dir/clash.yaml.tpl" || return 1
         chmod 644 "${clash_dir}/clash.yaml.tpl" || return 1
         msg_ok "$(ui_text 'Clash subscription template installed.' 'Шаблон подписки Clash установлен.')"
     else
-        msg_err "$(ui_text 'Failed to download clash.yaml from GitHub.' 'Не удалось загрузить clash.yaml с GitHub.')"
+        msg_err "$(ui_text 'Cannot install the prepared clash.yaml.' 'Не удалось установить подготовленный clash.yaml.')"
         return 1
     fi
+}
+
+manage_cover_sites() {
+    local action=$1
+    shift
+    python3 -I "${PANEL_STAGE:?Cover preflight required}/cover-source/managed.py" "$action" "$PANEL_STAGE/cover-prepared" "$@"
 }
 
 # Download one immutable project archive, never mix templates from mutable main.
@@ -1939,17 +2050,61 @@ preflight_cover_sites() {
     local archive="$PANEL_STAGE/cover-source.tar.gz"
     curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
         "https://codeload.github.com/xPROMSx/3x-ui-auto-nginx/tar.gz/$PROJECT_SOURCE_SHA" -o "$archive" || return 1
-    python3 - "$archive" "$PANEL_STAGE/cover-source" "$PROJECT_SOURCE_SHA" <<'PYCOVER' || return 1
+    local -a modules=()
+    local check_agh=n resource
+    for resource in /opt/AdGuardHome /etc/systemd/system/AdGuardHome.service \
+        /etc/nginx/snippets/x-ui-auto-optional/adguard.conf /etc/nginx/snippets/adguard.conf; do
+        if [[ -e $resource || -L $resource ]]; then check_agh=y; break; fi
+    done
+    if systemctl cat AdGuardHome >/dev/null 2>&1 || systemctl is-active --quiet AdGuardHome 2>/dev/null; then
+        check_agh=y
+    fi
+    [[ ${INSTALL_SECURITY:-n} != y ]] || modules+=(security)
+    [[ ${CREATE_CLIENT:-n} != y ]] || modules+=(client)
+    [[ ${INSTALL_WARP_RU:-n} != y ]] || modules+=(warp)
+    [[ ${INSTALL_XHTTP_CDN:-n} != y ]] || modules+=(xhttp-cdn)
+    if [[ ${INSTALL_VISION:-n} == y || -e /etc/nginx/sites-available/vision.conf || -e /etc/nginx/sites-available/vision-acme.conf ]]; then
+        modules+=(vision)
+    fi
+    if [[ ${INSTALL_AWG:-n} == y || ${INSTALL_VISION:-n} == y || ${CREATE_CLIENT:-n} == y ||
+          ${INSTALL_WARP_RU:-n} == y || ${INSTALL_XHTTP_CDN:-n} == y ]]; then
+        modules+=(amneziawg)
+    fi
+    local need_agh=${INSTALL_AGH:-n}
+    [[ $check_agh == n ]] || need_agh=y
+    python3 - "$archive" "$PANEL_STAGE/cover-source" "$PROJECT_SOURCE_SHA" "$need_agh" "${modules[@]}" <<'PYCOVER' || return 1
 import ast, pathlib, sys, tarfile
-archive, target, sha = sys.argv[1:]
+archive, target, sha, agh, *modules = sys.argv[1:]
 target = pathlib.Path(target)
-prefix = '3x-ui-auto-nginx-'+sha+'/assets/cover-sites/'
+base = '3x-ui-auto-nginx-'+sha+'/assets/'
+prefix = base+'cover-sites/'
+required = {
+    'inbounds/managed.py':'inbounds.py', 'backup/x-ui-backup.sh':'x-ui-backup.sh',
+    'clash/clash.yaml':'clash.yaml', 'diagnostics/index.html':'index.html',
+    'diagnostics/librespeed/speedtest.js':'speedtest.js',
+    'diagnostics/librespeed/speedtest_worker.js':'speedtest_worker.js',
+    'diagnostics/mtr-backend.py':'mtr-backend.py'}
+if agh == 'y': required['adguard/managed.sh'] = 'managed-adguard.sh'
+for name in modules: required[name+'/managed.py'] = 'managed-'+name+'.py'
 with tarfile.open(archive, 'r:gz') as bundle:
-    core = bundle.getmember('3x-ui-auto-nginx-'+sha+'/assets/inbounds/managed.py')
-    if not core.isfile() or core.size > 1024*1024: raise ValueError('Invalid core inbound definitions')
-    code = bundle.extractfile(core).read()
-    ast.parse(code)
-    (target.parent/'inbounds.py').write_bytes(code)
+    for name, dest in required.items():
+        member = bundle.getmember(base+name)
+        if not member.isfile() or not 0 < member.size <= 1024*1024:
+            raise ValueError('Invalid project file: '+name)
+        data = bundle.extractfile(member).read()
+        text = data.decode()
+        if dest.endswith('.py'):
+            code = ast.parse(text, filename=name)
+            if dest in ('mtr-backend.py', 'inbounds.py') and not any(
+                    isinstance(node, ast.FunctionDef) and node.name == 'main' for node in code.body):
+                raise ValueError('Missing entry point: '+name)
+        if dest == 'clash.yaml' and not all(key in text for key in ('${DOMAIN}','${SUB_PATH}','${SUB_ID}','rules:')):
+            raise ValueError('Incomplete Clash template')
+        if dest == 'index.html' and not all(key in text for key in ('__SERVER_DOMAIN__','__SERVER_IP__','__DIAG_PATH__','</html>')):
+            raise ValueError('Incomplete diagnostics page')
+        if dest.endswith('.js') and ('LibreSpeed' not in text or not text.rstrip().endswith(('}', '};'))):
+            raise ValueError('Incomplete LibreSpeed asset: '+name)
+        (target.parent/dest).write_bytes(data)
     selected = [m for m in bundle.getmembers() if m.name.startswith(prefix) and not m.isdir()]
     if not selected or len(selected) > 400 or sum(m.size for m in selected) > 8*1024*1024:
         raise ValueError('Invalid cover source bundle')
@@ -1963,17 +2118,30 @@ with tarfile.open(archive, 'r:gz') as bundle:
 for name in ('managed.py','tools/generate.py','tools/check.py','data/variants.json'):
     if not (target/name).is_file(): raise ValueError('Missing cover source: '+name)
 PYCOVER
-    python3 -I "$PANEL_STAGE/cover-source/managed.py" check "$PANEL_STAGE/cover-prepared" || return 1
+    local backup="$PANEL_STAGE/x-ui-backup.sh" hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
+    chmod 0755 "$backup" && backup_helper_compatible "$backup" || return 1
+    if [[ $need_agh == y ]]; then
+        bash -n "$PANEL_STAGE/managed-adguard.sh" || return 1
+        [[ $check_agh == n ]] || cleanup_adguard check || return 1
+    fi
+    if [[ ${INSTALL_AGH:-n} == y ]]; then
+            ( . "$PANEL_STAGE/managed-adguard.sh" && agh_release "$(uname -m)" && declare -F agh_health >/dev/null ) || return 1
+    fi
+    if [[ -e $hook || -L $hook ]]; then
+        ( . "$backup" && restored_certificate_domains "$hook" >/dev/null ) || {
+            msg_err "$(ui_text 'Unrecognized deploy hook retained at %s.' 'Сохранён неопознанный deploy hook %s.' "$hook")"
+            return 1
+        }
+    fi
+    manage_cover_sites check || return 1
     local -a roles=(panel reality)
     [[ ${INSTALL_VISION:-n} != y ]] || roles+=(vision)
     # Full reinstall creates new selections; it does not adopt the previous sites.
-    python3 -I "$PANEL_STAGE/cover-source/managed.py" prepare "$PANEL_STAGE/cover-prepared" \
-        --state "$PANEL_STAGE/cover-absent.json" --roles "${roles[@]}"
+    manage_cover_sites prepare --state "$PANEL_STAGE/cover-absent.json" --roles "${roles[@]}"
 }
 
 install_fake_site() {
-    python3 -I "${PANEL_STAGE:?Cover preflight required}/cover-source/managed.py" publish \
-        "$PANEL_STAGE/cover-prepared" --roles panel reality
+    manage_cover_sites publish --roles panel reality
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2032,29 +2200,18 @@ install_diagnostics() {
 
     # Diagnostics HTML page
     mkdir -p "${diag_webroot}" || return 1
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/index.html" -o "${diag_webroot}/index.html" || return 1
+    cp -- "$PANEL_STAGE/index.html" "${diag_webroot}/index.html" || return 1
     render_diagnostics_page "$diag_webroot/index.html" "$diag_path" "$domain" "$IP4" || return 1
 
     # LibreSpeed engine (speed test frontend, LGPL — github.com/librespeed/speedtest)
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/librespeed/speedtest.js" \
-        -o "${diag_webroot}/speedtest.js" || return 1
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/librespeed/speedtest_worker.js" \
-        -o "${diag_webroot}/speedtest_worker.js" || return 1
-
-    # Test download files
-    local testfiles="${diag_webroot}/testfiles"
-    mkdir -p "${testfiles}" || return 1
-    [[ -f "${testfiles}/test-15k.bin"  ]] || dd if=/dev/zero bs=1024    count=15   of="${testfiles}/test-15k.bin"  status=none || return 1
-    [[ -f "${testfiles}/test-17k.bin"  ]] || dd if=/dev/zero bs=1024    count=17   of="${testfiles}/test-17k.bin"  status=none || return 1
-    [[ -f "${testfiles}/test-100m.bin" ]] || dd if=/dev/zero bs=1048576 count=100  of="${testfiles}/test-100m.bin" status=none || return 1
-    [[ -f "${testfiles}/test-1g.bin"   ]] || dd if=/dev/zero bs=1048576 count=1024 of="${testfiles}/test-1g.bin"   status=none || return 1
-    rm -f "${testfiles}/test-512m.bin" || return 1   # only used by the old single-stream speed test
-    chown www-data:www-data "$diag_webroot" "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} \
-        "$testfiles" "$testfiles"/test-{15k,17k,100m,1g}.bin 2>/dev/null || return 1
+    cp -- "$PANEL_STAGE"/{speedtest.js,speedtest_worker.js} "$diag_webroot/" || return 1
+    chown www-data:www-data "$diag_webroot" "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} || return 1
+    chmod 0644 "$diag_webroot"/{index.html,speedtest.js,speedtest_worker.js} || return 1
+    ( . "$PANEL_STAGE/x-ui-backup.sh" && create_diagnostics_testfiles "$diag_webroot/testfiles" ) || return 1
 
     # MTR backend Python script
     mkdir -p "$(dirname "${backend_script}")" || return 1
-    curl -fsSL "${GITHUB_RAW}/assets/diagnostics/mtr-backend.py" -o "${backend_script}" || return 1
+    cp -- "$PANEL_STAGE/mtr-backend.py" "${backend_script}" || return 1
     chmod 755 "${backend_script}" || return 1
 
     # Grant mtr raw socket capability (runs as restricted user, no root needed)
@@ -2125,7 +2282,7 @@ backup_helper_path_safe() {
     local directory mode
     for directory in / /usr /usr/local /usr/local/bin; do
         if [[ ! -L "$directory" && ! -e "$directory" ]]; then continue; fi
-        if [[ ! -d "$directory" || -L "$directory" || $(stat -c %u "$directory") != 0 ]]; then
+        if [[ -L "$directory" || ! -d "$directory" || $(stat -c %u "$directory") != 0 ]]; then
             msg_err "Unsafe Backup helper directory: $directory; not changed."
             return 1
         fi
@@ -2135,24 +2292,29 @@ backup_helper_path_safe() {
             return 1
         fi
     done
+    local helper=/usr/local/bin/x-ui-backup
+    if [[ -L $helper ]]; then
+        msg_err "$(ui_text 'Backup helper path is a symlink: %s. Link retained.' 'Путь Backup-helper является ссылкой: %s. Ссылка сохранена.' "$helper")"
+        return 1
+    fi
+    if [[ -e $helper && ( ! -f $helper || $(stat -c '%u:%g:%a' "$helper") != 0:0:755 ) ]]; then
+        msg_err "$(ui_text 'Expected a regular root:root 0755 file at %s. File retained.' 'Ожидается обычный файл root:root 0755 по пути %s. Файл сохранён.' "$helper")"
+        return 1
+    fi
 }
 
 install_backup_tool() {
     local temporary
     backup_helper_path_safe || return 1
     mkdir -p /usr/local/bin || return 1
-    backup_helper_path_safe || return 1
-    if [[ -e /usr/local/bin/x-ui-backup || -L /usr/local/bin/x-ui-backup ]]; then
-        [[ -f /usr/local/bin/x-ui-backup && ! -L /usr/local/bin/x-ui-backup &&
-           $(stat -c '%u:%g:%a' /usr/local/bin/x-ui-backup) == 0:0:755 ]] || return 1
-    fi
     temporary=$(mktemp /usr/local/bin/.x-ui-backup.XXXXXX) || return 1
-    if ! curl -q -fsSL --connect-timeout 10 --max-time 45 "${GITHUB_RAW}/assets/backup/x-ui-backup.sh" -o "$temporary"; then
+    if [[ ${1:-} != optional ]]; then
+        cp -- "$PANEL_STAGE/x-ui-backup.sh" "$temporary" || { rm -f "$temporary"; return 1; }
+    elif ! curl -q -fsSL --connect-timeout 10 --max-time 45 "${GITHUB_RAW}/assets/backup/x-ui-backup.sh" -o "$temporary"; then
         rm -f "$temporary"
-        [[ ${1:-} == optional ]] || msg_err "$(ui_text 'Failed to download a valid backup tool.' 'Не удалось загрузить корректную утилиту Backup.')"
         return 69
     fi
-    if ! bash -n "$temporary" || [[ $(bash "$temporary" capabilities) != 'xui-backup:1 inspect backup-json lock-fd9' ]]; then
+    if ! bash -n "$temporary"; then
         rm -f "$temporary"
         msg_err "$(ui_text 'Downloaded Backup tool failed validation.' 'Загруженная утилита Backup не прошла проверку.')"
         return 1
@@ -2196,10 +2358,23 @@ try:
     live = Path('/etc/letsencrypt/live') / domain
     cert = x509.load_pem_x509_certificate((live / 'fullchain.pem').read_bytes())
     names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if set(names) != {domain} or not (live / 'privkey.pem').is_file():
-        raise ValueError('expected a separate exact-domain certificate and key')
-except (OSError, ValueError, x509.ExtensionNotFound) as exc:
-    print('[FAIL] Existing certificate identity mismatch: ' + str(exc), file=sys.stderr)
+    if set(names) != {domain}:
+        raise ValueError('expected a separate exact-domain certificate')
+    import datetime
+    from cryptography.hazmat.primitives import serialization
+    key = serialization.load_pem_private_key((live / 'privkey.pem').read_bytes(), password=None)
+    def public(obj):
+        return obj.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    if public(key) != public(cert):
+        raise ValueError('privkey.pem does not match fullchain.pem')
+    zone = datetime.timezone.utc
+    before = getattr(cert, 'not_valid_before_utc', None) or cert.not_valid_before.replace(tzinfo=zone)
+    after = getattr(cert, 'not_valid_after_utc', None) or cert.not_valid_after.replace(tzinfo=zone)
+    now = datetime.datetime.now(zone)
+    if now < before: raise ValueError('certificate is not valid yet')
+    if now >= after: raise ValueError('certificate expired')
+except (OSError, TypeError, ValueError, x509.ExtensionNotFound) as exc:
+    print('[FAIL] '+domain+': сертификат нельзя использовать. Existing certificate identity mismatch: '+str(exc), file=sys.stderr)
     sys.exit(1)
 PYIDENTITY
 }
@@ -2502,7 +2677,6 @@ check_installation() {
         systemctl is-active --quiet "$service" || { msg_err "$service is not active."; return 1; }
     done
     check_certificate_renewal "$domain" "$reality_domain" || return 1
-    nginx -t || return 1
     case "${1:-fresh}" in
         fresh) check_xray_runtime ;;
         maintenance) check_configured_xray_runtime ;;
@@ -2514,9 +2688,17 @@ check_installation() {
 # FIREWALL
 # ─────────────────────────────────────────────────────────────────────────────
 setup_firewall() {
-    # Publish the optional port only after nginx and AGH are ready.
+    local rules
+    # UFW treats a change of comment or action as an update of the same rule.
     if [[ ${1:-} == adguard-dot ]]; then
-        [[ ${INSTALL_AGH_DOT:-n} != y ]] || ufw allow 853/tcp
+        [[ ${INSTALL_AGH_DOT:-n} == y ]] || return 0
+        rules=$(LC_ALL=C ufw show added) || return 1
+        if grep -Eq '^ufw (allow|deny|limit|reject)( log(-all)?)? (853(/tcp)?|proto tcp from any to any port 853)( |$)' <<< "$rules"; then
+            AGH_DOT_POLICY=existing
+            msg_warn "$(ui_text 'Existing UFW policy for 853/tcp retained. Check public DoT access.' 'Сохранена политика UFW для 853/tcp. Проверьте доступ к DoT извне.')"
+            return 0
+        fi
+        ufw allow 853/tcp comment 3x-ui-auto-nginx
         return
     fi
     local status port socket_state socket_listen='' ssh_config='' detected
@@ -2526,7 +2708,9 @@ setup_firewall() {
         "Status: active"*|"Status: inactive"*) ;;
         *) msg_err "Cannot determine UFW status." >&2; return 1 ;;
     esac
+    rules=$(LC_ALL=C ufw show added) || return 1
     for port in 80/tcp 443/tcp 443/udp; do
+        if grep -Eq "^ufw (allow|deny|limit|reject)( log(-all)?)? $port( |$)" <<< "$rules"; then continue; fi
         ufw allow "$port" || return 1
     done
     [[ "$status" == "Status: active"* ]] && return 0
@@ -2580,7 +2764,11 @@ PYSSH
     }
     mapfile -t ssh_ports <<< "$detected"
     for port in "${ssh_ports[@]}"; do
-        ufw allow "$port/tcp" || return 1
+        if grep -Eq "^ufw (deny|reject|limit)( log(-all)?)? $port/tcp( |$)" <<< "$rules"; then
+            msg_err "$(ui_text 'Existing SSH restriction for %s/tcp. UFW left inactive.' 'Ограничение SSH на %s/tcp. UFW оставлен выключенным.' "$port")"
+            return 1
+        fi
+        grep -Eq "^ufw allow( log(-all)?)? $port/tcp( |$)" <<< "$rules" || ufw allow "$port/tcp" || return 1
     done
     ufw --force enable || return 1
 }
@@ -2652,7 +2840,7 @@ install_warp_ru() {
         failed|conflict) if [[ ! -e "$transaction/save-attempted" ]]; then WARP_RESULT=$output; fi ;;
     esac
     if [[ $status == 0 && "$output" == applied_pending_health ]]; then
-        if check_installation; then WARP_RESULT=configured
+        if check_xray_runtime; then WARP_RESULT=configured
         else output=failed_needs_rollback; fi
     fi
     if [[ "$WARP_RESULT" != configured && ( "$output" == failed_needs_rollback || -e "$transaction/save-attempted" ) ]]; then
@@ -2663,7 +2851,12 @@ install_warp_ru() {
         [[ $status != 0 || "$output" != restored_pending_health ]] || rollback_ok=y
         if check_installation && [[ "$rollback_ok" == y ]]; then WARP_RESULT=failed_rolled_back; fi
     fi
-    # No later rollback: even unverified originals and sessions are discarded.
+    if [[ $WARP_RESULT == failed_unverified && -f $transaction/original.json && -f $transaction/save-attempted ]]; then
+        local saved
+        saved=$(mktemp -d /var/lib/xui-warp.XXXXXXXX) &&
+            install -m 0600 "$transaction/original.json" "$transaction/save-attempted" "$saved/" || return 1
+        msg_warn "$(ui_text 'Unverified WARP rollback. Original settings retained at %s.' 'Откат WARP не подтверждён. Исходные настройки сохранены в %s.' "$saved")"
+    fi
     rm -rf -- "$transaction" || return 1
     [[ "$WARP_RESULT" == configured ]]
 }
@@ -2723,15 +2916,8 @@ PYCDNOWNER
         [[ /$prefix != "/${xhttp_path:-}" ]] && break
     done
     xhttp_cdn_path=/$prefix/cookie
-    curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/xhttp-cdn/managed.py" -o "$PANEL_STAGE/managed-xhttp-cdn.py" || return 1
     AWG_HELPER="$PANEL_STAGE/managed-amneziawg.py"
-    if [[ ! -s $AWG_HELPER ]]; then
-        curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/amneziawg/managed.py" -o "$AWG_HELPER" || return 1
-    fi
-    python3 - "$PANEL_STAGE/managed-xhttp-cdn.py" <<'PYCDN'
-import ast, sys
-ast.parse(open(sys.argv[1]).read())
-PYCDN
+    [[ -s $AWG_HELPER && -s $PANEL_STAGE/managed-xhttp-cdn.py ]]
 }
 
 install_xhttp_cdn() {
@@ -2819,11 +3005,39 @@ PYOWNER
 }
 
 prepare_awg_reinstall() {
-    [[ "${AWG_REINSTALL:-n}" == y ]] || return 0
-    check_awg_reinstall_owner || { msg_err 'AWG ownership changed before cleanup; existing deployment preserved.'; return 1; }
-    systemctl stop x-ui || { msg_err 'Cannot stop owned 3X-UI before AWG reinstall; configuration preserved.'; return 1; }
-    if ! awg_port_available; then
-        systemctl start x-ui || msg_warn 'Previous 3X-UI restart failed; inspect services. Configuration retained.'
+    # A confirmed full rebuild removes only the exact previously owned route.
+    # Preserve an unknown or independently modified optional snippet.
+    local cdn_route=/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf
+    if [[ -e $cdn_route || -L $cdn_route ]]; then
+        [[ -f $cdn_route && ! -L $cdn_route && $(stat -c '%u:%a:%h' "$cdn_route") == 0:600:1 &&
+           -n ${XHTTP_CDN_PREVIOUS_SHA:-} && $(sha256sum "$cdn_route" | cut -d ' ' -f1) == "$XHTTP_CDN_PREVIOUS_SHA" ]] || {
+            msg_err 'XHTTP CDN route ownership changed; rebuild stopped before cleanup.'; return 1;
+        }
+    fi
+    local state
+    if [[ ${AWG_REINSTALL:-n} == y ]]; then
+        check_awg_reinstall_owner || { msg_err 'AWG ownership changed before cleanup; existing deployment preserved.'; return 1; }
+    fi
+    state=$(systemctl is-active x-ui) || :
+    case $state in
+        inactive|failed) ;;
+        active)
+            if ! systemctl stop x-ui; then
+                systemctl is-active --quiet x-ui || systemctl start x-ui || msg_warn 'Previous x-ui restart failed.'
+                msg_err "$(ui_text 'Cannot stop x-ui before cleanup.' 'Не удалось остановить x-ui перед очисткой.')"
+                return 1
+            fi
+            state=$(systemctl is-active x-ui) || :
+            if [[ $state != inactive && $state != failed ]]; then
+                systemctl is-active --quiet x-ui || systemctl start x-ui || msg_warn 'Previous x-ui restart failed.'
+                msg_err "$(ui_text 'Cannot confirm x-ui stopped. State %s.' 'Остановка x-ui не подтверждена. Состояние %s.' "${state:-unknown}")"
+                return 1
+            fi
+            previous_xui_stopped=y ;;
+        *) msg_err "$(ui_text 'Unknown x-ui state before cleanup.' 'Не удалось определить состояние x-ui до очистки.')"; return 1 ;;
+    esac
+    if [[ ${AWG_REINSTALL:-n} == y ]] && ! awg_port_available; then
+        [[ ${previous_xui_stopped:-n} != y ]] || systemctl start x-ui || msg_warn 'Previous 3X-UI restart failed; inspect services. Configuration retained.'
         msg_err 'UDP/8443 did not become available after stopping owned 3X-UI/Xray; reinstall stopped before cleanup.'
         return 1
     fi
@@ -2846,14 +3060,14 @@ preflight_amneziawg() {
         AWG_REINSTALL=y
     fi
     AWG_HELPER="${PANEL_STAGE:?Release preflight is required}/managed-amneziawg.py"
-    curl -fsSL --connect-timeout 15 --max-time 60 "${GITHUB_RAW}/assets/amneziawg/managed.py" -o "$AWG_HELPER" || return 1
+    [[ -s $AWG_HELPER ]]
 }
 
 install_amneziawg() {
     [[ "${INSTALL_AWG:-n}" == y ]] || return 0
     AWG_RESULT=failed_unverified
     local output
-    if ! output=$(printf '%s' "$config_password" | python3 "${AWG_HELPER:?AmneziaWG preflight is required}" "$domain" "$panel_path" "$config_username"); then
+    if ! output=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "${AWG_HELPER:?AmneziaWG preflight is required}" "$domain" "$panel_path"); then
         case "$output" in
             failed_unchanged) AWG_RESULT=$output ;;
             failed_rolled_back) if awg_port_available; then AWG_RESULT=$output; fi ;;
@@ -2945,7 +3159,8 @@ render_adguard_dot() {
 }
 
 configure_adguard_dot() {
-    local nginx_conf=/etc/nginx/nginx.conf directory=/etc/nginx/stream-dot.d ipv6=n
+    local tree=${1:-/etc/nginx} ipv6=n
+    local nginx_conf=$tree/nginx.conf directory=$tree/stream-dot.d
     local dot_include='include /etc/nginx/stream-dot.d/*.conf;'
     local stream with_dot
     stream=$(managed_stream_block n); with_dot=$(managed_stream_block y)
@@ -2964,29 +3179,23 @@ configure_adguard_dot() {
     if grep -Eq '^[[:space:]]*listen[[:space:]]+\[::\]:443;' /etc/nginx/stream-enabled/stream.conf; then ipv6=y; fi
     if [[ ! -d $directory ]]; then
         install -d -o root -g root -m 0755 "$directory" || return 1
-        AGH_DOT_DIR_CREATED=1
     elif [[ $(stat -c '%u:%g:%a' "$directory") != 0:0:755 ]]; then
         AGH_STATE_UNVERIFIED=1
         msg_err "Cannot install DoT: $directory must be root:root 0755."
         return 1
     fi
     render_adguard_dot "$domain" "$AGH_DNS_PORT" "$ipv6" > "$AGH_TEMP/adguard-dot.conf" || return 1
-    AGH_DOT_FILE_ATTEMPTED=1
     install -o root -g root -m 0644 "$AGH_TEMP/adguard-dot.conf" "$fragment" || return 1
     cp -a "$nginx_conf" "$AGH_TEMP/nginx.conf" || return 1
-    AGH_DOT_INCLUDE_ATTEMPTED=1
     awk -v old="$stream" -v new="$with_dot" \
         '$0 == old { $0 = new } { print }' "$AGH_TEMP/nginx.conf" > "$nginx_conf"
 }
 
 adguard_stage() {
-    # The shared helper is conditional and uses the same validated project ref.
-    curl -fsSL "${GITHUB_RAW}/assets/adguard/managed.sh" -o "$AGH_TEMP/helper" &&
-        bash -n "$AGH_TEMP/helper" || return 1
-    install -o root -g root -m 0600 "$AGH_TEMP/helper" /usr/local/lib/3x-ui-pro/managed-adguard.sh || return 1
+    install -o root -g root -m 0600 "$PANEL_STAGE/managed-adguard.sh" /usr/local/lib/3x-ui-pro/managed-adguard.sh || return 1
     . /usr/local/lib/3x-ui-pro/managed-adguard.sh
     agh_release "$(uname -m)" || return 1
-    apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends apache2-utils gnupg gpgv || return 1
+    apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends gnupg gpgv || return 1
     curl -fsSL --connect-timeout 15 --max-time 180 \
         "https://github.com/AdguardTeam/AdGuardHome/releases/download/${AGH_VERSION}/AdGuardHome_linux_${AGH_ARCH}.tar.gz" \
         -o "$AGH_TEMP/archive" || return 1
@@ -3014,8 +3223,8 @@ PY
     [[ -f "$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" && ! -L "$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" ]] || return 1
     chmod 0755 "$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" || return 1
     [[ "$("$AGH_TEMP/extracted/AdGuardHome/AdGuardHome" --version)" == "AdGuard Home, version $AGH_VERSION" ]] || return 1
-    mv "$AGH_TEMP/extracted/AdGuardHome" /opt/AdGuardHome || return 1
-    chown -R root:root /opt/AdGuardHome && chmod 0700 /opt/AdGuardHome || return 1
+    local prepared="$AGH_TEMP/extracted/AdGuardHome"
+    chown -R root:root "$prepared" && chmod 0700 "$prepared" || return 1
     AGH_PASSWORD=$(gen_random_string 32) || return 1
     AGH_PATH="adg-$(gen_random_string 12)" || return 1
     AGH_DOH_PATH="dns-$(gen_random_string 12)" || return 1
@@ -3048,7 +3257,7 @@ PY
     local -a selected
     mapfile -t selected <<< "$ports"
     AGH_WEB_PORT=${selected[0]} AGH_DNS_PORT=${selected[1]} AGH_DOMAIN=$domain
-    cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH
+    cat > "$prepared/AdGuardHome.yaml" <<EOFAGH
 http:
   address: 127.0.0.1:${AGH_WEB_PORT}
   doh:
@@ -3088,8 +3297,8 @@ tls:
 schema_version: 34
 EOFAGH
     [[ $? == 0 ]] || return 1
-    chmod 0600 /opt/AdGuardHome/AdGuardHome.yaml || return 1
-    python3 - /opt/AdGuardHome/managed.json "$domain" "$AGH_PATH" "$AGH_DOH_PATH" "$AGH_WEB_PORT" "$AGH_DNS_PORT" "$AGH_ARCH" "$AGH_VERSION" <<'PY'
+    chmod 0600 "$prepared/AdGuardHome.yaml" || return 1
+    python3 - "$prepared/managed.json" "$domain" "$AGH_PATH" "$AGH_DOH_PATH" "$AGH_WEB_PORT" "$AGH_DNS_PORT" "$AGH_ARCH" "$AGH_VERSION" <<'PY'
 import json, sys
 file, domain, path, doh_path, web, dns, arch, version = sys.argv[1:]
 with open(file, 'w') as out:
@@ -3097,15 +3306,31 @@ with open(file, 'w') as out:
                    doh_path=doh_path, web_port=int(web), dns_port=int(dns), arch=arch), out)
 PY
     [[ $? == 0 ]] || return 1
-    chmod 0600 /opt/AdGuardHome/managed.json || return 1
+    chmod 0600 "$prepared/managed.json" || return 1
+    [[ ! -e /opt/AdGuardHome && ! -L /opt/AdGuardHome ]] && mv -T -- "$prepared" /opt/AdGuardHome || return 1
     agh_install_trust_key || return 1
     agh_install_service || return 1
+    local tree="$AGH_TEMP/tree" snippet=snippets/x-ui-auto-optional/adguard.conf
+    local -a required=("$snippet")
+    cp -a -- /etc/nginx "$tree" || return 1
     agh_snippet > "$AGH_TEMP/candidate" || return 1
-    install -o root -g root -m 0600 "$AGH_TEMP/candidate" /etc/nginx/snippets/x-ui-auto-optional/adguard.conf || return 1
+    install -o root -g root -m 0600 "$AGH_TEMP/candidate" "$tree/$snippet" || return 1
     if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
-        configure_adguard_dot || return 1
+        configure_adguard_dot "$tree" || return 1
+        required+=(stream-dot.d/adguard-dot.conf)
     fi
-    nginx -t || return 1
+    test_install_nginx "$tree" "${required[@]}" || return 1
+    install -o root -g root -m 0600 "$tree/$snippet" "/etc/nginx/$snippet" || return 1
+    if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
+        if [[ ! -d /etc/nginx/stream-dot.d ]]; then
+            install -d -o root -g root -m 0755 /etc/nginx/stream-dot.d || return 1
+            AGH_DOT_DIR_CREATED=1
+        fi
+        AGH_DOT_FILE_ATTEMPTED=1
+        cp -a -- "$tree/stream-dot.d/adguard-dot.conf" /etc/nginx/stream-dot.d/ || return 1
+        AGH_DOT_INCLUDE_ATTEMPTED=1
+        cp -a -- "$tree/nginx.conf" /etc/nginx/nginx.conf || return 1
+    fi
     AGH_NGINX_RELOAD_ATTEMPTED=1
     systemctl reload nginx && agh_health && adguard_admin_probe && check_installation || return 1
     if [[ ${INSTALL_AGH_DOT:-n} == y ]]; then
@@ -3122,7 +3347,7 @@ install_adguard() {
     local AGH_DOT_DIR_CREATED=0 AGH_DOT_FILE_ATTEMPTED=0 AGH_DOT_INCLUDE_ATTEMPTED=0
     local AGH_STATE_UNVERIFIED=0
     AGH_RESULT=failed_unchanged
-    AGH_TEMP=$(mktemp -d) || return 1
+    AGH_TEMP=$(mktemp -d /opt/.xui-agh.XXXXXXXX) || return 1
     chmod 0700 "$AGH_TEMP" || { rm -rf "$AGH_TEMP"; return 1; }
     if [[ -e /etc/nginx/snippets/x-ui-auto-optional/adguard.conf ]]; then
         AGH_RESULT=failed_unverified
@@ -3341,7 +3566,9 @@ show_results() {
         server_details_row "$(ui_text 'Password:' 'Пароль:')" "$AGH_PASSWORD" value "$columns"
         server_details_row 'DoH:' "https://${domain}/${AGH_DOH_PATH:-dns-query}" value "$columns"
         if [[ ${INSTALL_AGH_DOT:-n} == y && -f /etc/nginx/stream-dot.d/adguard-dot.conf ]]; then
-            if [[ ${AGH_DNS_READY:-no} == yes ]]; then
+            if [[ ${AGH_DOT_POLICY:-} == existing ]]; then
+                server_details_row '[!] AdGuard Home DoT' "$(ui_text 'Check UFW access on 853/tcp' 'Проверьте доступ через UFW на 853/tcp')" warn "$columns"
+            elif [[ ${AGH_DNS_READY:-no} == yes ]]; then
                 server_details_row '[✓] AdGuard Home DoT' "$(ui_text 'Ready' 'Готов')" ok "$columns"
             else
                 server_details_row '[!] AdGuard Home DoT' "$(ui_text 'External DNS unverified' 'Внешний DNS не подтверждён')" warn "$columns"
@@ -3550,13 +3777,13 @@ preflight_vision_artifacts() {
             msg_err "$(ui_text 'For Vision domain %s, an existing certificate or configuration on this server cannot be safely used by the installer. Your data is unchanged. Choose a different Vision domain or, if you no longer need the certificate, delete it: sudo certbot delete --cert-name %s --non-interactive' \
                 'Для домена Vision %s на сервере уже есть сертификат или конфигурация, которые установщик не может безопасно использовать. Данные не изменены. Выберите другой домен Vision или, если сертификат вам не нужен, удалите его: sudo certbot delete --cert-name %s --non-interactive' "$vision_domain" "$vision_domain")"; return 1;
         }
-        check_webroot_lineage "$vision_domain" || return 1
+        check_certificate_identity "$vision_domain" && check_webroot_lineage "$vision_domain" || return 1
         VISION_OWNED_LINEAGE=$vision_domain
     fi
 }
 
 preflight_integrated_features() {
-    local LC_ALL=C feature
+    local LC_ALL=C
     if [[ "${INSTALL_VISION:-n}" == y ]]; then
         vision_domain=${vision_domain,,}
         valid_hostname "$vision_domain" && [[ "$vision_domain" != "${domain,,}" && "$vision_domain" != "${reality_domain,,}" ]] || {
@@ -3572,23 +3799,8 @@ preflight_integrated_features() {
     if [[ "${INSTALL_VISION:-n}" == y || "${CREATE_CLIENT:-n}" == y || "${INSTALL_WARP_RU:-n}" == y ]]; then
         # Reuse the existing authenticated local HTTPS/CSRF implementation.
         AWG_HELPER="$PANEL_STAGE/managed-amneziawg.py"
-        if [[ ! -s "$AWG_HELPER" ]]; then
-            curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/amneziawg/managed.py" -o "$AWG_HELPER" || { msg_err "Panel API helper download failed; stopped before cleanup."; return 1; }
-        fi
+        [[ -s $AWG_HELPER ]] || return 1
     fi
-    for feature in security vision client warp; do
-        case "$feature" in
-            security) [[ "${INSTALL_SECURITY:-n}" == y ]] || continue ;;
-            vision) [[ "${INSTALL_VISION:-n}" == y || -e /etc/nginx/sites-available/vision.conf || -e /etc/nginx/sites-available/vision-acme.conf ]] || continue ;;
-            client) [[ "${CREATE_CLIENT:-n}" == y ]] || continue ;;
-            warp) [[ "${INSTALL_WARP_RU:-n}" == y ]] || continue ;;
-        esac
-        curl -fsSL --connect-timeout 15 --max-time 60 "$GITHUB_RAW/assets/$feature/managed.py" -o "$PANEL_STAGE/managed-$feature.py" || { msg_err "$feature helper download failed; stopped before cleanup."; return 1; }
-        python3 - "$PANEL_STAGE/managed-$feature.py" <<'PYCHECK' || { msg_err "$feature helper syntax is invalid; stopped before cleanup."; return 1; }
-import ast, sys
-ast.parse(open(sys.argv[1]).read())
-PYCHECK
-    done
     preflight_vision_artifacts || return 1
 }
 
@@ -3644,19 +3856,24 @@ install_vision() {
         msg_warn 'Existing Vision lineage was not approved by project ownership preflight; preserved.'
         return 1
     fi
-    if python3 -I "$PANEL_STAGE/cover-source/managed.py" publish "$PANEL_STAGE/cover-prepared" --roles vision &&
-       python3 "$PANEL_STAGE/managed-vision.py" --render-acme "$vision_domain" > /etc/nginx/sites-available/vision-acme.conf &&
-       { vision_stage='activating ACME configuration'; chmod 0644 /etc/nginx/sites-available/vision-acme.conf &&
-         ln -s /etc/nginx/sites-available/vision-acme.conf /etc/nginx/sites-enabled/vision-acme.conf; } &&
-       { vision_stage='validating ACME nginx configuration'; nginx -t; } &&
+    if manage_cover_sites publish --roles vision &&
+       ( tree=$(mktemp -d) || exit 1
+         trap 'rm -rf -- "$tree"' EXIT
+         cp -a -- /etc/nginx "$tree/nginx" &&
+         python3 "$PANEL_STAGE/managed-vision.py" --render-acme "$vision_domain" > "$tree/nginx/sites-available/vision-acme.conf" &&
+         chmod 0644 "$tree/nginx/sites-available/vision-acme.conf" &&
+         ln -s /etc/nginx/sites-available/vision-acme.conf "$tree/nginx/sites-enabled/vision-acme.conf" &&
+         test_install_nginx "$tree/nginx" sites-enabled/vision-acme.conf &&
+         cp -a -- "$tree/nginx/sites-available/vision-acme.conf" /etc/nginx/sites-available/ &&
+         cp -a -- "$tree/nginx/sites-enabled/vision-acme.conf" /etc/nginx/sites-enabled/ ) &&
        { vision_stage='reloading ACME nginx'; systemctl reload nginx; } &&
        { vision_stage='issuing/checking Vision certificate'; if (( new_lineage )); then
              issue_install_certificate "$vision_domain";
          else check_webroot_lineage "$vision_domain";
          fi; } &&
        { vision_stage='installing Vision renewal hook'; render_vision_hook "$vision_domain" > "$hook" && chown root:root "$hook" && chmod 0755 "$hook" && bash -n "$hook"; } &&
-       { vision_stage='configuring Vision inbound/nginx/HTTPS'; vision_output=$(printf '%s' "$config_password" | python3 "$PANEL_STAGE/managed-vision.py" "$AWG_HELPER" \
-           "$domain" "$panel_path" "$config_username" "$vision_domain" "$vision_port" "$fallback_port" "${emoji_flag:-🌐}"); }; then
+       { vision_stage='configuring Vision inbound/nginx/HTTPS'; vision_output=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "$PANEL_STAGE/managed-vision.py" "$AWG_HELPER" \
+           "$domain" "$panel_path" "$vision_domain" "$vision_port" "$fallback_port" "${emoji_flag:-🌐}"); }; then
         VISION_RESULT=configured
         return 0
     else
@@ -3672,7 +3889,7 @@ install_vision() {
         VISION_RESULT=failed_rolled_back
     fi
     if [[ "$VISION_RESULT" == failed_rolled_back || "$VISION_RESULT" == conflict ]]; then
-        python3 -I "$PANEL_STAGE/cover-source/managed.py" rollback-vision "$PANEL_STAGE/cover-prepared" || result=1
+        manage_cover_sites rollback-vision || result=1
         rm -f "$hook" || result=1
         rm -f /etc/nginx/sites-enabled/vision-acme.conf /etc/nginx/sites-available/vision-acme.conf || result=1
         if (( new_lineage )) && [[ -e "/etc/letsencrypt/live/$vision_domain" || -e "/etc/letsencrypt/renewal/$vision_domain.conf" ]]; then
@@ -3702,8 +3919,8 @@ install_security() {
 
 install_initial_client() {
     CLIENT_RESULT=failed_unverified
-    CLIENT_OUTPUT=$(printf '%s' "$config_password" | python3 "$PANEL_STAGE/managed-client.py" \
-        "$AWG_HELPER" "$domain" "$panel_path" "$config_username") || return 1
+    CLIENT_OUTPUT=$(printf '%s\0%s' "$config_username" "$config_password" | python3 "$PANEL_STAGE/managed-client.py" \
+        "$AWG_HELPER" "$domain" "$panel_path") || return 1
     CLIENT_RESULT=configured
 }
 
@@ -3753,6 +3970,12 @@ acquire_stack_lock() {
                 esac ;;
         esac
     done
+    local paths=/var/lib/xui-client-paths-pending
+    if [[ ${1:-} != restore-clients && ${1:-} != lock-check && ( -e $paths || -L $paths ) ]]; then
+        printf '%s\n' 'Повторите перенос клиентов [3] → [4], чтобы восстановить пути подписок.' \
+            'Resume client restore [3] → [4] to recover subscription paths.' >&2
+        return 1
+    fi
     local pending=/var/backups/x-ui/.restore-pending
     [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
@@ -3761,12 +3984,12 @@ recover_pending_restore() (
     local pending=$1 helper=/usr/local/bin/x-ui-backup stage=''
     trap '[[ -z "$stage" ]] || rm -rf -- "$stage"' EXIT
     if ! { backup_helper_path_safe &&
-        [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 &&
-           $(bash "$helper" capabilities recover-restore) == restore-recovery:1 ]]; }; then
+        [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] &&
+        bash -n "$helper" && [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:3 ]]; }; then
         if pin_project_source && stage=$(mktemp -d /run/xui-restore-recovery.XXXXXXXX) &&
             curl -q -fsSL --connect-timeout 10 --max-time 30 "$GITHUB_RAW/assets/backup/x-ui-backup.sh" -o "$stage/x-ui-backup.sh" &&
             bash -n "$stage/x-ui-backup.sh" &&
-            [[ $(bash "$stage/x-ui-backup.sh" capabilities recover-restore) == restore-recovery:1 ]]; then
+            [[ $(bash "$stage/x-ui-backup.sh" capabilities recover-restore) == restore-recovery:3 ]]; then
             helper="$stage/x-ui-backup.sh"
         else
             msg_err "$(ui_text 'Restore recovery helper unavailable. Changes are blocked. Keep the journal %s and rollback snapshot. Retry from SSH with the current manager.' 'Компонент восстановления Restore недоступен. Изменения заблокированы. Сохраните журнал %s и снимок отката. Повторите попытку из SSH с актуальным менеджером.' "$pending")" >&2
@@ -3806,7 +4029,7 @@ main() {
     local -a ports=(sub_port panel_port)
     if [[ ${INSTALL_WS_GRPC:-n} == y ]]; then ports+=(ws_port trojan_port); fi
     make_port "${ports[@]}" mtr_backend_port || exit 1
-    preflight_cover_sites || { msg_err 'Cover site preparation failed before cleanup.'; exit 1; }
+    preflight_cover_sites || { msg_err "$(ui_text 'Project assets failed validation before cleanup.' 'Проверка ресурсов проекта не пройдена до очистки.')"; exit 1; }
     preflight_amneziawg || { msg_err "$(ui_text 'AmneziaWG preflight failed; existing deployment was not removed.' 'Предварительная проверка AmneziaWG не пройдена; существующая установка не удалена.')"; exit 1; }
     preflight_integrated_features || { msg_err "$(ui_text 'Feature preparation stopped before cleanup; see the component error above.' 'Подготовка компонентов остановлена до удаления данных; проверьте ошибку компонента выше.')"; exit 1; }
     prepare_install_acme_account || exit 1
@@ -3815,14 +4038,12 @@ main() {
     [[ ${UI_INTERACTIVE:-0} != 1 ]] || ui_section "$(ui_text '[2] BASE OS AND DNS' '[2] БАЗОВАЯ ОС И DNS')"
     prepare_base_os || { msg_err "$(ui_text 'OS preparation failed; deployment was not removed, package changes may remain.' 'Подготовка ОС завершилась ошибкой; установка не удалена, но изменения пакетов могли сохраниться.')"; exit 1; }
     prepare_system_dns || { msg_err "$(ui_text 'DNS preparation failed; existing deployment was not removed.' 'Подготовка DNS завершилась ошибкой; существующая установка не удалена.')"; exit 1; }
-    local awg_xui_stopped=n
-    if [[ "${AWG_REINSTALL:-n}" == y ]]; then
-        prepare_awg_reinstall || { msg_err "$(ui_text 'AWG reinstall preparation failed; deployment was not removed.' 'Подготовка переустановки AWG завершилась ошибкой; установка не удалена.')"; exit 1; }
-        awg_xui_stopped=y
-    fi
-    cleanup_adguard || {
-        msg_err "$(ui_text 'Cannot clean AdGuard Home; core deployment was not removed.' 'Не удалось удалить управляемый AdGuard Home; основной стек не удалён.')"
-        if [[ "$awg_xui_stopped" == y ]]; then
+    local previous_xui_stopped=n
+    manage_cover_sites check --from-saved || exit 1
+    prepare_awg_reinstall || exit 1
+    cleanup_adguard clean-sites || {
+        msg_err "$(ui_text 'Previous deployment cleanup failed. The previous panel was retained.' 'Очистка перед переустановкой остановлена. Предыдущая панель сохранена.')"
+        if [[ "$previous_xui_stopped" == y ]]; then
             if systemctl start x-ui && systemctl is-active --quiet x-ui; then
                 msg_warn "$(ui_text 'Reinstall aborted; previous x-ui is active and its configuration retained. AdGuard Home may require inspection.' 'Переустановка прервана; прежний x-ui работает, его конфигурация сохранена. Может потребоваться проверка AdGuard Home.')"
             else
@@ -4070,7 +4291,8 @@ backup_helper_compatible() {
     local helper=${1:-/usr/local/bin/x-ui-backup} status=0
     backup_helper_path_safe || return 1
     [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:755 ]] || return 1
-    [[ $(bash "$helper" capabilities) == 'xui-backup:1 inspect backup-json lock-fd9' ]] || return 1
+    bash -n "$helper" && [[ $(bash "$helper" capabilities) == 'xui-backup:1 inspect backup-json lock-fd9' ]] || return 1
+    [[ $(bash "$helper" capabilities recover-restore) == restore-recovery:3 ]] || return 1
     # Functional contention probe: a version string alone does not prove locking.
     bash "$helper" lock-check 9>&- >/dev/null 2>&1 || status=$?
     [[ $status == 75 ]] || return 1
@@ -4201,9 +4423,9 @@ post_restore_security() (
     if [[ "$ufw" == y ]]; then
         /usr/bin/python3 -I "$directory/managed.py" --enable-ufw < /dev/null > "$directory/ufw.json" || ufw_code=$?
     fi
-    /usr/bin/python3 -I - "$directory" "$apt" "$ufw" "$apt_code" "$ufw_code" "${UI_INTERACTIVE:-0}" <<'PYSECURITY'
+    /usr/bin/python3 -I - "$directory" "$apt" "$ufw" "$apt_code" "$ufw_code" "${UI_INTERACTIVE:-0}" "${4:-0}" <<'PYSECURITY'
 import json, pathlib, sys
-directory, apt, ufw, apt_code, ufw_code, interactive = sys.argv[1:]
+directory, apt, ufw, apt_code, ufw_code, interactive, tls_warning = sys.argv[1:]
 results = dict(APT='NOT_REQUESTED', Fail2ban='NOT_REQUESTED', UFW='NOT_REQUESTED')
 def read(name):
     try:
@@ -4241,7 +4463,7 @@ if failed:
         'PARTIAL' if any(v in ('CONFIGURED', 'PRESERVED') for v in results.values()) else 'FAILED')
     print('Security: ' + state)
     print('Restored data retained. Check ufw status verbose, SSH access, and Security services before retrying.')
-print('Overall: ' + ('PARTIAL' if failed else 'SUCCESS'))
+print('Overall: ' + ('PARTIAL' if failed or tls_warning == '1' else 'SUCCESS'))
 sys.exit(1 if failed else 0)
 PYSECURITY
 )
@@ -4352,14 +4574,20 @@ backup_action() (
         msg_err "$(ui_text 'Restore failed. See the details above before retrying.' 'Ошибка Restore. Перед повтором проверьте сообщение выше.')"
         exit "$status"
     fi
-    printf 'Restore: SUCCESS\n'
+    local tls_warning=0
+    if [[ $restore_warning == 'HTTPS: UNVERIFIED'* ]]; then
+        tls_warning=1
+        printf 'Restore: DATA RESTORED\n'
+    else
+        printf 'Restore: SUCCESS\n'
+    fi
     ui_text '' 'Данные восстановлены.\n'
     trap 'printf "Security: STATE_UNVERIFIED\nOverall: PARTIAL\n" >&2; ui_text "Check UFW, SSH access and Security services. Restored data retained.\n" "Проверьте UFW, доступ по SSH и службы Security. Восстановленные данные сохранены.\n" >&2; exit 130' INT
     trap 'printf "Security: STATE_UNVERIFIED\nOverall: PARTIAL\n" >&2; ui_text "Check UFW, SSH access and Security services. Restored data retained.\n" "Проверьте UFW, доступ по SSH и службы Security. Восстановленные данные сохранены.\n" >&2; exit 143' TERM
-    post_restore_security "$RESTORE_SECURITY_DIR" "$apt" "$ufw" || status=$?
+    post_restore_security "$RESTORE_SECURITY_DIR" "$apt" "$ufw" "$tls_warning" || status=$?
     if (( status )); then
         msg_warn "$(ui_text 'Restore is partial: restored data retained, but Security is incomplete. Check UFW, SSH access and Security services.' 'Restore завершён частично: данные сохранены, но настройка Security не завершена. Проверьте UFW, доступ по SSH и службы Security.')"
-    else
+    elif (( ! tls_warning )); then
         ui_complete
     fi
     if [[ -n "$restore_warning" ]]; then msg_warn "$restore_warning"; fi
@@ -4374,10 +4602,6 @@ run_installation() (
     parse_installation_args "$@" || exit $?
     [[ -z "$PANEL_VERSION" ]] || _validate_panel_version "$PANEL_VERSION" || exit 1
     initialize_installation
-    # The historical early lookup belongs only to installation / auto-domain.
-    IP4=$(ip route get 8.8.8.8 2>&1 | grep -Po -- 'src \K\S*')
-    [[ $IP4 =~ $IP4_REGEX ]] || IP4=$(curl -4 -fsS --connect-timeout 5 --max-time 10 https://ipv4.icanhazip.com | tr -d '[:space:]')
-    [[ $IP4 =~ $IP4_REGEX ]] || IP4=''
     main
 )
 
@@ -4559,7 +4783,13 @@ recover_saved_update() (
 
 recover_domain_operation() (
     if no_pending_domain_operation; then return 0; fi
-    if [[ ${1:-} == menu && $(pending_operation) != domains ]]; then return 0; fi
+    if [[ ${1:-} == menu ]]; then
+        case $(pending_operation) in
+            domains) ;;
+            invalid) return 1 ;;
+            *) return 0 ;;
+        esac
+    fi
     acquire_stack_lock || exit $?
     local pending
     pending=$(pending_operation)
@@ -4592,7 +4822,7 @@ restore_clients_action() (
     IFS= read -r answer || exit 0
     case "$answer" in ''|Y|y) ;; *) exit 0 ;; esac
 
-    acquire_stack_lock || exit $?
+    acquire_stack_lock restore-clients || exit $?
     if ! no_pending_domain_operation; then
         ui_text '  FAILED — finish recovery of the pending operation first.\n' '  FAILED — сначала завершите восстановление прерванной операции.\n'
         exit 1
@@ -5600,12 +5830,16 @@ vpm_menu() {
 manager_menu() {
     local choice pending answer recovery_status=0 status=0 reported=0 completion vpm_eof=0
     UI_INTERACTIVE=1
-    recover_domain_operation menu || return $?
+    recover_domain_operation menu || recovery_status=$?
     while true; do
         reported=0
         pending=$(pending_operation)
         manager_home "$pending"
         IFS= read -r choice || return "$recovery_status"
+        if (( recovery_status )) && [[ $choice == [1245] ]]; then
+            recover_domain_operation menu || return $?
+            recovery_status=0
+        fi
         case "$choice" in
             0) return "$recovery_status" ;;
             r|R)

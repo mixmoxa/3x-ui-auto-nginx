@@ -162,6 +162,55 @@ def restore_previous_release(*, native=False):
                 replaced_stack_and_late_writes_preserved=True)
 
 
+def cold_restore_pair(cold=False):
+    # Reuse the historical Backup and the actual, independently upgraded
+    # service from native_panel_upgrade on the very same guest disk.
+    helper = '/usr/local/bin/x-ui-backup'
+    pending = Path('/var/backups/x-ui/.restore-pending')
+    evidence = ROOT/'pair-before-boot.json'
+    if not cold:
+        expected = json.loads((ROOT/'restore-expected.json').read_text())
+        archive = (ROOT/'restore-archive-path').read_text()
+        panel = digest(PANEL)
+        assert panel != expected['panel']
+        def interrupt(command, *args):
+            result = subprocess.run(['bash', '-c', 'source "$1"; shift\n'+command+'\nmain "$@"',
+                                     'fixture',helper,*args], env={**os.environ,**ENV},
+                                    capture_output=True,timeout=240)
+            assert result.returncode == -signal.SIGKILL, 'Restore interruption not reached at '+args[0]
+        interrupt('''cp() {
+    command cp "$@" || return $?
+    if [[ ${!#} == /usr/local/x-ui ]]; then kill -KILL "$BASHPID"; fi
+}''','restore',archive)
+        assert digest(PANEL) == expected['panel']
+        interrupt('''eval "$(declare -f write_restore_phase | sed '1s/write_restore_phase/record_phase/')"
+write_restore_phase() {
+    record_phase "$@" || return $?
+    if [[ $* == "rolling-back 1" ]]; then kill -KILL "$$" "$BASHPID"; fi
+}''','recover-restore')
+        assert pending.read_text().splitlines()[0].endswith(' v2.1')
+        assert not PANEL.exists()
+        with closing(sqlite3.connect(DB)) as db, db:
+            assert db.execute('pragma journal_mode=wal').fetchone()==('wal',)
+            db.execute("INSERT INTO settings(key,value) VALUES('pairRecovery','late')")
+        evidence.write_text(json.dumps(dict(panel=panel,db=digest(DB),boot=Path('/proc/sys/kernel/random/boot_id').read_text())))
+        return dict(different_versions=True, interrupted_after_database=True)
+    saved=json.loads(evidence.read_text())
+    assert saved['boot']!=Path('/proc/sys/kernel/random/boot_id').read_text()
+    assert not PANEL.exists() and digest(DB)==saved['db']
+    assert subprocess.run(['systemctl','is-active','--quiet','x-ui']).returncode != 0
+    checks.run(helper,'recover-restore')
+    assert not pending.exists() and digest(PANEL)==saved['panel']
+    checks.run('systemctl','is-active','--quiet','x-ui')
+    with closing(sqlite3.connect(DB,timeout=15)) as db:
+        assert db.execute('PRAGMA quick_check').fetchone()==('ok',)
+        assert db.execute("SELECT value FROM settings WHERE key='pairRecovery'").fetchall()==[('late',)]
+        assert db.execute("SELECT count(*) FROM client_inbounds WHERE incarnation='' OR incarnation IS NULL").fetchone()==(0,)
+    checks.run(helper,'recover-restore')
+    checks.transports(positive_only=True)
+    return dict(verified_cold_pair=True, late_write_preserved=True)
+
+
 def native_panel_upgrade():
     old_running()
     with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:

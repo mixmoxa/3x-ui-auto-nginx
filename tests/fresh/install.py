@@ -58,7 +58,8 @@ def install_answers(scenario, upstream):
     # An explicit historical release cannot select CDN and skips the WARP question.
     if upstream:
         return options + b'n\ny\nn\ny\n'
-    return options + b'y\nn\ny\n' + (b'y' if scenario == 'debian' else b'n') + b'\ny\n'
+    confirm = b'YES\n' if scenario == 'reinstall' else b''
+    return options + b'y\n' + confirm + b'n\ny\n' + (b'y' if scenario == 'debian' else b'n') + b'\ny\n'
 
 
 def gpgv_installed():
@@ -138,7 +139,11 @@ def install(scenario, ref, upstream=None):
         assert re.fullmatch('[0-9a-f]{40}', ref)
         debian = scenario == 'debian'
         multiple_acme_accounts = scenario == 'positive' and upstream is None
-        clean_guest(debian)
+        if scenario == 'reinstall':
+            previous = json.loads((ROOT/'pre-reinstall.private.json').read_text())
+            assert upstream is None and previous['source_ref'] == ref and Path(previous['archive']).is_file()
+        else:
+            clean_guest(debian)
         if debian:
             report['gpgv_absent_before'] = True
         subprocess.run(['/usr/sbin/sshd', '-t'], check=True, capture_output=True, timeout=10)
@@ -224,15 +229,19 @@ def install(scenario, ref, upstream=None):
                 subprocess.run(['systemctl','is-active','--quiet','AdGuardHome'], check=True, timeout=10)
             assert not Path('/etc/fail2ban/jail.d/90-3x-ui-auto-nginx.local').exists()
         else:
-            required = [u for u in INSTALL_UNITS if scenario in ('positive', 'debian') or u != 'AdGuardHome']
+            required = [u for u in INSTALL_UNITS if scenario in ('positive', 'debian', 'reinstall') or u != 'AdGuardHome']
             for unit in required:
                 require_active(unit)
             assert re.search(r'^ +Username: +\S+$', private, re.M)
             assert re.search(r'^ +Password: +\S+$', private, re.M)
             assert re.search(r'\[✓\]\s+Client\s+Created', private)
             assert re.search(r'\[✓\]\s+Subscription\s+Ready', private)
-            if scenario in ('positive', 'debian'):
+            if scenario in ('positive', 'debian', 'reinstall'):
                 assert result.returncode == 0, 'Maximum installation failed'
+                if scenario == 'reinstall':
+                    assert 'Existing installation detected' in private and 'Historical sites saved' in private
+                    assert 'Installation Result' in private and 'Installation completed with warnings.' not in private
+                    assert all(report['components'][c] for c in ('core_running', 'vision_ready', 'awg_configured', 'agh_running'))
                 if multiple_acme_accounts:
                     from configobj import ConfigObj
                     for role in ('panel', 'reality', 'vision'):

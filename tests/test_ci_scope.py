@@ -605,6 +605,11 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         self.assertEqual(result,{'stage':'unknown','reason':'unknown'})
         self.assertNotIn(secret,json.dumps(result))
         self.assertIsNone(d.domain_failure(secret,source))
+        early='Cannot prepare trusted Change Domains helpers; installation was not changed.'
+        for line, expected in (('curl: (22) The requested URL returned error: 503','error_http_5xx'),
+                               ('Installer differs from selected source revision','error_source'),('','error_unknown')):
+            detail=d.domain_failure(line+'\n'+secret+'\n'+early,source)
+            self.assertEqual(detail,{'stage':'preparing_helpers','reason':expected})
         for reason in ('Managed health check failed (exit 1).','command failed (exit 1)',
                        'Required local component is missing/inaccessible (errno 1).'):
             self.assertEqual(d.domain_failure('Change Domains failed during preflight: '+reason,source)['reason'],reason)
@@ -1090,6 +1095,34 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 if not ready:
                     self.assertEqual(reads, [])
 
+    def test_reinstall_backup_failure_publishes_only_known_labels(self):
+        def ssh(command,*args,**kwargs):
+            if command.startswith('python3 -c'):
+                output=b'CI Fresh evidence reset\nCI Backup failure: panel-start\nCI Backup failure: sqlite private\n'
+                return subprocess.CompletedProcess([],1,output,b'private')
+            return subprocess.CompletedProcess([],1,b'',b'')
+        env=self.acceptance('reinstall-prepare',ssh)
+        with self.assertRaises(AssertionError):
+            env['invoke']('checks.prepare_reinstall()','reinstall-prepare')
+        self.assertEqual(env['report']['reinstall_backup_failure'],['panel-start'])
+        self.assertNotIn('private',json.dumps(env['report']))
+
+    def test_reinstall_rejects_stale_or_failed_main(self):
+        import hashlib
+        digest=hashlib.sha256((ROOT/'x-ui-latest.sh').read_bytes()).hexdigest()
+        for scenario, code in (('positive',0),('reinstall',73)):
+            def ssh(command, *args, **kwargs):
+                if command.startswith('python3 -c'):
+                    return subprocess.CompletedProcess([],0,b'CI Fresh evidence reset\n',b'')
+                if command.endswith('/install-result.json'):
+                    result=dict(scenario=scenario,main_exit=code,passed=True,installer_sha256=digest,main_seconds=1.0)
+                    return subprocess.CompletedProcess([],0,json.dumps(result).encode(),b'')
+                return subprocess.CompletedProcess([],1,b'',b'')
+            env=self.acceptance('reinstall-main',ssh)
+            with self.assertRaisesRegex(AssertionError,'Full reinstall did not complete'):
+                env['install']('reinstall','a'*40)
+            self.assertNotIn('reinstall-main',env['report'])
+
     def test_service_diagnostics_publish_only_unit_states_and_ports(self):
         from unittest.mock import patch
         diagnostics = self.diagnostics()
@@ -1108,6 +1141,25 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
         ])
         self.assertEqual(list(diagnostics.public_service_diagnostics(guest.encode())),
                          lines+['is-active check failed for apt-daily.timer'])
+
+    def test_listener_deadline_identifies_role_and_category_without_raw_output(self):
+        check=self.diagnostics().require_listener
+        for kind,role,port in (('tcp','WS',12000),('udp','AWG',8443),('u_str','XHTTP','/run/test.sock'),
+                               ('tcp','AGH HTTP',12002),('udp','AGH DNS',12003)):
+            with self.subTest(role=role):
+                endpoint = str(port) if kind=='u_str' else '127.0.0.1:'+str(port)
+                row = f'{kind} LISTEN 0 123 {endpoint} *:* sensitive pid=54321,fd=3'
+                check(row,role,kind,port,54321)
+                for listing,reason in (('', 'missing'),(row.replace('54321','456'),'owner')):
+                    with self.assertRaises(AssertionError) as failure:
+                        check(listing,role,kind,port,54321)
+                    self.assertIn(role,str(failure.exception))
+                    self.assertIn(reason,str(failure.exception))
+                    self.assertIn('Unix' if kind=='u_str' else kind.upper(),str(failure.exception))
+                    self.assertNotIn('sensitive',str(failure.exception))
+                    diagnostic='readiness '+str(failure.exception)
+                    output=('CI service: '+diagnostic+'\nCI service: '+diagnostic+' private').encode()
+                    self.assertEqual(list(self.diagnostics().public_service_diagnostics(output)),[diagnostic])
 
     def test_dns_wire_contract_and_safe_probe_failures(self):
         d = self.diagnostics()
@@ -1155,25 +1207,29 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
 
     def test_fresh_scenario_groups_preserve_all_phases_and_native_agh_update(self):
         import ast
+        import time
         from types import SimpleNamespace
         tree=ast.parse((ROOT/'tests/fresh/acceptance.py').read_text())
         names = {'fresh_acceptance', 'boot_restore_pair', 'boot_restore_target', 'debian_acceptance'}
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
         positive=['maximum-install','manager-backup','transport-consumers','AWG-payload','tech0-RED-GREEN',
-                  'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains','native-agh-update']
+                  'installed-renewal-hooks','cold-boot','cold-transport-consumers','change-domains','restore-before-domains','native-agh-update',
+                  'reinstall-prepare','reinstall-main','reinstall-verify']
         agh=['install-update-base','prepare-update-base-cdn','backup-previous-release','update-failure-and-recovery',
              'interrupted-file-switch','blocked-cold-recovery','update-after-cold-recovery',
              'legacy-installation','legacy-installation','legacy-installation','mtr-start-intent-recovery',
              'restore-fixture-routes','post-start-failure-without-user-write',
              'restore-after-native-xray-failure','external-write-before-commit','external-write-before-commit',
-             'restore-previous-release','native-panel-upgrade']
+             'restore-previous-release','native-panel-upgrade','restore-pair-interruption','restore-pair-cold']
         negative=['mandatory-dependency-negative','DoT-outage-partial-install','DoT-outage-core-consumers',
                   'DoT-outage-vpm-backup','DoT-outage-backup-consumers']
         with tempfile.TemporaryDirectory() as directory:
             for group,disks in (('all',6),('positive',3),('agh',1),('negative',2),('debian',2)):
                 events=[];calls=[];group_root=Path(directory)/group;group_root.mkdir()
-                env=dict(ROOT=group_root,phase='',re=re)
-                def record(kind):events.append((kind,env['phase']))
+                env=dict(ROOT=group_root,phase='',re=re,time=time,report={})
+                def record(kind):
+                    events.append((kind,env['phase']))
+                    if kind=='phase':env['report'][env['phase']]='PASS'
                 def ssh(command, *args, **kwargs):
                     if command.startswith('systemctl '):
                         calls.append(command)
@@ -1199,7 +1255,9 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 env['fresh_acceptance']('a'*40,group)
                 positive_phases=[positive[0],'fresh-agh-external-outage',*positive[:6],'installed-renewal-hooks','cold-boot',*positive[6:],
                                  'dot-restore-source','dot-restore-source','dot-clean-target','dot-change-panel']
-                debian_phases=['debian-installation','debian-installed','debian-backup','debian-source-cold-boot',
+                debian_phases=['debian-installation','debian-installed','debian-backup',
+                               'backup-service-policy','backup-service-policy','debian-interrupted',
+                               'debian-source-cold-boot','debian-source-cold-boot',
                                'debian-restore','debian-restored','debian-target-cold-boot']
                 self.assertEqual([phase for kind,phase in events if kind=='phase'],
                                  (positive_phases if group in ('all','positive') else [])+
@@ -1212,7 +1270,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     'checks.installed(cold=True)','checks.transports()','checks.change_domains()',
                     'checks.restore_before_domains()',
                     'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
-                    'checks.native_agh_update()','dot-restore-source','checks.restore_source(dot=True)',
+                    'checks.native_agh_update()',
+                    'systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service',
+                    'checks.prepare_reinstall()','reinstall','checks.verify_reinstall()',
+                    'dot-restore-source','checks.restore_source(dot=True)',
                     'checks.restore_dot_target()','checks.change_dot_panel()']
                 agh_calls=['positive','__import__("update").prepare_base_cdn()',
                     '__import__("update").save_previous_release_backup()',
@@ -1225,10 +1286,12 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     '__import__("update").retained_without_user_write()',
                     '__import__("update").restore_previous_release(native=True)',
                     '__import__("update").await_external()','__import__("update").retained()',
-                    '__import__("update").restore_previous_release()','__import__("update").native_panel_upgrade()']
+                    '__import__("update").restore_previous_release()','__import__("update").native_panel_upgrade()',
+                    '__import__("update").cold_restore_pair()','__import__("update").cold_restore_pair(cold=True)']
                 negative_calls=['dependency','dot-outage','checks.transports(vision=False, ws_grpc=False)',
                     '__import__("update").dot_outage_backup()','checks.transports(vision=False, ws_grpc=False)']
                 debian_calls=['debian','checks.debian_stack()','checks.restore_source(dot=True, debian=True)',
+                    'checks.cold_backup()','checks.cold_backup(cold=True)','checks.interrupted_stack()','checks.interrupted_stack(cold=True)',
                     'checks.debian_stack(cold=True)','checks.restore_dot_target(debian=True)',
                     'checks.debian_stack(restored=True)','checks.debian_stack(cold=True, restored=True)']
                 self.assertEqual(calls,(positive_calls if group in ('all','positive') else [])+
@@ -1248,7 +1311,8 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                 if group == 'debian':
                     self.assertEqual(installs,[('debian',('a'*40,),{})])
                     self.assertEqual([event for event in events if event[0] in ('disk','boot','off')],
-                        [('disk','debian-installation'),('boot','debian-installation'),('off','debian-backup'),
+                        [('disk','debian-installation'),('boot','debian-installation'),('off','backup-service-policy'),
+                         ('boot','backup-service-policy'),('off','debian-interrupted'),
                          ('boot','debian-source-cold-boot'),('off','debian-source-cold-boot'),
                          ('disk','debian-restore'),('boot','debian-restore'),('off','debian-restored'),
                          ('boot','debian-target-cold-boot'),('off','debian-target-cold-boot')])
@@ -1265,15 +1329,18 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
                     self.assertEqual(events[restore-1:restore+2],[
                         ('off','external-write-before-commit'), ('boot','restore-previous-release'),
                         ('phase','restore-previous-release')])
-                    self.assertEqual(events[-1],('off','native-panel-upgrade'))
+                    self.assertEqual(events[-1],('off','restore-pair-cold'))
                 if group in ('all','negative'):
                     for phase in negative[:2]:
                         boot_index=events.index(('boot',phase))
                         self.assertEqual(events[boot_index-1][0],'disk')
                 if group in ('all','positive'):
                     native=events.index(('phase','native-agh-update'))
-                    self.assertEqual(events[native-1:native+2], [('phase','restore-before-domains'),
-                        ('phase','native-agh-update'), ('off','native-agh-update')])
+                    self.assertEqual(events[native-1:native+6], [('phase','restore-before-domains'),
+                        ('phase','native-agh-update'), ('phase','reinstall-prepare'), ('phase','reinstall-main'),
+                        ('phase','reinstall-verify'), ('off','reinstall-verify'), ('disk','dot-restore-source')])
+                    self.assertIn(('reinstall',('a'*40,),{}),installs)
+                    self.assertEqual(env['report']['full_reinstall'],'PASS')
                     cold=events.index(('boot','cold-boot'))
                     self.assertEqual(events[cold-1][0],'off')
                     self.assertNotIn(('disk','cold-boot'),events)

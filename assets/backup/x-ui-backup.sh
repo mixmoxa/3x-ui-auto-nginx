@@ -31,13 +31,14 @@ STAGING= OUTPUT= STAGE=preflight
 BACKUP_FINISHED=0 RESUME_XUI=0 APT_UPDATED=0
 RESUME_CERTBOT_TIMER=0
 RESUME_AGH=0 ADGUARD_HOME=false AGH_ARCH=
-RESTORE_RECOVERY=0 ROLLBACK_DIR=
+RESTORE_RECOVERY=0 RESTORE_AGH_UNTOUCHED=0 BACKUP_TRACKING=0 ROLLBACK_DIR=
 RESTORE_SERVICES=(x-ui mtr-backend AdGuardHome nginx certbot.timer)
-RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"
+# Diagnostics is one rollback tree. Its three archive members are not separate rollback steps.
+RESTORE_PATHS=("${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]:0:2}" "$SYSCTL_FILE"
                /etc/systemd/system/AdGuardHome.service /var/www/acme/.well-known/acme-challenge /var/www/diagnostics)
 declare -A OLD_ACTIVE=() OLD_ENABLED=()
 declare -A RESTORED_ACTIVE=() RESTORED_ENABLED=()
-BACKUP_SERVICE_STATES= RESTORE_DOT_WARNING=
+BACKUP_SERVICE_STATES= RESTORE_DOT_WARNING= BACKUP_ENABLED=''
 
 stage() { STAGE=$*; printf '\n==> %s\n' "$*"; }
 ok()    { printf '[OK] %s\n' "$*"; }
@@ -103,18 +104,7 @@ cleanup() {
         fi
         warn "$label: $ROLLBACK_DIR"
     fi
-    if (( RESUME_XUI )); then
-        if systemctl start x-ui && systemctl is-active --quiet x-ui; then
-            ok 'x-ui returned to its original active state after failure'
-        else
-            printf '[FAIL] Cannot recover x-ui; run systemctl start x-ui.\n' >&2
-            result=1
-        fi
-    fi
-    if (( RESUME_AGH )); then
-        systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome || { warn 'Cannot recover AdGuardHome; run systemctl start AdGuardHome.'; result=1; }
-    fi
-    resume_certbot_timer || { warn 'Cannot restore certbot.timer; run systemctl start certbot.timer.'; result=1; }
+    if (( BACKUP_TRACKING )); then finish_backup_pauses || result=1; fi
     if [[ -n "$OUTPUT" ]] && (( ! BACKUP_FINISHED )); then
         rm -f -- "$OUTPUT" || { warn 'Cannot remove incomplete archive'; result=1; }
     fi
@@ -148,12 +138,11 @@ load_adguard_backup_state() {
        systemctl is-active --quiet AdGuardHome 2>/dev/null || systemctl is-enabled --quiet AdGuardHome 2>/dev/null; then
         [[ -f /usr/local/lib/3x-ui-pro/managed-adguard.sh && ! -L /usr/local/lib/3x-ui-pro/managed-adguard.sh &&
            -f /etc/nginx/snippets/x-ui-auto-optional/adguard.conf && ! -e /etc/nginx/snippets/adguard.conf ]] || die 'Partial AdGuard Home state.'
-        . /usr/local/lib/3x-ui-pro/managed-adguard.sh
-        # Historical installed helpers do not set AGH_DOH_PATH.
-        local snippet AGH_DOH_PATH=dns-query
+        # Keep the embedded definitions authoritative through recovery.
+        local AGH_DIR=/opt/AdGuardHome
         agh_config && agh_unit || die 'AdGuard Home configuration/service contract is invalid.'
-        snippet=$(cat "$AGH_SNIPPET") || die 'Cannot read AdGuard Home nginx state.'
-        [[ "$snippet" == "$(agh_snippet)" || "$snippet" == "$(agh_snippet pre-ip-headers)" || ( $AGH_DOH_PATH == dns-query && "$snippet" == "$(agh_snippet legacy)" ) ]] || die 'AdGuard Home nginx state is inconsistent.'
+        matches_agh_snippet /etc/nginx/snippets/x-ui-auto-optional/adguard.conf ||
+            die 'AdGuard Home nginx state is inconsistent.'
         [[ "$AGH_ARCH" == "$ARCH" ]] || die 'AdGuard Home architecture does not match the host.'
         ADGUARD_HOME=true
     fi
@@ -172,7 +161,10 @@ pause_certbot_timer() {
         *) die 'Cannot determine certbot.timer state; retry after checking systemd.' ;;
     esac
     if (( RESUME_CERTBOT_TIMER )); then
+        if (( BACKUP_TRACKING )); then write_restore_phase backup || die 'Cannot save certbot.timer state.'; fi
         systemctl stop certbot.timer || die 'Cannot pause certbot.timer.'
+        timer_state=$(systemctl is-active certbot.timer) || :
+        [[ $timer_state == inactive || $timer_state == failed ]] || die 'Cannot confirm certbot.timer stopped.'
     fi
     service_state=$(systemctl is-active certbot.service) || :
     case "$service_state" in
@@ -181,10 +173,14 @@ pause_certbot_timer() {
     esac
 }
 
-resume_certbot_timer() {
-    (( RESUME_CERTBOT_TIMER )) || return 0
-    systemctl start certbot.timer && systemctl is-active --quiet certbot.timer || return 1
-    RESUME_CERTBOT_TIMER=0
+finish_backup_pauses() {
+    local pending="$BACKUP_STORE/.restore-pending"
+    # A failed return must stay pending for explicit recovery, not another
+    # attempt from the EXIT handler of this same Backup.
+    BACKUP_TRACKING=0
+    if [[ -e $pending ]] || (( RESUME_XUI || RESUME_AGH || RESUME_CERTBOT_TIMER )); then
+        finish_pending_restore "$pending" || { warn_restore_blocked "$pending"; return 1; }
+    fi
 }
 
 prepare_store() {
@@ -667,8 +663,14 @@ save_backup_services() {
             (( status == 1 )) || die "Cannot determine whether $service is enabled."
             enabled=false
         fi
+        # Compact policy bits for x-ui, certbot.timer, AdGuardHome, in that order.
+        case $service in
+            x-ui|certbot.timer|AdGuardHome)
+                if [[ $enabled == true ]]; then BACKUP_ENABLED+=1; else BACKUP_ENABLED+=0; fi ;;
+        esac
         records+=("$service" "$state" "$enabled")
     done
+    [[ $ADGUARD_HOME == true ]] || BACKUP_ENABLED+=0
     BACKUP_SERVICE_STATES=$(python3 - "${records[@]}" <<'PY'
 import json, sys
 args = sys.argv[1:]
@@ -836,8 +838,9 @@ cmd_backup() {
     command -v python3 >/dev/null && command -v sqlite3 >/dev/null || die 'Backup requires python3 and sqlite3.'
     load_adguard_backup_state
     save_backup_services
-    pause_certbot_timer
     prepare_store backup
+    BACKUP_TRACKING=1
+    pause_certbot_timer
     local estimate available path initial_state existing=()
     for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"; do
         [[ ! -e "$path" && ! -L "$path" ]] || existing+=("$path")
@@ -849,7 +852,8 @@ cmd_backup() {
     case "$initial_state" in
         active)
             RESUME_XUI=1
-            systemctl stop x-ui || die 'Cannot stop x-ui for a consistent snapshot.'
+            write_restore_phase backup || die 'Cannot save x-ui state.'
+            stop_snapshot_service x-ui "$initial_state" || die 'Cannot stop x-ui for a consistent snapshot.'
             ;;
         inactive|failed) ;;
         *) die 'x-ui is in a transitional or unknown state; retry when it is active or inactive.' ;;
@@ -861,6 +865,7 @@ cmd_backup() {
     if (( RESUME_XUI )); then
         systemctl start x-ui && systemctl is-active --quiet x-ui || die 'Cannot return x-ui to its original active state.'
         RESUME_XUI=0
+        write_restore_phase backup || die "Cannot record Backup service recovery."
         ok 'x-ui returned to its original active state'
     else
         ok 'x-ui remains inactive'
@@ -868,18 +873,18 @@ cmd_backup() {
     if [[ "$ADGUARD_HOME" == true ]]; then
         initial_state=$(systemctl is-active AdGuardHome) || :
         case "$initial_state" in
-            active) RESUME_AGH=1; systemctl stop AdGuardHome || die 'Cannot stop AdGuard Home for snapshot.' ;;
+            active)
+                # A new drop-in may have appeared while copying the panel.
+                preflight_target_adguard resume || return 1
+                RESUME_AGH=1
+                write_restore_phase backup || die 'Cannot save AdGuard Home state.'
+                stop_snapshot_service AdGuardHome "$initial_state" || die 'Cannot stop AdGuard Home for snapshot.' ;;
             inactive|failed) ;;
             *) die 'AdGuard Home service state is transitional or unknown.' ;;
         esac
-        systemctl is-active --quiet AdGuardHome && die 'AdGuard Home is still running; snapshot refused.'
     fi
     stage 'Collecting managed configuration and web content'
     for path in "${TREE_PATHS[@]}" "${EXTRA_PATHS[@]}"; do collect_path "$path"; done
-    if (( RESUME_AGH )); then
-        systemctl start AdGuardHome && systemctl is-active --quiet AdGuardHome || die 'Cannot recover AdGuard Home after snapshot.'
-        RESUME_AGH=0
-    fi
     if [[ -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ]]; then
         if check_xui_sandbox "$XUI_SANDBOX"; then
             collect_path "$XUI_SANDBOX"
@@ -887,6 +892,8 @@ cmd_backup() {
             warn "Nonstandard x-ui override excluded from Backup: $XUI_SANDBOX"
         fi
     fi
+    # All live trees have been copied. Resume before compressing private files.
+    finish_backup_pauses || return 1
     exclude_staged_telemt backup
     write_metadata
     stage 'Compressing and verifying archive'
@@ -896,7 +903,6 @@ cmd_backup() {
     chown root:root "$OUTPUT"
     chmod 0600 "$OUTPUT"
     validate_archive "$OUTPUT"
-    resume_certbot_timer || die 'Cannot restore certbot.timer after snapshot.'
     mv -- "$OUTPUT" "$BACKUP_STORE/$name"
     OUTPUT="$BACKUP_STORE/$name"
     BACKUP_FINISHED=1
@@ -964,25 +970,34 @@ matches_restore_sandbox() {
         cmp -s "$ROLLBACK_DIR/files/xui-sandbox.new" "$1"
 }
 
+# Remove the executable before touching the DB in either direction. A
+# reboot must never let the other version auto-migrate a just-returned DB.
+detach_panel_runtime() {
+    # Remove the saved unit first to avoid a restart loop while detached.
+    rm -f -- /etc/systemd/system/x-ui.service && sync -f /etc &&
+        rm -rf -- /usr/local/x-ui && sync -f /usr/local
+}
+
 replace_managed_state() {
     local path source
+    detach_panel_runtime || die 'Cannot detach x-ui binaries before replacing the database.'
     for path in "${RUNTIME_PATHS[@]}" "${TREE_PATHS[@]}" /var/www/diagnostics; do
         source="$STAGING/files$path"
         if [[ "$path" == /etc/letsencrypt ]]; then
-            restore_project_certificates "$source"
+            reconcile_certbot apply || die 'Cannot apply project Certbot files.'
             continue
         fi
         if [[ "$path" == /etc/nginx ]]; then
             replace_nginx_state "$source" || die 'Cannot restore nginx configuration.'
             continue
         fi
-        rm -rf -- "$path"
+        if [[ $path != /usr/local/x-ui ]]; then rm -rf -- "$path"; fi
         mkdir -p "$(dirname "$path")"
         if [[ -e "$source" ]]; then cp -a -- "$source" "$path"; fi
     done
     for path in "${EXTRA_PATHS[@]:0:2}"; do
         mkdir -p "$(dirname "$path")"
-        rm -f -- "$path"
+        if [[ $path != /etc/systemd/system/x-ui.service ]]; then rm -f -- "$path"; fi
         cp -a -- "$STAGING/files$path" "$path"
     done
     if [[ -n "$sandbox_temp" ]]; then
@@ -1144,8 +1159,8 @@ for relative in sorted(selected):
 PYACCOUNTS
 }
 
-restore_project_certificates() {
-    local source=$1 domains vision name kind file accounts
+stage_project_certificates() {
+    local source=$1 target=$2 domains vision name file accounts
     local -a names
     [[ ! -L /etc/letsencrypt ]] || die 'Refusing symlinked target Certbot tree.'
     domains=$(restored_certificate_domains "$source/renewal-hooks/deploy/3x-ui-auto-nginx") || die 'Invalid project domains.'
@@ -1153,51 +1168,122 @@ restore_project_certificates() {
     vision=$(restored_vision_domain "$source/renewal-hooks/deploy/3x-ui-auto-nginx-vision") || die 'Invalid Vision declaration.'
     [[ -z "$vision" ]] || names+=("$vision")
     accounts=$(project_certbot_accounts "$source" "${names[@]}") || die 'Invalid/conflicting managed Certbot account metadata.'
-    # Replace only declared project lineages. Foreign target lineages/options/hooks win.
-    mkdir -p /etc/letsencrypt
+    # This directory contains only the declared incoming files, including
+    # the trusted renderings of both deploy hooks.
     for name in "${names[@]}"; do
-        for kind in live archive renewal; do
-            [[ ! -L "/etc/letsencrypt/$kind" ]] || die 'Refusing symlinked target Certbot directory.'
-            if [[ "$kind" == renewal ]]; then
-                rm -f -- "/etc/letsencrypt/$kind/$name.conf"
-            else
-                rm -rf -- "/etc/letsencrypt/$kind/$name"
-            fi
-        done
-    done
-    [[ ! -L /etc/letsencrypt/renewal-hooks && ! -L /etc/letsencrypt/renewal-hooks/deploy ]] || die 'Refusing symlinked target deploy directory.'
-    rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
-    rm -f /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision
-    for name in "${names[@]}"; do
-        mkdir -p "/etc/letsencrypt/live/$name" "/etc/letsencrypt/archive/$name" /etc/letsencrypt/renewal
-        cp -a -- "$source/renewal/$name.conf" "/etc/letsencrypt/renewal/$name.conf" || die 'Cannot restore project renewal configuration.'
+        mkdir -p "$target/live/$name" "$target/archive/$name" "$target/renewal"
+        cp -a -- "$source/renewal/$name.conf" "$target/renewal/$name.conf" || die 'Cannot restore project renewal configuration.'
         for file in cert.pem chain.pem fullchain.pem privkey.pem; do
             if [[ -e "$source/live/$name/$file" || -L "$source/live/$name/$file" ]]; then
-                cp -a -- "$source/live/$name/$file" "/etc/letsencrypt/live/$name/$file" || die 'Cannot restore project certificate link.'
+                cp -a -- "$source/live/$name/$file" "$target/live/$name/$file" || die 'Cannot restore project certificate link.'
             fi
         done
         for file in "$source/archive/$name/"*.pem; do
             [[ -e "$file" ]] || continue
             [[ ! -L "$file" && -f "$file" && "${file##*/}" =~ ^(cert|chain|fullchain|privkey)[0-9]+\.pem$ ]] || continue
-            cp -a -- "$file" "/etc/letsencrypt/archive/$name/" || die 'Cannot restore project certificate version.'
+            cp -a -- "$file" "$target/archive/$name/" || die 'Cannot restore project certificate version.'
         done
     done
-    mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+    mkdir -p "$target/renewal-hooks/deploy"
     for name in 3x-ui-auto-nginx 3x-ui-auto-nginx-vision; do
         [[ -f "$source/renewal-hooks/deploy/$name" ]] || continue
         if [[ "$name" == 3x-ui-auto-nginx-vision ]]; then
-            install -m 0755 <(render_vision_hook "$vision") "/etc/letsencrypt/renewal-hooks/deploy/$name" || die 'Cannot restore verified Vision hook.'
+            install -m 0755 <(render_vision_hook "$vision") "$target/renewal-hooks/deploy/$name" || die 'Cannot restore verified Vision hook.'
         else
-            install -m 0755 <(render_certificate_hook "${names[0]}" "${names[1]}") "/etc/letsencrypt/renewal-hooks/deploy/$name" || die 'Cannot restore verified project hook.'
+            install -m 0755 <(render_certificate_hook "${names[0]}" "${names[1]}") "$target/renewal-hooks/deploy/$name" || die 'Cannot restore verified project hook.'
         fi
     done
     while IFS= read -r file; do
         [[ -n "$file" ]] || continue
-        [[ -e "/etc/letsencrypt/$file" ]] && continue
-        mkdir -p -- "/etc/letsencrypt/${file%/*}" || die 'Cannot prepare account metadata directory.'
-        chmod 0700 -- "/etc/letsencrypt/${file%/*}"
-        cp -a -- "$source/$file" "/etc/letsencrypt/$file" && chmod 0600 -- "/etc/letsencrypt/$file" || die 'Cannot restore managed account metadata.'
+        mkdir -p -- "$target/${file%/*}" || die 'Cannot prepare account metadata directory.'
+        chmod 0700 -- "$target/${file%/*}"
+        cp -a -- "$source/$file" "$target/$file" && chmod 0600 -- "$target/$file" || die 'Cannot restore managed account metadata.'
     done <<< "$accounts"
+}
+
+# The same selected paths are used in both directions. An interrupted copy
+# can leave any mix of original and incoming files. Never replay the parent
+# tree, which also contains unrelated hooks, account keys and certificates.
+reconcile_certbot() {
+    python3 -I - "$ROLLBACK_DIR/files" /etc/letsencrypt "$1" <<'PYCERT'
+import os, re, stat, subprocess, sys, tempfile
+from pathlib import Path
+files, live = map(Path, sys.argv[1:3])
+before, after = files/live.relative_to('/'), files/'certbot.next'
+if not after.is_dir():
+    sys.exit('Нет списка изменений Certbot. / Missing Certbot rollback plan.')
+paths = {p.relative_to(after) for p in after.rglob('*') if p.is_symlink() or p.is_file()}
+paths.add(Path('renewal-hooks/deploy/3x-ui-auto-nginx-vision'))
+# A replaced lineage may have more numbered versions on the old host.
+for conf in (after/'renewal').glob('*.conf'):
+    for kind, version in (('live', ''), ('archive', '[0-9]+')):
+        folder = before/kind/conf.stem
+        if folder.is_symlink():
+            sys.exit(f'Certbot: symlink / символическая ссылка {folder}')
+        for p in folder.glob('*.pem'):
+            if kind == 'archive' and (p.is_symlink() or not p.is_file()):
+                continue
+            if re.fullmatch(rf'(cert|chain|fullchain|privkey){version}\.pem', p.name):
+                paths.add(p.relative_to(before))
+
+def state(p):
+    try:
+        info = p.lstat()
+    except FileNotFoundError:
+        return None
+    if not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
+        sys.exit(f'Certbot: unexpected type / неожиданный тип {p}')
+    return (info.st_mode, info.st_uid, info.st_gid, os.readlink(p) if p.is_symlink() else p.read_bytes())
+
+source, target = (before,after) if sys.argv[3]=='apply' else (after,before)
+
+def checked_path(rel):
+    for parent in reversed(rel.parents):
+        if (live/parent).is_symlink():
+            sys.exit(f'Certbot: symlink / символическая ссылка {live/parent}')
+    return live/rel
+
+def needs_change(rel, previous, expected):
+    path = checked_path(rel)
+    current = state(path)
+    if current == expected:
+        return False
+    if current != previous or (rel.parts[0] == 'archive' and current and stat.S_ISLNK(current[0])):
+        sys.exit(f'Certbot: independent change retained / сохранено стороннее изменение {path}')
+    return True
+
+# Reject known conflicts before any write. A second check covers changes
+# during earlier writes, including a change while cp prepares this file.
+changes = []
+for rel in sorted(paths):
+    previous, expected = state(source/rel), state(target/rel)
+    if needs_change(rel, previous, expected):
+        changes.append((rel, previous, expected))
+for rel, previous, expected in changes:
+    path = live/rel
+    if not needs_change(rel, previous, expected):
+        continue
+    if expected is None:
+        path.unlink()
+    else:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix='.xui-cert-') as tmp:
+            prepared = Path(tmp)/'file'
+            subprocess.run(['cp','-aT','--',target/rel,prepared],check=True)
+            if needs_change(rel, previous, expected):
+                prepared.replace(path)
+# Also verify members already correct at preflight, or changed during
+# publication of a later member, before accepting the whole Certbot step.
+for rel in paths:
+    path = checked_path(rel)
+    if state(path) != state(target/rel):
+        sys.exit(f'Certbot: verification failed / ошибка проверки {path}')
+if target == before:
+    for parent in sorted({d for rel in paths for d in rel.parents}, key=lambda d:-len(d.parts)):
+        folder = checked_path(parent)
+        if not (before/parent).exists() and not folder.is_symlink() and folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+PYCERT
 }
 
 repair_panel_certificates() {
@@ -1234,20 +1320,28 @@ prepare_mtr_backend() {
 }
 
 create_diagnostics_testfiles() {
-    local directory=/var/www/diagnostics/testfiles
-    mkdir -p "$directory"
-    dd if=/dev/zero of="$directory/test-15k.bin" bs=1024 count=15 status=none
-    dd if=/dev/zero of="$directory/test-17k.bin" bs=1024 count=17 status=none
-    dd if=/dev/zero of="$directory/test-100m.bin" bs=1048576 count=100 status=none
-    dd if=/dev/zero of="$directory/test-1g.bin" bs=1048576 count=1024 status=none
+    local directory=${1:-/var/www/diagnostics/testfiles} file size temporary
+    mkdir -p "$directory" && chmod 0755 "$directory" && chown www-data:www-data "$directory" || return 1
+    for file in 15k 17k 100m 1g; do
+        case $file in
+            15k) size=15360 ;;
+            17k) size=17408 ;;
+            100m) size=104857600 ;;
+            1g) size=1073741824 ;;
+        esac
+        temporary=$(mktemp "$directory/.speedtest.XXXXXXXX") || return 1
+        if ! truncate -s "$size" "$temporary" || ! chmod 0644 "$temporary" ||
+           ! chown www-data:www-data "$temporary" || ! mv -fT -- "$temporary" "$directory/test-$file.bin"; then
+            rm -f -- "$temporary"
+            return 1
+        fi
+    done
     rm -f "$directory/test-512m.bin"
-    chmod 0755 "$directory"
-    chown -R www-data:www-data "$directory"
 }
 
 regenerate_diagnostics() {
     local current source
-    create_diagnostics_testfiles
+    create_diagnostics_testfiles || warn 'Файлы speedtest не созданы. / Cannot recreate speedtest files.'
     source=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_ipv4"])' "$STAGING/meta.json")
     if current=$(current_ipv4); then
         if [[ -n "$source" && "$source" != "$current" ]]; then
@@ -1301,18 +1395,6 @@ remove_legacy_certbot_cron() {
     rm -rf "$directory"
 }
 
-check_no_legacy_certbot_cron() {
-    command -v crontab >/dev/null || return 0
-    local directory
-    directory=$(mktemp -d) || return 1
-    if ! LC_ALL=C crontab -l > "$directory/current" 2> "$directory/error"; then
-        if grep -qi 'no crontab for' "$directory/error"; then rm -rf "$directory"; return 0; fi
-        rm -rf "$directory"; return 1
-    fi
-    if grep -Fxq -- "$LEGACY_CERTBOT_CRON" "$directory/current"; then rm -rf "$directory"; return 1; fi
-    rm -rf "$directory"
-}
-
 check_webroot_lineage() {
     python3 - "$1" <<'PY'
 import sys
@@ -1350,52 +1432,10 @@ except (OSError, ValueError, KeyError, ConfigObjError, x509.ExtensionNotFound) a
 PY
 }
 
-check_acme_http() {
-    local domain=$1 reality_domain=$2 token body code failed=0
-    token=$(openssl rand -hex 16) || return 1
-    printf '%s' "$token" > "/var/www/acme/.well-known/acme-challenge/$token" || { rm -f "/var/www/acme/.well-known/acme-challenge/$token"; return 1; }
-    chmod 0644 "/var/www/acme/.well-known/acme-challenge/$token" || { rm -f "/var/www/acme/.well-known/acme-challenge/$token"; return 1; }
-    local d
-    for d in "$domain" "$reality_domain"; do
-        body=$(curl --noproxy '*' -fsS --connect-timeout 5 --max-time 10 -H "Host: $d" \
-            "http://127.0.0.1/.well-known/acme-challenge/$token") || failed=1
-        [[ "$body" == "$token" ]] || failed=1
-        code=$(curl --noproxy '*' -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' \
-            -H "Host: $d" http://127.0.0.1/) || failed=1
-        [[ "$code" == "301 https://$d/" ]] || failed=1
-    done
-    rm -f "/var/www/acme/.well-known/acme-challenge/$token" || return 1
-    (( ! failed ))
-}
-
-check_certificate_renewal() {
-    local domain=$1 reality_domain=$2 hook=/etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx
-    check_webroot_lineage "$domain" && check_webroot_lineage "$reality_domain" || return 1
-    [[ -f "$hook" && ! -L "$hook" && -x "$hook" && "$(stat -c '%u:%g:%a' "$hook")" == '0:0:755' ]] || return 1
-    bash -n "$hook" || return 1
-    # Verify restored/generated hook domains without executing arbitrary hook code.
-    python3 - "$hook" "$domain" "$reality_domain" <<'PY'
-import shlex, sys
-values = {}
-for line in open(sys.argv[1]):
-    for key in ('PANEL_DOMAIN', 'REALITY_DOMAIN'):
-        if line.startswith(key + '='):
-            parts = shlex.split(line.strip())
-            if len(parts) == 1:
-                values[key] = parts[0].split('=', 1)[1]
-if [values.get('PANEL_DOMAIN'), values.get('REALITY_DOMAIN')] != sys.argv[2:]:
-    sys.exit('Deploy hook domains do not match this installation')
-PY
-    [[ $? == 0 ]] || return 1
-    systemctl is-enabled --quiet certbot.timer && systemctl is-active --quiet certbot.timer || return 1
-    check_no_legacy_certbot_cron && nginx -t && check_acme_http "$domain" "$reality_domain"
-}
-
 restore_dot_firewall() {
-    local rules line action log_command delete_commands='' blocked=0 limited=0
+    local line action log_command delete_commands='' blocked=0 limited=0
     # Adding a rule with identical selectors can replace the administrator's action.
     local exact='^ufw (deny|reject|limit)( log(-all)?)? 853/tcp( comment .*)?$'
-    rules=$(LC_ALL=C ufw show added) || die 'Cannot read existing UFW rules for 853/tcp.'
     while IFS= read -r line; do
         [[ "$line" =~ $exact ]] || continue
         action=${BASH_REMATCH[1]} log_command=${BASH_REMATCH[2]}
@@ -1403,7 +1443,7 @@ restore_dot_firewall() {
         if [[ "$action" == limit ]]; then limited=1; else blocked=1; fi
     done <<< "$rules"
     if [[ -z "$delete_commands" ]]; then
-        ufw allow 853/tcp || die 'Cannot restore the DoT firewall rule for 853/tcp.'
+        restore_allow 853/tcp || die 'Cannot restore the DoT firewall rule for 853/tcp.'
         return
     fi
     if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
@@ -1439,13 +1479,27 @@ snapshot_restore_firewall() {
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         if [[ -e "$path" || -L "$path" ]]; then cp -a -- "$path" "$ROLLBACK_DIR/ufw/" || return 1; fi
     done
-    arm_restore_effect ufw
+    mkdir "$ROLLBACK_DIR/ufw.after" && arm_restore_effect ufw
 }
 
 recover_restore_firewall() {
     [[ -f "$ROLLBACK_DIR/ufw.changed" ]] || return 0
-    local path saved status expected failed=0
+    local path saved status expected after failed=0
     [[ -d "$ROLLBACK_DIR/ufw" && ! -L "$ROLLBACK_DIR/ufw" ]] || return 1
+    # Check both families before replacing either file. No merge of rules.
+    expected=$(cat "$ROLLBACK_DIR/ufw.state") || return 1
+    status=$(LC_ALL=C ufw status) || return 1
+    [[ $status == "Status: $expected"* ]] || { warn 'UFW activation changed independently.'; return 1; }
+    for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
+        saved="$ROLLBACK_DIR/ufw/${path##*/}"
+        after="$ROLLBACK_DIR/ufw.after/${path##*/}"
+        if [[ ! -e $path && ! -e $saved && ! -L $path ]]; then continue; fi
+        if ! { cmp -s "$path" "$saved" && [[ $(stat -c %u:%g:%a "$path") == "$(stat -c %u:%g:%a "$saved")" ]]; } &&
+           ! { cmp -s "$path" "$after" && [[ $(stat -c %u:%g:%a "$path") == "$(stat -c %u:%g:%a "$after")" ]]; }; then
+            warn "Стороннее изменение UFW сохранено. / Independent UFW change retained at $path."
+            return 1
+        fi
+    done
     for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
         saved="$ROLLBACK_DIR/ufw/${path##*/}"
         if [[ -e "$saved" || -L "$saved" ]]; then
@@ -1456,18 +1510,37 @@ recover_restore_firewall() {
         fi
     done
     (( ! failed )) || return 1
-    expected=$(cat "$ROLLBACK_DIR/ufw.state") || return 1
     case "$expected" in active) ufw reload || return 1 ;; inactive) ;; *) return 1 ;; esac
     status=$(LC_ALL=C ufw status) || return 1
     [[ "$status" == "Status: $expected"* ]]
 }
 
+restore_allow() {
+    local path
+    if grep -Eq "^ufw (allow|deny|limit|reject)( log(-all)?)? ($1|${1%/*}|proto ${1#*/} from any to any port ${1%/*})( |$)" <<< "$rules"; then
+        if [[ $1 == 8443/udp || $1 == 853/tcp ]]; then
+            warn "UFW: проверьте доступ / Check external access to $1."
+        fi
+        return 0
+    fi
+    case "$1" in
+        8443/udp|853/tcp) ufw allow "$1" comment 3x-ui-auto-nginx || return 1 ;;
+        *) ufw allow "$1" || return 1 ;;
+    esac
+    for path in /etc/ufw/user.rules /etc/ufw/user6.rules; do
+        [[ ! -e $path ]] || cp -a -- "$path" "$ROLLBACK_DIR/ufw.after/" || return 1
+    done
+    sync -f "$ROLLBACK_DIR"
+}
+
 restore_firewall() {
+    local rules rule
+    rules=$(LC_ALL=C ufw show added) || die 'Cannot read existing UFW application rules.'
     snapshot_restore_firewall || die 'Cannot save current UFW rules/state.'
-    for rule in 80/tcp 443/tcp 443/udp; do ufw allow "$rule"; done
+    for rule in 80/tcp 443/tcp 443/udp; do restore_allow "$rule"; done
     local awg status
     awg=$(sqlite3 "$DB" "SELECT count(*) FROM inbounds WHERE protocol='amneziawg' AND tag='inbound-8443-udp' AND port=8443 AND enable=1 AND listen='0.0.0.0';") || die 'Cannot read restored AmneziaWG firewall state.'
-    if [[ "$awg" == 1 ]]; then ufw allow 8443/udp || die 'Cannot restore AmneziaWG firewall rule.'; fi
+    if [[ "$awg" == 1 ]]; then restore_allow 8443/udp || die 'Cannot restore AmneziaWG firewall rule.'; fi
     if [[ -f /etc/nginx/stream-dot.d/adguard-dot.conf && ! -L /etc/nginx/stream-dot.d/adguard-dot.conf &&
           ! -L /etc/nginx/stream-dot.d ]]; then
         restore_dot_firewall
@@ -1529,16 +1602,6 @@ PYVISION
         cmp -s "$hook" <(render_vision_hook "$value" previous) ||
         cmp -s "$hook" <(render_vision_hook "$value" legacy) || return 1
     printf '%s\n' "$value"
-}
-
-check_vision_renewal() {
-    local vision
-    vision=$(restored_vision_domain) || return 1
-    [[ -n "$vision" ]] || return 0
-    check_webroot_lineage "$vision" || return 1
-    [[ "$(stat -c '%u:%g:%a' /etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx-vision)" == '0:0:755' ]] || return 1
-    curl -q -fsS --noproxy '*' --http1.1 --resolve "$vision:443:127.0.0.1" \
-        --connect-timeout 5 --max-time 20 "https://$vision/" >/dev/null
 }
 
 render_vision_hook() {
@@ -1878,7 +1941,73 @@ PY
     mapfile -t fields <<< "$values"
     AGH_WEB_PORT=${fields[0]} AGH_DNS_PORT=${fields[1]} AGH_PATH=${fields[2]} AGH_DOMAIN=${fields[3]} AGH_ARCH=${fields[4]}
     AGH_INITIAL_VERSION=${fields[5]} AGH_UPDATES_ENABLED=${fields[6]} AGH_DOH_PATH=${fields[7]}
+    # Reinstall checks ownership without executing an existing binary.
+    [[ ${1:-} != ownership ]] || return 0
     agh_binary && "$AGH_DIR/AdGuardHome" -c "$AGH_DIR/AdGuardHome.yaml" -w "$AGH_DIR" --check-config
+}
+
+agh_unit() {
+    local unit loaded
+    # Never reload a possibly foreign unit or expose its arguments.
+    unit=$(systemctl cat AdGuardHome) || return 1
+    loaded=$(systemctl show -p ExecStart -p NeedDaemonReload AdGuardHome) || return 1
+    python3 - "$AGH_DIR" "$AGH_UPDATES_ENABLED" 3<<< "$unit" 4<<< "$loaded" <<'PY'
+import shlex, sys
+root, updates = sys.argv[1:]
+commands = []
+with open(3) as unit:
+    for line in unit:
+        key, sep, value = line.partition('=')
+        if sep and key.strip() == 'ExecStart':
+            if value.strip():
+                commands.append(value)
+            else:
+                commands.clear()  # A drop-in may reset the list.
+if len(commands) != 1:
+    raise ValueError('Invalid AGH unique ExecStart')
+args = shlex.split(commands[0])
+if not args or args[0] != root + '/AdGuardHome':
+    raise ValueError('Invalid AGH service executable')
+# The supported arguments contain no whitespace. Compare the complete command
+# to the manager's view, including the executable, before trusting the unit.
+with open(4) as loaded:
+    properties = loaded.read().splitlines()
+current = [line for line in properties if line.startswith('ExecStart=')]
+expected = f'ExecStart={{ path={args[0]} ; argv[]={" ".join(args)} ; ignore_errors=no ;'
+if 'NeedDaemonReload=no' not in properties or len(current) != 1 or not current[0].startswith(expected):
+    raise ValueError('Unconfirmed loaded AGH ExecStart')
+# Accept the short/long and --name=value spellings of the same bounded
+# service contract. Reject duplicate or unknown options rather than counting
+# words, which makes harmless serialization changes look like foreign units.
+aliases = {'-c': 'config', '--config': 'config', '-w': 'work', '--work-dir': 'work',
+           '-s': 'service', '--service': 'service', '--no-check-update': 'disabled'}
+options = {}
+tokens = iter(args[1:])
+for token in tokens:
+    key, equals, value = token.partition('=')
+    name = aliases.get(key)
+    if name is None or name in options:
+        raise ValueError('Invalid AGH service option')
+    if name == 'disabled':
+        value = value if equals else 'true'
+        if value not in ('true', 'false'):
+            raise ValueError('Invalid AGH native-update flag')
+    elif not equals:
+        value = next(tokens, None)
+    options[name] = value
+if options.get('config') != root + '/AdGuardHome.yaml':
+    raise ValueError('Invalid AGH explicit config file')
+if options.get('work') != root:
+    raise ValueError('Invalid AGH explicit work directory')
+legacy = updates == 'no'
+if (options.get('disabled', 'false') == 'true') != legacy:
+    raise ValueError('Invalid AGH native-update flag')
+if options.get('service') != 'run':
+    raise ValueError('Invalid AGH service run action')
+# Upstream records the install caller's cwd as systemd WorkingDirectory.
+# AGH's effective data directory is the explicit -w/--work-dir checked above;
+# do not reject the official unit merely because those two directories differ.
+PY
 }
 
 agh_snippet() {
@@ -1944,6 +2073,48 @@ ${reset_ip_headers}    proxy_intercept_errors off;
 EOFNG
 }
 
+matches_agh_snippet() {
+    [[ -f "$1" && ! -L "$1" ]] &&
+        { cmp -s "$1" <(agh_snippet) || cmp -s "$1" <(agh_snippet pre-ip-headers) ||
+          { [[ $AGH_DOH_PATH == dns-query ]] && cmp -s "$1" <(agh_snippet legacy); }; }
+}
+
+# Restore replaces the whole AGH directory even when the archive omits AGH.
+# Establish target ownership separately, before pausing any service. Recovery
+# of an interrupted replacement uses its existing journal and snapshot.
+preflight_target_adguard() (
+    local AGH_DIR=/opt/AdGuardHome AGH_DATA_ROOT=/opt/AdGuardHome
+    local unit=/etc/systemd/system/AdGuardHome.service fragment present=n
+    local snippet=/etc/nginx/snippets/x-ui-auto-optional/adguard.conf
+    local helper=/usr/local/lib/3x-ui-pro/managed-adguard.sh
+    if [[ -e $unit || -L $unit ]] || systemctl cat AdGuardHome >/dev/null 2>&1 ||
+       systemctl is-active --quiet AdGuardHome 2>/dev/null; then
+        present=y
+        fragment=$(systemctl show -p FragmentPath --value AdGuardHome) || die 'AGH: cannot read FragmentPath / не удалось прочитать FragmentPath.'
+        [[ $fragment == "$unit" && -f $unit && ! -L $unit ]] ||
+            die "AGH: чужая служба / unowned service: ${fragment:-$unit}"
+    fi
+    if [[ ${1:-} == resume && $present != y ]]; then
+        die "AGH: невозможно проверить запуск / missing unit for restart: $unit"
+    fi
+    [[ ! -e /etc/nginx/snippets/adguard.conf && ! -L /etc/nginx/snippets/adguard.conf ]] ||
+        die 'AGH: неизвестный маршрут / unowned route: /etc/nginx/snippets/adguard.conf'
+    if [[ $present == n && ! -e $AGH_DIR && ! -L $AGH_DIR && ! -e $snippet && ! -L $snippet ]]; then
+        return 0
+    fi
+    agh_config ownership >/dev/null 2>&1 ||
+        die "AGH: не подтверждено соответствие / cannot match $AGH_DIR/managed.json and AdGuardHome.yaml."
+    [[ -n ${ARCH:-} ]] || host_identity  # Standalone recovery runs before cmd_restore.
+    [[ $AGH_ARCH == "$ARCH" ]] || die "AGH: другая архитектура / architecture mismatch: $AGH_DIR/managed.json"
+    [[ -f $helper && ! -L $helper ]] || die "AGH: нет файла проекта / missing project file: $helper"
+    # A project installation can stop after publishing its metadata but before
+    # installing the unit or nginx route. Check each of them when present.
+    [[ $present == n ]] || agh_unit >/dev/null 2>&1 ||
+        die "AGH: неизвестная команда / unrecognized ExecStart: $unit"
+    [[ ! -e $snippet && ! -L $snippet ]] || matches_agh_snippet "$snippet" ||
+        die "AGH: неизвестный маршрут / unowned route: $snippet"
+)
+
 preflight_staged_adguard() (
     local AGH_DIR="$STAGING/files/opt/AdGuardHome"
     local AGH_DATA_ROOT=/opt/AdGuardHome
@@ -1954,10 +2125,7 @@ preflight_staged_adguard() (
     agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] &&
         [[ "$AGH_RUNNING_VERSION" == "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["adguard_version"])' "$STAGING/meta.json")" ]] ||
         die 'Staged AdGuard Home configuration/binary contract is invalid; target state was not changed.'
-    [[ -f "$snippet" && ! -L "$snippet" ]] &&
-        { cmp -s "$snippet" <(agh_snippet) || cmp -s "$snippet" <(agh_snippet pre-ip-headers) ||
-          { [[ $AGH_DOH_PATH == dns-query ]] && cmp -s "$snippet" <(agh_snippet legacy); }; } ||
-        die 'Staged AdGuard Home nginx snippet is invalid; target state was not changed.'
+    matches_agh_snippet "$snippet" || die 'Staged AdGuard Home nginx snippet is invalid; target state was not changed.'
 )
 
 preflight_staged_core() {
@@ -1983,7 +2151,7 @@ def staged(path, tls_reference=False):
             parts = p.relative_to(root / letsencrypt.lstrip('/')).parts
             if len(parts) != 3 or parts[1] not in (panel, reality, *([vision] if vision else [])):
                 raise ValueError('Unowned staged Certbot TLS reference: ' + str(path))
-            # Match exactly what restore_project_certificates copies, at every link hop.
+            # Match exactly what stage_project_certificates copies, at every link hop.
             live = parts[0] == 'live' and parts[2] in ('cert.pem','chain.pem','fullchain.pem','privkey.pem')
             archive = (parts[0] == 'archive' and re.fullmatch(r'(cert|chain|fullchain|privkey)[0-9]+\.pem', parts[2])
                        and not p.is_symlink())
@@ -2069,6 +2237,16 @@ for domain in (panel, reality, *([vision] if vision else [])):
     if public(cert.public_key()) != public(key.public_key()): raise ValueError('Certificate/private key mismatch')
     names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
     if set(names) != {domain}: raise ValueError('Wrong certificate SAN')
+    import datetime
+    zone = datetime.timezone.utc
+    now = datetime.datetime.now(zone)
+    start = getattr(cert, 'not_valid_before_utc', None) or cert.not_valid_before.replace(tzinfo=zone)
+    end = getattr(cert, 'not_valid_after_utc', None) or cert.not_valid_after.replace(tzinfo=zone)
+    if not start <= now < end:
+        (root.parent/'tls-not-current').touch()
+        issue = 'истёк / expired' if now >= end else 'ещё не действует / not yet valid'
+        print(f'[WARN] {domain}: сертификат из архива / archived certificate {issue}. '
+              'Восстановление заменит текущий сертификат. / Restore will replace the current certificate.', file=sys.stderr)
     roots = params.get('webroot_path', [])
     if isinstance(roots, str): roots = [roots]
     mapping = params.get('webroot_map', {})
@@ -2466,7 +2644,11 @@ write_restore_phase() {
     local phase=$1 pending="$BACKUP_STORE/.restore-pending" temporary service
     temporary=$(mktemp "$pending.XXXXXX") || return 1
     if ! (
-        printf '%s %s\n' "$phase" "${ROLLBACK_DIR##*/}" || exit 1
+        if [[ $phase == backup ]]; then
+            printf 'backup %s %s %s%s\n' "$RESUME_XUI" "$RESUME_AGH" "$RESUME_CERTBOT_TIMER" "${BACKUP_ENABLED:+ $BACKUP_ENABLED}"
+            exit $?
+        fi
+        printf '%s %s%s\n' "$phase" "${ROLLBACK_DIR##*/}" "${2:+ v2.$2}" || exit 1
         for service in "${RESTORE_SERVICES[@]}"; do
             printf '%s %s %s\n' "$service" "${OLD_ACTIVE[$service]}" "${OLD_ENABLED[$service]}" || exit 1
         done
@@ -2483,10 +2665,29 @@ read_restore_phase() {
     [[ -d "$BACKUP_STORE" && ! -L "$BACKUP_STORE" && $(stat -c '%u:%a' -- "$BACKUP_STORE") == "$EUID:700" &&
        -f "$pending" && ! -L "$pending" && $(stat -c '%u:%a:%h' -- "$pending") == "$EUID:600:1" ]] || return 1
     mapfile -t lines < "$pending" || return 1
+    if (( ${#lines[@]} == 1 )) && [[ ${lines[0]} =~ ^backup\ ([01])\ ([01])\ ([01])(\ ([01]{3}))?$ ]]; then
+        restore_phase=backup
+        BACKUP_ENABLED=${BASH_REMATCH[5]:-}
+        RESUME_XUI=${BASH_REMATCH[1]} RESUME_AGH=${BASH_REMATCH[2]} RESUME_CERTBOT_TIMER=${BASH_REMATCH[3]}
+        return 0
+    fi
     (( ${#lines[@]} == ${#RESTORE_SERVICES[@]} + 1 )) || return 1
     read -r restore_phase name extra <<< "${lines[0]}"
-    [[ $name =~ ^\.rollback-[a-zA-Z0-9]{6}$ && -z $extra ]] || return 1
-    case "$restore_phase" in services|replacing|rolling-back|committed) ;; *) return 1 ;; esac
+    [[ $name =~ ^\.rollback-[a-zA-Z0-9]{6}$ ]] || return 1
+    case "$restore_phase" in
+        services|committed) [[ -z $extra ]] || return 1 ;;
+        replacing|rolling-back|effects)
+            if [[ -z $extra && $restore_phase != effects ]]; then
+                warn "Старый журнал $restore_phase. Нельзя безопасно заменить БД. Сохраните БД, WAL, бинарники и снимок $BACKUP_STORE/$name."
+                warn "Legacy $restore_phase journal. Cannot safely replace database. Keep live DB, WAL, binaries and snapshot $BACKUP_STORE/$name."
+                return 1
+            fi
+            [[ $extra =~ ^v2\.(0|[1-9][0-9]?)$ ]] || return 1
+            returned=${BASH_REMATCH[1]}
+            (( returned <= ${#RESTORE_PATHS[@]} )) || return 1
+            [[ $restore_phase == rolling-back || $returned == 0 ]] || return 1 ;;
+        *) return 1 ;;
+    esac
     for expected in "${RESTORE_SERVICES[@]}"; do
         index=$((index + 1))
         read -r service state enabled extra <<< "${lines[$index]}"
@@ -2500,7 +2701,7 @@ read_restore_phase() {
 restore_effect_digest() {
     case "$1" in
         cron) restore_snapshot_digest cron.before cron.after ;;
-        sysctl) restore_snapshot_digest sysctl.before ;;
+        sysctl) restore_snapshot_digest sysctl.before sysctl.after ;;
         ufw) restore_snapshot_digest ufw.state ufw ;;
     esac
 }
@@ -2518,6 +2719,7 @@ arm_restore_effect() {
 snapshot_restore_sysctl() {
     local line key value
     local -A seen=()
+    : > "$ROLLBACK_DIR/sysctl.after" || return 1
     : > "$ROLLBACK_DIR/sysctl.before" || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
         line=${line%%#*}; line=${line%%;*}
@@ -2527,6 +2729,7 @@ snapshot_restore_sysctl() {
             value=$(sysctl -n "$key") || return 1
             [[ "$value" != *$'\n'* ]] || return 1
             printf '%s=%s\n' "$key" "$value" >> "$ROLLBACK_DIR/sysctl.before" || return 1
+            printf '%s=%s\n' "$key" "${line#*=}" >> "$ROLLBACK_DIR/sysctl.after" || return 1
             seen[$key]=1
         elif [[ "$line" =~ [^[:space:]] ]]; then
             warn 'Cannot snapshot unsupported managed sysctl assignment.'; return 1
@@ -2537,7 +2740,17 @@ snapshot_restore_sysctl() {
 
 recover_restore_sysctl() {
     [[ -f "$ROLLBACK_DIR/sysctl.changed" ]] || return 0
-    local key value actual
+    local key value actual expected
+    local -A applied=()
+    while IFS='=' read -r key value; do applied[$key]=$value; done < "$ROLLBACK_DIR/sysctl.after"
+    while IFS='=' read -r key value; do
+        actual=$(sysctl -n "$key") || return 1
+        expected=${applied[$key]}
+        if [[ $actual != "$value" && $(awk '{$1=$1;print}' <<< "$actual") != "$(awk '{$1=$1;print}' <<< "$expected")" ]]; then
+            warn "Стороннее изменение sysctl сохранено. / Independent sysctl change retained for $key."
+            return 1
+        fi
+    done < "$ROLLBACK_DIR/sysctl.before"
     sysctl -p "$ROLLBACK_DIR/sysctl.before" || return 1
     while IFS='=' read -r key value; do
         actual=$(sysctl -n "$key") && [[ "$actual" == "$value" ]] || return 1
@@ -2566,6 +2779,10 @@ recover_restore_acme_parents() {
             fi
         else
             read -r uid gid mode <<< "$saved"
+            local current
+            current=$(stat -c '%u %g %a' -- "$path") || return 1
+            [[ $current != "$saved" ]] || continue
+            [[ $current == '0 0 755' ]] || { warn "ACME: independent permissions retained at $path."; return 1; }
             [[ -d "$path" && ! -L "$path" ]] &&
                 chown "$uid:$gid" -- "$path" && chmod "$mode" -- "$path" &&
                 [[ "$(stat -c '%u %g %a' -- "$path")" == "$saved" ]] || return 1
@@ -2622,11 +2839,46 @@ snapshot_restore_target() {
         [[ ! -e "$path" || -f "$ROLLBACK_DIR/files$path" ]] || die "Missing rollback file: $path"
     done
     if [[ -f "$DB" ]]; then quick_check "$ROLLBACK_DIR/files$DB"; fi
+    stage_project_certificates "$STAGING/files/etc/letsencrypt" "$ROLLBACK_DIR/files/certbot.next"
+    restore_db_digest "$STAGING/files$DB" > "$ROLLBACK_DIR/files/incoming.sha256" ||
+        die 'Cannot record incoming database before Restore.'
     restore_snapshot_digest > "$ROLLBACK_DIR/snapshot.sha256" &&
         sync -f -- "$ROLLBACK_DIR" &&
         printf 'complete\n' > "$ROLLBACK_DIR/ready" &&
         sync -f -- "$ROLLBACK_DIR" ||
         die 'Cannot make rollback snapshot durable and mark it ready.'
+}
+
+# Include WAL frames but not the volatile shared-memory index.
+restore_db_digest() {
+    local path
+    for path in "$1" "$1-wal"; do
+        if [[ -f $path ]]; then sha256sum < "$path" || return 1
+        elif [[ ! -e $path && ! -L $path ]]; then printf 'absent\n'
+        else return 1; fi
+    done
+}
+
+restore_db_unchanged() {
+    local live original incoming
+    [[ -e $DB || -e $DB-wal ]] || return 0
+    live=$(restore_db_digest "$DB") && original=$(restore_db_digest "$ROLLBACK_DIR/files$DB") &&
+        incoming=$(cat "$ROLLBACK_DIR/files/incoming.sha256") || return 1
+    [[ $live == "$incoming" || $live == "$original" ]] && return 0
+    # A database failing the mandatory check in this invocation cannot run.
+    local bytes
+    if (( RESTORE_RECOVERY )) && [[ -f $DB && ! -e $DB-wal ]] &&
+       bytes=$(stat -c %s "$DB") && (( bytes < 100 )); then
+        # Less than an SQLite header. Never infer corruption from a lock or I/O failure.
+        if [[ ! -d $ROLLBACK_DIR/damaged ]]; then
+            mkdir "$ROLLBACK_DIR/damaged" && cp -a --parents /etc/x-ui /usr/local/x-ui "$ROLLBACK_DIR/damaged/" &&
+                sync -f "$ROLLBACK_DIR" || return 1
+        fi
+        return 0
+    fi
+    warn "БД или WAL изменились после запуска. Сохранены текущая установка и снимок $ROLLBACK_DIR."
+    warn "DB or WAL changed after cutover. Live database and binaries retained alongside $ROLLBACK_DIR."
+    return 1
 }
 
 restore_snapshot_digest() {
@@ -2647,8 +2899,16 @@ verify_restore_snapshot() {
     for effect in cron sysctl ufw; do
         marker="$ROLLBACK_DIR/$effect.changed"
         [[ -e "$marker" || -L "$marker" ]] || continue
-        digest=$(restore_effect_digest "$effect" 2>/dev/null) &&
-            [[ -f "$marker" && ! -L "$marker" && "$digest" == "$(cat -- "$marker")" ]] ||
+        if [[ $effect == sysctl && ${restore_phase:-} == committed &&
+              ! -e "$ROLLBACK_DIR/files/incoming.sha256" && ! -e "$ROLLBACK_DIR/sysctl.after" &&
+              ! -L "$ROLLBACK_DIR/sysctl.after" && -f "$ROLLBACK_DIR/sysctl.before" ]]; then
+            # v3.3.0 sealed the before-image alone. Only a verified commit can
+            # use that proof: it never writes sysctl or restores any file.
+            digest=$(restore_snapshot_digest sysctl.before) || return 1
+        else
+            digest=$(restore_effect_digest "$effect" 2>/dev/null) || digest=''
+        fi
+        [[ -n "$digest" && -f "$marker" && ! -L "$marker" && "$digest" == "$(cat -- "$marker")" ]] ||
             { warn "Restore rollback $effect data failed integrity check: $marker"; return 1; }
     done
 }
@@ -2657,6 +2917,7 @@ verify_restored_path() {
     local path=$1 saved="$ROLLBACK_DIR/files$1" relative=stream-dot.d/adguard-dot.conf
     local -a diff_options=(-qr --no-dereference)
     case "$path" in
+        /etc/letsencrypt) return 0 ;; # reconcile_certbot verified each selected file
         /var/www/diagnostics) diff_options+=(--exclude=testfiles) ;;
         /etc/nginx)
             # Compare the owned DoT fragment separately from its foreign neighbors.
@@ -2678,25 +2939,45 @@ verify_restored_path() {
     fi
 }
 
+stop_snapshot_service() {
+    local service=$1 state=${2:-}
+    if [[ -z $state ]]; then state=$(systemctl is-active "$service") || :; fi
+    case "$state" in
+        inactive|failed) return 0 ;;
+        active) systemctl stop "$service" || return 1
+            state=$(systemctl is-active "$service") || : ;;
+    esac
+    [[ $state == inactive || $state == failed ]] ||
+        { warn "Cannot confirm $service is stopped for Restore rollback (state: ${state:-unknown})."; return 1; }
+}
+
 recover_restore_target() {
-    local phase=$1 service path state enabled failed=0
-    if [[ "$phase" != services ]]; then
+    local phase=$1 service path parent state enabled failed=0
+    if [[ $phase != services || -f $ROLLBACK_DIR/ready ]]; then
         verify_restore_snapshot || return 1
-        write_restore_phase rolling-back || { warn 'Cannot save the rollback phase.'; return 1; }
-        # An interrupted attempt may have restarted the timer and applications.
+    fi
+    if [[ $phase == replacing || $phase == rolling-back ]]; then
+        if [[ ! -d $ROLLBACK_DIR/files/certbot.next ]]; then
+            warn "Нет плана Certbot. Сохраните текущие файлы и снимок. / Missing Certbot plan. Keep live files and $ROLLBACK_DIR."
+            return 1
+        fi
+        # A cold boot can start the panel even during replacement. Check
+        # before stopping a live installation and again after quiescing it.
+        if (( ! returned )); then restore_db_unchanged || return 1; fi
         (pause_certbot_timer) || return 1
         for service in "${RESTORE_SERVICES[@]}"; do
             [[ "$service" != certbot.timer ]] || continue
-            state=$(systemctl is-active "$service") || :
-            if [[ "$state" != inactive && "$state" != failed ]]; then
-                systemctl stop "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
-                state=$(systemctl is-active "$service") || :
-            fi
-            [[ "$state" == inactive || "$state" == failed ]] ||
-                { warn "Cannot confirm $service is stopped for Restore rollback (state: ${state:-unknown})."; return 1; }
+            stop_snapshot_service "$service" || { warn "Cannot stop $service for Restore rollback."; return 1; }
         done
-        for path in "${RESTORE_PATHS[@]}"; do
-            if [[ "$path" == /etc/nginx ]]; then
+        if (( ! returned )); then restore_db_unchanged || return 1; fi
+        write_restore_phase rolling-back "$returned" || { warn 'Cannot save the rollback phase.'; return 1; }
+        if (( ! returned )); then
+            detach_panel_runtime || { warn 'Cannot detach x-ui binaries before database rollback.'; return 1; }
+        fi
+        for path in "${RESTORE_PATHS[@]:returned}"; do
+            if [[ "$path" == /etc/letsencrypt ]]; then
+                reconcile_certbot rollback || return 1
+            elif [[ "$path" == /etc/nginx ]]; then
                 replace_nginx_state "$ROLLBACK_DIR/files$path" rollback ||
                     { warn "Cannot copy original $path"; failed=1; }
             elif ! rm -rf -- "$path"; then
@@ -2707,6 +2988,12 @@ recover_restore_target() {
                     { warn "Cannot copy original $path"; failed=1; }
             fi
             verify_restored_path "$path" || { warn "Cannot verify restored files at $path"; failed=1; }
+            (( ! failed )) || return 1
+            returned=$((returned + 1))
+            parent=$(dirname "$path") || return 1
+            while [[ ! -d "$parent" ]]; do parent=$(dirname "$parent") || return 1; done
+            sync -f "$parent" || return 1
+            write_restore_phase rolling-back "$returned" || return 1
         done
         if [[ -f "$ROLLBACK_DIR/files/xui-sandbox.new" && ( -e "$XUI_SANDBOX" || -L "$XUI_SANDBOX" ) ]]; then
             matches_restore_sandbox "$XUI_SANDBOX" &&
@@ -2714,35 +3001,65 @@ recover_restore_target() {
         fi
         # The snapshot has no testfiles; failing to create them again must not fail the rollback.
         if [[ -d "$ROLLBACK_DIR/files/var/www/diagnostics" ]]; then
-            create_diagnostics_testfiles
-            [[ $(stat -c %s /var/www/diagnostics/testfiles/test-1g.bin 2>/dev/null) == 1073741824 ]] ||
+            create_diagnostics_testfiles ||
                 warn $'Файлы для speedtest не созданы заново (например, нет места на диске). Остальное состояние откатано.\nspeedtest files were not recreated (for example, the disk is full). The rest of the previous state was rolled back.'
         fi
         if [[ -f "$ROLLBACK_DIR/files$DB" ]]; then (quick_check "$DB") || failed=1; fi
         if [[ "${OLD_ACTIVE[nginx]}" == active ]]; then nginx -t || { warn 'nginx -t failed during Restore rollback.'; failed=1; }; fi
-        local files_failed=$failed
-        recover_restore_acme_parents || { warn 'Cannot verify original ACME parent directories; independent contents retained.'; failed=1; }
-        recover_restore_firewall || { warn 'Cannot verify original UFW rules/state.'; failed=1; }
-        recover_restore_cron || { warn 'Cannot verify original root crontab.'; failed=1; }
-        recover_restore_sysctl || { warn 'Cannot verify original runtime sysctl values.'; failed=1; }
+        (( ! failed )) || return 1
         systemctl daemon-reload || { warn 'Cannot reload systemd during Restore rollback.'; return 1; }
         rm -f -- "$XHTTP_SOCKET" || { warn "Cannot remove stale socket $XHTTP_SOCKET"; return 1; }
-        (( ! files_failed )) || return 1
+        sync && write_restore_phase effects 0 || return 1
+        phase=effects
     fi
+    if [[ $phase == effects ]]; then
+        local effect
+        for effect in acme_parents firewall cron sysctl; do
+            [[ ! -f "$ROLLBACK_DIR/$effect.done" ]] || continue
+            if "recover_restore_$effect"; then
+                sync && touch "$ROLLBACK_DIR/$effect.done" && sync -f "$ROLLBACK_DIR" || return 1
+            else
+                case $effect in
+                    acme_parents) warn 'Cannot verify original ACME parent directories; independent contents retained.' ;;
+                    firewall) warn 'Cannot verify original UFW rules/state.' ;;
+                    cron) warn 'Cannot verify original root crontab.' ;;
+                    sysctl) warn 'Cannot verify original runtime sysctl values.' ;;
+                esac
+                failed=1
+            fi
+        done
+        # Even if a system effect needs attention the original applications
+        # can now run. Neither phase below ever replaces files.
+        if (( ! failed )); then write_restore_phase services || return 1; fi
+    fi
+    local active
+    local -a verify=()
     for service in "${RESTORE_SERVICES[@]}"; do
+        if [[ $service == AdGuardHome ]] && (( RESTORE_AGH_UNTOUCHED )); then continue; fi
+        active=0 enabled=0
+        if systemctl is-active --quiet "$service"; then active=1; fi
+        if systemctl is-enabled --quiet "$service"; then enabled=1; fi
+        # An inactive, unchanged unit needs no action and may never have
+        # existed. An active name alone cannot prove recovery of our AGH.
+        if [[ $service == AdGuardHome && ( $active == 1 || ${OLD_ACTIVE[$service]} == active ||
+              $enabled != "${OLD_ENABLED[$service]}" ) ]] && ! preflight_target_adguard resume; then
+            failed=1
+            continue
+        fi
+        verify+=("$service")
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
-            systemctl is-active --quiet "$service" || systemctl start "$service" || failed=1
-        elif systemctl is-active --quiet "$service"; then
+            (( active )) || systemctl start "$service" || failed=1
+        elif (( active )); then
             systemctl stop "$service" || failed=1
         fi
-        if systemctl is-enabled --quiet "$service"; then
+        if (( enabled )); then
             [[ "${OLD_ENABLED[$service]}" == 1 ]] || systemctl disable "$service" || failed=1
         elif [[ "${OLD_ENABLED[$service]}" == 1 ]]; then
             systemctl enable "$service" || failed=1
         fi
     done
     # Verify the final set after all starts, stops and changes to enablement.
-    for service in "${RESTORE_SERVICES[@]}"; do
+    for service in "${verify[@]}"; do
         if [[ "${OLD_ACTIVE[$service]}" == active ]]; then
             if ! systemctl is-active --quiet "$service"; then
                 warn "Cannot verify $service is active after Restore rollback."
@@ -2796,17 +3113,58 @@ finish_committed_restore() {
 }
 
 finish_pending_restore() {
-    local pending=$1 restore_phase
+    local pending=$1 restore_phase returned=0
     if ! read_restore_phase "$pending"; then
         warn "Invalid or unreadable Restore journal: $pending"
         return 1
+    fi
+    if [[ $restore_phase == backup ]]; then
+        local service failed=0 policy index
+        for service in x-ui AdGuardHome certbot.timer; do
+            case $service in
+                x-ui) index=0; (( RESUME_XUI )) || continue ;;
+                certbot.timer) index=1; (( RESUME_CERTBOT_TIMER )) || continue ;;
+                AdGuardHome) index=2; (( RESUME_AGH )) || continue ;;
+            esac
+            policy=active
+            if ! systemctl is-active --quiet "$service"; then
+                policy=$(systemctl is-enabled "$service" 2>/dev/null) || :
+                if [[ -z $policy ]]; then
+                    policy=$(systemctl show "$service" -p LoadState --value 2>/dev/null) || :
+                fi
+                case "$policy" in
+                    enabled|enabled-runtime) ;;
+                    disabled) [[ ${BACKUP_ENABLED:index:1} == 0 ]] && policy=resume ;;
+                    masked|masked-runtime|not-found) ;;
+                    *) warn "Не удалось проверить / Cannot read systemctl is-enabled $service"; failed=1; continue ;;
+                esac
+            fi
+            if [[ $policy == disabled || $policy == masked* || $policy == not-found ]]; then
+                warn "$service ($policy): запуск пропущен, проверьте службу. / Start skipped, check service policy."
+            elif [[ $service == AdGuardHome ]] && ! preflight_target_adguard resume; then
+                failed=1
+                continue
+            elif [[ $policy != active ]] && { ! systemctl start "$service" || ! systemctl is-active --quiet "$service"; }; then
+                warn "Не удалось запустить $service после Backup. / Cannot restore $service after Backup."
+                failed=1
+                continue
+            fi
+            case $service in
+                x-ui) RESUME_XUI=0 ;;
+                AdGuardHome) RESUME_AGH=0 ;;
+                certbot.timer) RESUME_CERTBOT_TIMER=0 ;;
+            esac
+            write_restore_phase backup || return 1
+        done
+        (( ! failed )) && retire_restore_journal "$pending" || return 1
+        return 0
     fi
     if [[ "$restore_phase" == committed ]]; then
         local previous="$BACKUP_STORE/.previous-${ROLLBACK_DIR##*/.rollback-}"
         (if [[ -e "$previous" || -L "$previous" ]]; then ROLLBACK_DIR=$previous; fi
          verify_restore_snapshot) || return 1
-        finish_committed_restore "$pending"
-        return
+        finish_committed_restore "$pending" || return 1
+        return 0
     fi
     recover_restore_target "$restore_phase" || {
         warn "Restore rollback data retained at $ROLLBACK_DIR"
@@ -2814,7 +3172,12 @@ finish_pending_restore() {
     }
     sync || { warn 'Cannot synchronize verified Restore rollback.'; return 1; }
     retire_restore_journal "$pending" || return 1
-    rm -rf -- "$ROLLBACK_DIR" || warn "Cannot remove temporary snapshot: $ROLLBACK_DIR"
+    if [[ -d "$ROLLBACK_DIR/damaged" ]]; then
+        mv -T "$ROLLBACK_DIR" "$BACKUP_STORE/.damaged-${ROLLBACK_DIR##*-}" || return 1
+        warn "Повреждённая БД сохранена. / Damaged DB retained in $BACKUP_STORE/.damaged-${ROLLBACK_DIR##*-}"
+    else
+        rm -rf -- "$ROLLBACK_DIR" || warn "Cannot remove temporary snapshot: $ROLLBACK_DIR"
+    fi
     ROLLBACK_DIR=''
     if [[ ${2:-} == failure ]]; then
         warn 'Previous managed state/service states restored and checked; restore failed.'
@@ -2827,12 +3190,14 @@ warn_restore_blocked() {
 }
 
 recover_pending_restore() {
+    local operation=Restore
+    if [[ -f $1 && ! -L $1 ]] && grep -q '^backup ' "$1"; then operation=Backup; fi
     if (export LC_ALL=C; finish_pending_restore "$1"); then
         if [[ ${2:-} == recover-restore ]]; then
-            ok 'Interrupted Restore recovery completed and verified.'
+            ok "Interrupted $operation recovery completed and verified."
             return 0
         fi
-        warn 'Interrupted Restore recovery completed and verified. Run the requested command again.'
+        warn "Interrupted $operation recovery completed and verified. Run the requested command again."
     else
         warn_restore_blocked "$1"
     fi
@@ -2938,11 +3303,11 @@ cmd_restore() {
     host_identity
     # Bootstrap archive tools before validation/extraction; managed state is untouched.
     install_missing_packages python3 gzip tar
-    gzip -t -- "$archive" || die 'Archive gzip integrity check failed.'
     validate_archive "$archive"
     prepare_store restore
     tar -xzf "$archive" -C "$STAGING" --same-owner
     check_compatibility
+    preflight_target_adguard
     if [[ -e "$STAGING/files$XUI_SANDBOX" || -L "$STAGING/files$XUI_SANDBOX" ]]; then
         check_xui_sandbox "$STAGING/files$XUI_SANDBOX" || die "Invalid archived sandbox: $XUI_SANDBOX"
         [[ ! -L "${XUI_SANDBOX%/*}" ]] || die "Cannot restore through symlink: ${XUI_SANDBOX%/*}"
@@ -2981,16 +3346,26 @@ cmd_restore() {
     mapfile -t account_domains <<< "$certificate_domains"
     [[ -z "$vision_account_domain" ]] || account_domains+=("$vision_account_domain")
     project_certbot_accounts "$STAGING/files/etc/letsencrypt" "${account_domains[@]}" > /dev/null || die 'Invalid/conflicting managed Certbot account metadata.'
+    # Only this live attempt knows that it has not yet touched AGH. A retry
+    # after interruption must establish ownership even if the name is active.
+    RESTORE_AGH_UNTOUCHED=1
     save_restore_services
     pause_certbot_timer
     # Quiesce only after incoming staged state passes all static/native checks.
     for service in nginx x-ui mtr-backend AdGuardHome; do
-        if systemctl cat "$service" >/dev/null 2>&1; then
-            systemctl stop "$service" || die "Cannot stop $service before rollback snapshot."
+        # A unit override may have appeared during preparation. We can still
+        # resume the other services through the services phase of the journal.
+        if [[ $service == AdGuardHome ]]; then
+            preflight_target_adguard
+            RESTORE_AGH_UNTOUCHED=0
         fi
+        stop_snapshot_service "$service" || die "Cannot stop $service before rollback snapshot."
     done
     snapshot_restore_target
-    write_restore_phase replacing || die 'Cannot arm rollback before replacing managed state.'
+    # The snapshot can take time. A conflict here only requires resuming
+    # services, so do not arm file replacement until ownership still matches.
+    preflight_target_adguard
+    write_restore_phase replacing 0 || die 'Cannot arm rollback before replacing managed state.'
     cleanup_adguard || die 'Cannot clean target AdGuard Home; core state was not replaced.'
     stage 'Stopping services and restoring managed state'
     replace_managed_state
@@ -3000,13 +3375,17 @@ cmd_restore() {
         chmod 0700 /opt/AdGuardHome
         chmod 0755 /opt/AdGuardHome/AdGuardHome
         chmod 0600 /opt/AdGuardHome/AdGuardHome.yaml /opt/AdGuardHome/managed.json
-        . /usr/local/lib/3x-ui-pro/managed-adguard.sh
-        agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] || die 'Cannot validate restored AdGuard Home state.'
-        if [[ "${RESTORED_ACTIVE[AdGuardHome]}" == active ]]; then
-            agh_install_service || die 'Cannot recreate/start restored AdGuard Home service.'
-        else
-            prepare_stopped_adguard_service || die 'Cannot recreate stopped AdGuard Home service.'
-        fi
+        # The restored helper is for installation only. Its functions must
+        # not replace the embedded ownership checks used during rollback.
+        (
+            . /usr/local/lib/3x-ui-pro/managed-adguard.sh || exit 1
+            agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] || die 'Cannot validate restored AdGuard Home state.'
+            if [[ "${RESTORED_ACTIVE[AdGuardHome]}" == active ]]; then
+                agh_install_service || die 'Cannot recreate/start restored AdGuard Home service.'
+            else
+                prepare_stopped_adguard_service || die 'Cannot recreate stopped AdGuard Home service.'
+            fi
+        ) || return 1
     fi
     repair_panel_certificates
     prepare_mtr_backend
@@ -3030,7 +3409,17 @@ cmd_restore() {
         return 1
     }
     tune_conntrack || warn 'Conntrack: shared tuning helper could not run.'
-    printf '\nRestore completed successfully.\n'
+    if [[ -f $STAGING/tls-not-current ]]; then
+        local tls
+        if [[ ${XUI_RESTORE_LANG:-en} == ru ]]; then
+            tls='HTTPS: UNVERIFIED. Данные восстановлены. Проверьте время и DNS, обновите сертификаты через Certbot и проверьте HTTPS.'
+        else
+            tls='HTTPS: UNVERIFIED. Data restored. Check the clock and DNS, renew the certificates with Certbot and verify HTTPS.'
+        fi
+        if [[ ${XUI_RESTORE_WARNING_FD:-} == 5 ]]; then printf '%s\n' "$tls" >&5; else warn "$tls"; fi
+    else
+        printf '\nRestore completed successfully.\n'
+    fi
     warn 'Recovery uses the saved domains. On a new VPS, point their DNS to this VPS separately.'
     if [[ -n "$RESTORE_DOT_WARNING" ]]; then
         if [[ ${XUI_RESTORE_WARNING_FD:-} == 5 ]]; then
@@ -3154,6 +3543,12 @@ acquire_stack_lock() {
                 esac ;;
         esac
     done
+    local paths=/var/lib/xui-client-paths-pending
+    if [[ ${1:-} != restore-clients && ${1:-} != lock-check && ( -e $paths || -L $paths ) ]]; then
+        printf '%s\n' 'Повторите перенос клиентов [3] → [4], чтобы восстановить пути подписок.' \
+            'Resume client restore [3] → [4] to recover subscription paths.' >&2
+        return 1
+    fi
     local pending=/var/backups/x-ui/.restore-pending
     [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
@@ -3162,7 +3557,7 @@ main() {
     local BACKUP_JSON=0
     case ${1:-} in
         capabilities)
-            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:1\n'
+            if [[ ${2:-} == recover-restore ]]; then printf 'restore-recovery:3\n'
             else printf '%s\n' 'xui-backup:1 inspect backup-json lock-fd9'; fi
             return ;;
         telemt-check)
@@ -3194,7 +3589,6 @@ main() {
            ! -L /var/lib/3x-ui-auto-nginx/change-domains && ! -L /var/lib/3x-ui-auto-nginx ]] ||
             die 'Unfinished Change Domains or Update operation: start the manager through SSH for verified recovery before Backup/Restore.' ;;
     esac
-    local BACKUP_JSON=0
     if [[ ${1:-} == backup && ${2:-} == --json && $# == 2 ]]; then
         BACKUP_JSON=1
         exec 3>&1 1>&2

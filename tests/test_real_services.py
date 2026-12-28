@@ -133,7 +133,7 @@ class RealServices(unittest.TestCase):
         self.work=self.root/'AdGuardHome';self.work.mkdir()
         shutil.copyfile(self.agh,self.work/'AdGuardHome');(self.work/'AdGuardHome').chmod(0o755)
         self.config=self.work/'AdGuardHome.yaml'
-        template=re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',function('adguard_stage'),re.S)[1]
+        template=re.search(r'<<EOFAGH\n(.*?)\nEOFAGH',function('adguard_stage'),re.S)[1]
         self.assertIn('address: 127.0.0.1:${AGH_WEB_PORT}',template)
         self.assertIn('    - 127.0.0.1',template);self.assertIn('schema_version: 34',template)
         self.assertIn('enabled: false',template);self.assertIn('insecure_enabled: true',template)
@@ -376,6 +376,10 @@ location / {{ return 404; }} }}\n'''
                     'cat AdGuardHome')
                         printf 'ExecStart=%s/AdGuardHome -c %s/AdGuardHome.yaml -w %s --no-check-update -s run\n' \
                             "$AGH_DIR" "$AGH_DIR" "$AGH_DIR" ;;
+                    'show -p ExecStart -p NeedDaemonReload AdGuardHome')
+                        args=$(systemctl cat AdGuardHome)
+                        echo "ExecStart={ path=$AGH_DIR/AdGuardHome ; argv[]=${args#ExecStart=} ; ignore_errors=no ; status=0 }"
+                        echo NeedDaemonReload=no ;;
                     'is-active --quiet AdGuardHome') return 0 ;;
                     'show -p MainPID --value AdGuardHome') printf '%s\n' "$fixture_pid" ;;
                     *) return 1 ;;
@@ -684,6 +688,12 @@ location / {{ return 404; }} }}\n'''
         subprocess.run([self.nginx, '-t', '-p', str(self.root)+'/', '-c', config], check=True, capture_output=True, timeout=15)
         subprocess.run([self.nginx, '-s', 'reload', '-p', str(self.root)+'/', '-c', config], check=True, capture_output=True, timeout=15)
         for domain in domains:self.issue(domain)
+        # Reuse must accept the same freshly issued keys, SANs and validity.
+        from certificate_fixtures import relocate
+        check=relocate(function('check_certificate_identity'),self.root)
+        for domain in domains:
+            subprocess.run(['bash','-eu','-c',check+'\ncheck_certificate_identity "$1"','fixture',domain],
+                           capture_output=True,check=True,timeout=20)
         # Exercise the production allowlist merge on actual Certbot/Pebble
         # lineages and account JSON, then renew from the restored state.
         from certificate_fixtures import relocate
@@ -700,8 +710,10 @@ location / {{ return 404; }} }}\n'''
         certroot.mkdir(); (certroot/'renewal-hooks/deploy').mkdir(parents=True)
         target_hook=certroot/'renewal-hooks/deploy/administrator'; target_hook.write_text('#!/bin/sh\nexit 0\n'); target_hook.chmod(0o755)
         backup_source=(ROOT/'assets/backup/x-ui-backup.sh').read_text()
-        script='\n'.join(relocate(function(name,backup_source),self.root) for name in ('check_xray_runtime','render_certificate_hook','restored_certificate_domains','restored_vision_domain','render_vision_hook','project_certbot_accounts','restore_project_certificates'))
-        subprocess.run(['bash','-eu','-c','die() { echo "$*" >&2; exit 1; };\n'+script+'\nrestore_project_certificates '+shlex.quote(str(saved))],check=True,capture_output=True,text=True)
+        script='\n'.join(relocate(function(name,backup_source),self.root) for name in ('check_xray_runtime','render_certificate_hook','restored_certificate_domains','restored_vision_domain','render_vision_hook','project_certbot_accounts','stage_project_certificates','reconcile_certbot'))
+        subprocess.run(['bash','-eu','-c','die() { echo "$*" >&2; exit 1; };\n'+script+
+            '\nROLLBACK_DIR='+shlex.quote(str(self.root/'snapshot'))+'; mkdir -p "$ROLLBACK_DIR/files"\n'
+            'stage_project_certificates '+shlex.quote(str(saved))+' "$ROLLBACK_DIR/files/certbot.next"\nreconcile_certbot apply'],check=True,capture_output=True,text=True)
         self.assertFalse((certroot/'renewal-hooks/deploy/foreign-import').exists())
         self.assertEqual(target_hook.read_text(),'#!/bin/sh\nexit 0\n')
         self.assertEqual({str(p.relative_to(certroot)):p.read_bytes() for p in (certroot/'accounts').rglob('*.json')},accounts)

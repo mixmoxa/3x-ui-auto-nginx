@@ -91,6 +91,74 @@ class ClientRestore(unittest.TestCase):
         self.assertEqual((self.root / restore.CLASH).stat().st_mode & 0o777, 0o640)
         self.assertEqual(self.services, {'x-ui': True, 'nginx': True})
 
+    def test_sigkill_path_recovery_before_login(self):
+        import os
+        import signal
+        for cut in ('database', 'file', 'second', 'start', 'reload'):
+            with self.subTest(cut=cut):
+                before = restore.atomic_write
+                def change(path, *args):
+                    if cut == 'database':
+                        os.kill(os.getpid(), signal.SIGKILL)
+                    before(path, *args)
+                    if cut == 'file' or (cut == 'second' and path.name == restore.CLASH.name):
+                        os.kill(os.getpid(), signal.SIGKILL)
+                def command(*args):
+                    self.service_call(*args)
+                    if args[1] == cut:
+                        os.kill(os.getpid(), signal.SIGKILL)
+                pid = os.fork()
+                if not pid:
+                    try:
+                        with patch.object(restore, 'atomic_write', change):
+                            self.apply(command=command, test=Mock())
+                    finally:
+                        os._exit(2)
+                self.assertEqual(os.waitpid(pid, 0)[1], signal.SIGKILL)
+                self.assertTrue((self.root/restore.PENDING/'previous.json').is_file())
+                self.services['x-ui'] = cut in ('start', 'reload')
+                with closing(sqlite3.connect(self.root / restore.DB)) as db, db:
+                    db.execute('CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY)')
+                    db.execute('INSERT INTO clients VALUES (?)', (cut,))
+                with patch.object(restore, 'run', side_effect=self.service_call), \
+                        patch.object(restore, 'service_active', side_effect=self.services.__getitem__), \
+                        patch.object(restore, 'candidate_nginx'):
+                    restore.recover_paths(self.root)
+                self.assert_original()
+                with closing(sqlite3.connect(self.root / restore.DB)) as db:
+                    self.assertTrue(db.execute('SELECT 1 FROM clients WHERE id=?', (cut,)).fetchone())
+                self.assertEqual(list((self.root / 'var/lib').iterdir()), [])
+
+    def test_retire_failure_reports_applied_paths(self):
+        with patch.object(restore,'retire_paths',side_effect=OSError):
+            (stage, issues, recovery), _ = self.apply()
+        self.assertEqual(stage, 'applied')
+        self.assertTrue(issues)
+        self.assertEqual(recovery, self.root/restore.PENDING)
+        self.assertEqual(restore.local_settings(self.root)['subPath'], ARCHIVED['subPath'])
+
+    def test_late_snippet_edit_survives_interrupted_path_recovery(self):
+        class Crash(BaseException):
+            pass
+        write = restore.atomic_write
+        def crash(target, *args):
+            write(target, *args)
+            raise Crash
+        with patch.object(restore, 'atomic_write', side_effect=crash), self.assertRaises(Crash):
+            self.apply()
+        snippet = self.root/restore.INCLUDES
+        addition = b'\n# independent change after crash\n'
+        snippet.write_bytes(snippet.read_bytes()+addition)
+        snippet.chmod(0o640)
+        with patch.object(restore, 'run', side_effect=self.service_call), \
+                patch.object(restore, 'service_active', side_effect=self.services.__getitem__), \
+                patch.object(restore, 'candidate_nginx'):
+            self.assertEqual(restore.recover_paths(self.root),[])
+        self.assertEqual(snippet.read_bytes(),self.before[restore.INCLUDES]+addition)
+        self.assertEqual(snippet.stat().st_mode & 0o777,0o640)
+        self.assertEqual(restore.local_settings(self.root),self.config_before)
+        self.assertTrue(self.services['x-ui'])
+
     def test_candidate_failure_does_not_touch_settings_files_or_services(self):
         def reject(*args):
             self.candidate(*args)
@@ -301,6 +369,62 @@ restore_clients_action
 
 
 class ClientRestoreNginx(unittest.TestCase):
+    def test_core_requires_both_active_domain_files(self):
+        from certificate_fixtures import function, relocate
+        for pattern in ('*.conf', '*'):
+            with self.subTest(pattern=pattern), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory)
+                live=root/'etc/nginx'
+                stage=root/'stage'
+                for name in ('sites-enabled','sites-available','stream-enabled','snippets'):
+                    for parent in (live,stage): (parent/name).mkdir(parents=True)
+                (live/'nginx.conf').write_text('events {}\nhttp {}\n')
+                (live/'sites-enabled/default').symlink_to('../sites-available/default')
+                (live/'sites-available/default').write_text('# old')
+                (stage/'nginx.conf').write_text(f'pid {root}/pid; events {{}}\n'
+                    f'http {{ include {live}/sites-enabled/{pattern}; include {live}/stream-enabled/stream.conf; }}\n')
+                (stage/'stream-enabled/stream.conf').write_text('# routed')
+                (stage/'snippets/includes.conf').write_text('# included')
+                for site in ('00-maps.conf','panel.example','cover.example','hysteria-cover.conf'):
+                    (stage/'sites-available'/site).write_text(f'include {live}/snippets/includes.conf;\n')
+                script=relocate(function('activate_install_nginx'),root)
+                result=subprocess.run(['bash','-eu','-c',script+'''
+domain=panel.example; reality_domain=cover.example
+msg_err() { echo "$*" >&2; }
+systemctl() { :; }
+activate_install_nginx "$1" core
+''','fixture',stage],capture_output=True)
+                self.assertEqual(result.returncode==0,pattern=='*',result.stderr)
+                if pattern!='*':
+                    self.assertEqual((live/'nginx.conf').read_text(),'events {}\nhttp {}\n')
+                    self.assertTrue((live/'sites-enabled/default').is_symlink())
+                    self.assertFalse((live/'sites-enabled/panel.example').exists())
+
+    def test_installer_tests_the_effective_tree_before_publishing(self):
+        from certificate_fixtures import function, relocate
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            live=root/'etc/nginx'
+            live.mkdir(parents=True)
+            (live/'nginx.conf').write_text('events {}\nhttp {}\n')
+            tree=root/'candidate'
+            tree.mkdir()
+            (tree/'nginx.conf').write_text(f'pid {root}/pid; error_log stderr; events {{}}\n'
+                                           f'http {{ include {live}/site.conf; }}\n')
+            content='server { listen 127.0.0.1:17445; location / { return 200; } }\n'
+            (tree/'site.conf.bak').write_text('invalid;\n')
+            script=relocate(function('test_install_nginx'),root)
+            for case in ('healthy','conflict','inactive'):
+                with self.subTest(case=case):
+                    (tree/'site.conf').write_text(content if case!='conflict' else content.replace(
+                        'return 200;', 'return 200; root /one; root /two;'))
+                    required='site.conf.bak' if case=='inactive' else 'site.conf'
+                    result=subprocess.run(['bash','-eu','-c',script+'\nmsg_err() { :; }; test_install_nginx "$1" "$2"',
+                                           'fixture',tree,required],capture_output=True)
+                    self.assertEqual(result.returncode==0,case=='healthy',result.stderr)
+                    self.assertFalse((live/'site.conf').exists())
+                    self.assertEqual((live/'nginx.conf').read_text(),'events {}\nhttp {}\n')
+
     def test_candidate_uses_live_include_graph_and_leaves_the_original_snippet(self):
         import os
         import shlex

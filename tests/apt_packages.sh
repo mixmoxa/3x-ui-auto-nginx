@@ -9,11 +9,13 @@ trap '[[ -z "$sshd_pid" ]] || kill "$sshd_pid"; rm -rf "$state"' EXIT
 python3 - "$repo/x-ui-latest.sh" > "$state/functions" <<'PY'
 import pathlib, re, sys
 source=pathlib.Path(sys.argv[1]).read_text()
-for name in ('apt_system','install_packages','ipv6_available'):
+for name in ('apt_system','install_packages','ipv6_available','prepare_base_os','ui_text'):
     print(re.search(r'^'+name+r'\(\)\s*\{.*?^\}',source,re.M|re.S).group())
 PY
 # Only service enablement is outside this container's scope; APT is unmodified.
 systemctl() { :; }
+verify_base_os() { command -v htpasswd >/dev/null; }
+msg_warn() { echo "$*"; }
 msg_err() { echo "$*" >&2; }
 # shellcheck disable=SC1091
 source "$state/functions"
@@ -28,8 +30,7 @@ mkdir -p /run/sshd
 /usr/sbin/sshd -t
 /usr/sbin/sshd -D -e -p 22322 -o ListenAddress=127.0.0.1 -o "PidFile=$state/sshd.pid" > "$state/sshd.log" 2>&1 &
 sshd_pid=$!
-apt_system -s -y dist-upgrade
-apt_system -y dist-upgrade
+prepare_base_os
 INSTALL=y install_packages
 # Exercise removal through the same wrapper, independently of the MTR choice.
 apt_system -y remove mtr-tiny

@@ -24,7 +24,7 @@ import uuid
 import ssl
 
 from diagnostics import (
-    agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns,
+    BACKUP_FAILURES, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns, wait_awg_client,
 )
 
 ROOT = Path('/root/pilot')
@@ -104,6 +104,86 @@ def restore_source(dot=False, debian=False):
     (ROOT/'restore-expected.json').write_text(json.dumps(evidence))
     return {'real_backup_v3':True, ('maximum_source' if debian else 'minimal_source'):True,
             **({'installed_DoT_verified':True} if dot else {})}
+
+
+def cold_backup(cold=False):
+    helper = '/usr/local/bin/x-ui-backup'
+    pending = Path('/var/backups/x-ui/.restore-pending')
+    if not cold:
+        for service in ('x-ui', 'certbot.timer'):
+            run('systemctl','is-active','--quiet',service)
+            run('systemctl','is-enabled','--quiet',service)
+        run('systemctl','disable','x-ui')
+        result = subprocess.run(['bash','-c','''source "$1"
+systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == "stop x-ui" ]]; then kill -KILL "$BASHPID"; fi
+}
+main backup''','fixture',helper],capture_output=True,timeout=120)
+        assert result.returncode == -signal.SIGKILL and pending.is_file()
+        run('systemctl','disable','certbot.timer')
+        return {'interrupted_disabled_service':True}
+    run(helper,'recover-restore')
+    assert not pending.exists()
+    run('systemctl','is-active','--quiet','x-ui')
+    assert run('systemctl','show','certbot.timer','-p','ActiveState','--value').strip()=='inactive'
+    for service in ('x-ui','certbot.timer'):
+        assert run('systemctl','show',service,'-p','UnitFileState','--value').strip()=='disabled'
+        run('systemctl','enable','--now',service)
+    return {'originally_disabled_resumed':True,'operator_disable_preserved':True}
+
+
+def interrupted_stack(cold=False):
+    # Only in the existing disposable Debian source guest. Use the installed
+    # helper, real systemctl and a private archive, without a product failpoint.
+    assert Path('/proc/1/comm').read_text().strip() == 'systemd'
+    helper = '/usr/local/bin/x-ui-backup'
+    store = Path('/var/backups/x-ui')
+    journal = store/'.restore-pending'
+    database = '/etc/x-ui/x-ui.db'
+    if not cold:
+        archive = (ROOT/'restore-archive-path').read_text()
+        def interrupt(command, *args):
+            result = subprocess.run(['bash','-c','source "$1"; shift\n'+command+'\nmain "$@"',
+                                     'fixture',helper,*args], capture_output=True,timeout=180)
+            assert result.returncode == -signal.SIGKILL, 'Expected fault point not reached in '+args[0]
+            assert journal.is_file()
+        before = set(store.glob('*.tar.gz'))
+        interrupt('''systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == "stop x-ui" ]]; then kill -KILL "$BASHPID"; fi
+}''','backup')
+        assert run('systemctl','show','x-ui','-p','ActiveState','--value').strip()=='inactive'
+        retry = subprocess.run([helper,'backup'],capture_output=True,timeout=90)
+        assert retry.returncode == 1 and not journal.exists()
+        assert set(store.glob('*.tar.gz')) == before
+        for service in ('x-ui','certbot.timer'):
+            run('systemctl','is-active','--quiet',service)
+        interrupt('''cp() {
+    command cp "$@" || return $?
+    if [[ ${!#} == /etc/x-ui ]]; then kill -KILL "$BASHPID"; fi
+}''','restore',archive)
+        assert journal.read_text().startswith('replacing ')
+        interrupt('''systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == "start x-ui" ]]; then kill -KILL "$$" "$BASHPID"; fi
+}''','recover-restore')
+        assert journal.read_text().startswith('services ')
+        run('systemctl','is-active','--quiet','x-ui')
+        with sqlite3.connect(database,timeout=15) as db:
+            db.execute("INSERT INTO clients(email,sub_id,uuid,enable) VALUES (?,?,?,0)",
+                       ('cold-recovery-fixture',uuid.uuid4().hex,str(uuid.uuid4())))
+        return {'interrupted_backup_recovered':True, 'killed_after_panel_start':True}
+
+    assert journal.read_text().startswith('services ')
+    run(helper,'recover-restore')
+    assert not journal.exists()
+    for service in ('x-ui','nginx','mtr-backend','certbot.timer','AdGuardHome'):
+        run('systemctl','is-active','--quiet',service)
+    with sqlite3.connect(database,timeout=15) as db:
+        assert db.execute("DELETE FROM clients WHERE email='cold-recovery-fixture' AND enable=0").rowcount == 1
+        assert db.execute('PRAGMA quick_check').fetchone()==('ok',)
+    return {'late_client_survived_cold_recovery':True}
 
 
 def restore_trust():
@@ -191,7 +271,8 @@ def dot_verified(domain, query):
     run('nginx', '-t')
     assert any(line.split()[3].endswith(':853') and '"nginx"' in line
                for line in run('ss', '-H', '-lntp').splitlines())
-    assert 'ufw allow 853/tcp' in run('ufw', 'show', 'added').splitlines()
+    assert any(line in ("ufw allow 853/tcp comment '3x-ui-auto-nginx'", 'ufw allow 853/tcp')
+               for line in run('ufw', 'show', 'added').splitlines())
     ident = os.urandom(2)
     labels = b''.join(bytes([len(label)])+label.encode() for label in query.split('.'))
     packet = ident+struct.pack('!5H', 0x100, 1, 0, 0, 0)+labels+b'\0'+struct.pack('!HH', 1, 1)
@@ -388,7 +469,7 @@ def verify_versions(*, legacy=False):
     assert run('/usr/local/x-ui/bin/xray-linux-amd64', 'version').startswith('Xray ' + expected['xray'] + ' ')
 
 
-def installed(cold=False, restored=False, *, legacy=False):
+def installed(cold=False, restored=False, *, legacy=False, reinstalled=False):
     root=ROOT; checks={}
     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip().replace('-','')
     if cold:
@@ -398,8 +479,8 @@ def installed(cold=False, restored=False, *, legacy=False):
     deadline=time.monotonic()+90
     roles = json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())['inbound_roles']
     with sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro', uri=True) as db:
-        pair = db.execute('SELECT enable,listen,port FROM inbounds WHERE id IN (?,?)', (roles['ws'], roles['grpc'])).fetchall()
-    assert len(pair) == 2 and all(enabled == 1 and address == '127.0.0.1' for enabled, address, _ in pair)
+        pair = db.execute('SELECT id,enable,listen,port FROM inbounds WHERE id IN (?,?)', (roles['ws'], roles['grpc'])).fetchall()
+    assert len(pair) == 2 and all(enabled == 1 and address == '127.0.0.1' for _, enabled, address, _ in pair)
     while True:
         missing=[u for u in units if subprocess.run(['systemctl','is-active','--quiet',u],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode]
         if not missing:break
@@ -439,29 +520,39 @@ def installed(cold=False, restored=False, *, legacy=False):
     deadline=time.monotonic()+45
     while True:
         try:
+            reason = 'x-ui process'
             xui=int(run('systemctl','show','x-ui','-p','MainPID','--value'))
+            assert xui > 1
+            reason = 'Xray child process'
             children=[int(value) for value in run('pgrep','-P',str(xui)).split()]
             xray=[pid for pid in children if Path(f'/proc/{pid}/exe').readlink().name.startswith('xray-linux-')]
             assert len(xray)==1
+            reason = 'TCP/UDP listener enumeration'
             listing=run('ss','-H','-lntup')
-            for _, address, port in pair:
-                listeners = [line for line in listing.splitlines() if line.startswith('tcp ') and
-                             line.split()[4].rsplit(':', 1)[-1] == str(port)]
-                assert len(listeners) == 1 and listeners[0].split()[4] == f'{address}:{port}' and f'pid={xray[0]},' in listeners[0]
-            for protocol,port,pid in (('tcp',8443,xray[0]),('udp',443,xray[0]),('udp',8443,xui)):
-                assert any(line.startswith(protocol+' ') and line.split()[4].rsplit(':',1)[-1]==str(port) and f'pid={pid},' in line for line in listing.splitlines())
+            for iid, _, address, port in pair:
+                role='WS' if iid==roles['ws'] else 'gRPC'
+                require_listener(listing, role, 'tcp', port, xray[0], address)
+            for role,protocol,port,pid in (('REALITY','tcp',8443,xray[0]),('Hysteria2','udp',443,xray[0]),('AWG','udp',8443,xui)):
+                require_listener(listing, role, protocol, port, pid)
+            reason = 'XHTTP Unix socket missing or wrong type'
             assert stat.S_ISSOCK(Path('/dev/shm/uds2023.sock').stat().st_mode)
+            reason = 'XHTTP Unix listener enumeration'
             unix=run('ss','-H','-lxnp')
-            assert any('/dev/shm/uds2023.sock' in line.split() and f'pid={xray[0]},' in line
-                       for line in unix.splitlines())
+            require_listener(unix,'XHTTP','u_str','/dev/shm/uds2023.sock',xray[0])
+            reason = 'AdGuard Home process'
             agh=int(run('systemctl','show','AdGuardHome','-p','MainPID','--value'))
+            assert agh > 1
+            reason = 'AdGuard Home listener metadata'
             metadata=json.loads(Path('/opt/AdGuardHome/managed.json').read_text())
-            for protocol,port in (('tcp',metadata['web_port']),('udp',metadata['dns_port'])):
-                assert any(line.startswith(protocol+' ') and line.split()[4]==f'127.0.0.1:{port}'
-                           and f'pid={agh},' in line for line in listing.splitlines())
+            for role,protocol,port in (('AGH HTTP','tcp',metadata['web_port']),('AGH DNS','udp',metadata['dns_port'])):
+                require_listener(listing,role,protocol,port,agh,'127.0.0.1')
             break
-        except (AssertionError, OSError, subprocess.CalledProcessError):
-            if time.monotonic()>=deadline:raise AssertionError('Installed Xray/AWG listener readiness deadline')
+        except (AssertionError, OSError, subprocess.CalledProcessError) as error:
+            if time.monotonic()>=deadline:
+                if isinstance(error,AssertionError) and error.args:
+                    reason=error.args[0]
+                print('CI service: readiness '+reason, flush=True)
+                raise AssertionError('Installed Xray/AWG listener readiness deadline: '+reason) from None
             time.sleep(.1)
     checks['Xray_and_AWG_listeners']=True
     binary = Path(f'/proc/{xray[0]}/exe').readlink()
@@ -523,7 +614,12 @@ def installed(cold=False, restored=False, *, legacy=False):
         probe_dns('doh_'+method.lower(), ident, doh_query, publish_dns)
     checks['AGH_native_DNS_and_HTTPS_DoH_GET_POST']=True
     baseline=root/'backup-adguard.private.json'
-    if baseline.exists():
+    if reinstalled:
+        previous=json.loads(baseline.read_text())['rewrites']
+        current=adguard_state()['rewrites']
+        assert previous and not any(entry in current for entry in previous)
+        checks['new_AGH_authenticated']=True
+    elif baseline.exists():
         saved=json.loads(baseline.read_text())
         current=adguard_state()
         assert current['upstreams'].get('upstream_dns')==saved['upstreams'].get('upstream_dns'), 'AGH upstream_dns changed after Backup or reboot'
@@ -563,7 +659,8 @@ def debian_stack(cold=False, restored=False):
     if not restored:
         ports.add('22/tcp')
         security.verify_dns()
-    assert {'ufw allow '+port for port in ports} <= rules
+    assert {'ufw allow '+port+(" comment '3x-ui-auto-nginx'" if port in ('8443/udp','853/tcp') else '')
+            for port in ports} <= rules
     assert run('ufw', 'status').splitlines()[0] == ('Status: inactive' if restored else 'Status: active')
     if restored and cold:
         checks.update(restore_dot_verified(debian=True, cold=True))
@@ -859,24 +956,7 @@ def amneziawg(restore='standalone'):
                             'XUI_DB_FOLDER':str(temporary/'db'),'XUI_BIN_FOLDER':str(temporary/'bin'),
                             'XUI_LOG_FOLDER':str(temporary/'logs')})
                     try:
-                        deadline = time.monotonic()+20
-                        # Xray can accept SOCKS before 3X-UI registers the outbound
-                        # with its internal bridge. Read the event after SetStack from
-                        # the client's own log because console messages may use syslog.
-                        panel_log = temporary/'logs/3xui.log'
-                        tag = template['outbounds'][0]['tag']
-                        marker = f'started embedded outbound {tag} '.encode()
-                        while True:
-                            assert process.poll() is None, 'AWG consumer exited before readiness'
-                            registered = panel_log.is_file() and marker in panel_log.read_bytes()
-                            if registered:
-                                with suppress(OSError):
-                                    with socket.create_connection(('127.0.0.1',socks),timeout=.3):
-                                        break
-                            if time.monotonic() >= deadline:
-                                raise AssertionError('AWG consumer SOCKS readiness deadline' if registered
-                                                     else 'AWG outbound registration deadline')
-                            time.sleep(.05)
+                        wait_awg_client(process, temporary/'logs/3xui.log', template['outbounds'][0]['tag'], socks, 20)
                         nonce = '/AWG/'+os.urandom(8).hex()
                         response = subprocess.run(['curl','-q','-fsS','--noproxy','',
                             '--proxy',f'socks5h://127.0.0.1:{socks}','--max-time','30',
@@ -960,13 +1040,18 @@ def renewal():
     return {'three_real_renewals':True,'REALITY_OFF_Hysteria2_ON_preserved':True, **installed()}
 
 
-def manager_backup():
-    """Actual Bash menu on a TTY, actual installed Backup, private raw output."""
-    import pty, select
+def full_installation():
     state=json.loads(Path('/etc/x-ui/auto-nginx-managed.json').read_text())
     assert state['format']==1 and re.fullmatch('[0-9a-f]{40}',state['source_ref'])
     assert state['features']==dict(adguard=True,vision=True,amneziawg=True,xhttp_cdn=True)
     assert set(state['inbound_roles'])=={'reality','ws','xhttp','grpc','hysteria2','vision','amneziawg','xhttp_cdn'}
+    return state
+
+
+def manager_backup():
+    """Actual Bash menu on a TTY, actual installed Backup, private raw output."""
+    import pty, select
+    full_installation()
     agh=adguard_state({'domain':'backup-persist-'+os.urandom(6).hex()+'.example.test','answer':'203.0.113.7'})
     (ROOT/'backup-adguard.private.json').write_text(json.dumps(agh))
     before={unit:run('systemctl','is-active',unit) for unit in ('x-ui','nginx','AdGuardHome','certbot.timer')}
@@ -1249,7 +1334,7 @@ def _native_agh_update():
     from string import Template
     yaml = (agh/'AdGuardHome.yaml').read_text()
     password_hash = re.search(r"(?m)^ +password: ['\"]?(\$2[aby]\$12\$[./A-Za-z0-9]{53})['\"]?\s*$", yaml)[1]
-    template = re.search(r'cat > /opt/AdGuardHome/AdGuardHome.yaml <<EOFAGH\n(.*?)\nEOFAGH',
+    template = re.search(r'<<EOFAGH\n(.*?)\nEOFAGH',
                          (ROOT/'x-ui-latest.sh').read_text(), re.S)[1]
     ports = json.loads(metadata.read_text())
     fixture_config=Template(template).substitute(
@@ -1380,6 +1465,91 @@ def _native_agh_update():
                 historical_archive_restores_disabled_updates=True,native_79_to_101_systemd_exec_and_signed_health=True,
                 updated_101_Backup_Restore_Change_Domains=True,unrelated_component_binaries_unchanged=True,
                 invalid_real_signature_and_binary_refused_before_execution=True)
+
+
+def reinstall_identity():
+    state=full_installation()
+    roles=state['inbound_roles']
+    for unit in ('x-ui','nginx','AdGuardHome'):
+        run('systemctl','is-active','--quiet',unit)
+    client=json.loads(Path('/etc/x-ui/initial-client.json').read_text())['identity']
+    with sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro',uri=True) as db:
+        assert db.execute('PRAGMA quick_check').fetchall()==[('ok',)]
+        assert db.execute('SELECT enable FROM inbounds WHERE id=?',(roles['vision'],)).fetchone()==(1,)
+        assert db.execute('SELECT enable FROM inbounds WHERE id=?',(roles['xhttp_cdn'],)).fetchone()==(0,)
+        assert db.execute('SELECT inbound_id FROM hosts WHERE id=?',
+                          (state['xhttp_cdn']['host']['id'],)).fetchone()==(roles['xhttp_cdn'],)
+        users=db.execute('SELECT username,password FROM users ORDER BY id').fetchall()
+        clients=db.execute("SELECT DISTINCT sub_id FROM clients WHERE sub_id<>''").fetchall()
+        assert users and clients==[(client['subId'],)] and client['subId']
+    return dict(source_ref=state['source_ref'], users=hashlib.sha256(json.dumps(users).encode()).hexdigest(),
+                client=hashlib.sha256(client['subId'].encode()).hexdigest())
+
+
+def reinstall_files(root):
+    return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest()
+            for role in ('panel','reality','vision') for p in (root/('cover-'+role)).rglob('*') if p.is_file()}
+
+
+def prepare_reinstall():
+    # native_agh_update just exercised the restored stack with real consumers.
+    previous=reinstall_identity()
+    assert adguard_state()['rewrites']
+    web=Path('/var/www/html')
+    selection=Path('/etc/x-ui/cover-sites.json')
+    data=json.loads(selection.read_text())
+    assert set(data)=={'panel','reality','vision'}
+    for role, item in data.items():
+        del item['render_seed'], item['render_date']
+        (web/('cover-'+role)/'operator.txt').write_bytes(os.urandom(32))
+    selection.write_text(json.dumps(data)+'\n')
+    run('ufw','allow','from','192.0.2.43','to','any','port','65432','proto','tcp','comment','pilot-operator')
+    rule,=[line for line in run('ufw','show','added').splitlines() if 'pilot-operator' in line]
+    result=subprocess.run(['bash','/usr/local/bin/x-ui-backup','backup','--json'],
+                          capture_output=True,timeout=150)
+    if result.returncode:
+        error=result.stderr.decode(errors='replace')
+        for label, pattern in BACKUP_FAILURES.items():
+            if re.search(pattern,error):
+                print('CI Backup failure: '+label,flush=True)
+        for unit in ('x-ui','AdGuardHome'):
+            if run('systemctl','show',unit,'-p','Result','--value').strip()=='start-limit-hit':
+                print('CI Backup failure: '+unit+'-start-limit',flush=True)
+        result.check_returncode()
+    archive=Path(json.loads(result.stdout)['archive'])
+    assert archive.parent==Path('/var/backups/x-ui') and stat.S_IMODE(archive.stat().st_mode)==0o600
+    meta=json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(archive)))
+    assert meta['format_version']==3 and meta['adguard_home'] is True
+    previous.update(archive=str(archive),digest=hashlib.sha256(archive.read_bytes()).hexdigest(),
+                    sites=reinstall_files(web),selection=hashlib.sha256(selection.read_bytes()).hexdigest(),
+                    saved=[p.name for p in web.parent.glob('.xui-cover-saved-*')],rule=rule)
+    (ROOT/'pre-reinstall.private.json').write_text(json.dumps(previous))
+    return dict(live_stack=True,legacy_sites=True,backup_v3=True,operator_rule=True)
+
+
+def verify_reinstall():
+    old=json.loads((ROOT/'pre-reinstall.private.json').read_text())
+    new=reinstall_identity()
+    assert old['source_ref']==new['source_ref']
+    assert old['users']!=new['users'] and old['client']!=new['client']
+    web=Path('/var/www/html')
+    saved,=[p for p in web.parent.glob('.xui-cover-saved-*') if p.name not in old['saved']]
+    assert saved.stat().st_uid==0 and stat.S_IMODE(saved.stat().st_mode)==0o700
+    assert hashlib.sha256((saved/'cover-sites.json').read_bytes()).hexdigest()==old['selection']
+    assert reinstall_files(saved)==old['sites']
+    assert not list(web.glob('cover-*/operator.txt'))
+    archive=Path(old['archive'])
+    assert hashlib.sha256(archive.read_bytes()).hexdigest()==old['digest']
+    assert json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(archive)))['format_version']==3
+    assert old['rule'] in run('ufw','show','added').splitlines()
+    assert run('ufw','status').startswith('Status: active')
+    menu=manager_tty(b'1\n3\n2\n0\n0\n',ROOT/'reinstall-menu.private.log',90)
+    assert archive.name.encode() in menu and b'FAILED' not in menu
+    checks=installed(reinstalled=True)
+    checks.update(transports(positive_only=True))
+    checks.update(new_database_and_client=True,old_sites_saved=True,backup_and_manager=True,
+                  operator_rule=True,vision_active_cdn_disabled=True)
+    return checks
 
 
 def restore_before_domains(awg_restore='before-domains'):

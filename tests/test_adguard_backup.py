@@ -4,6 +4,9 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
+import sqlite3
 import tarfile
 import unittest
 from certificate_fixtures import relocate
@@ -61,6 +64,11 @@ tls:
   enabled: false
 schema_version: 34
 '''
+
+
+def adguard_metadata():
+    return dict(version='v0.107.79', arch='amd64', domain='example.com', path='adg-ABCDEFGHIJKL',
+                web_port=18081, dns_port=18082)
 
 
 def adguard_yaml(legacy):
@@ -229,8 +237,7 @@ enable_agh_updates
         f=self.fixture
         f.write('/opt/AdGuardHome/AdGuardHome',BINARY,0o755)
         f.write('/opt/AdGuardHome/AdGuardHome.yaml', adguard_yaml(legacy), 0o600)
-        metadata = dict(version='v0.107.79', arch='amd64', domain='example.com', path='adg-ABCDEFGHIJKL',
-                        web_port=18081, dns_port=18082)
+        metadata = adguard_metadata()
         if doh_path is not None:
             metadata['doh_path'] = doh_path
         f.write('/opt/AdGuardHome/managed.json', json.dumps(metadata), 0o600)
@@ -285,7 +292,7 @@ enable_agh_updates
         self.assertEqual((dot.read_bytes(), main.read_bytes()), (saved_dot, saved_main))
         self.assertEqual(dot.stat().st_mode & 0o777, 0o644)
         self.assertEqual((foreign.read_text(), foreign.stat().st_ino), ('# foreign target\n', inode))
-        self.assertIn(['ufw', 'allow', '853/tcp'], f.commands())
+        self.assertIn(['ufw', 'allow', '853/tcp', 'comment', '3x-ui-auto-nginx'], f.commands())
 
     def test_dot_firewall_rollback_restores_rules_and_nginx(self):
         f = self.fixture
@@ -302,7 +309,7 @@ enable_agh_updates
         result = f.run_tool('restore', archive, UFW_STATE='active', SCOPED_EFFECTS='1',
                             FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(['ufw', 'allow', '853/tcp'], f.commands())
+        self.assertIn(['ufw', 'allow', '853/tcp', 'comment', '3x-ui-auto-nginx'], f.commands())
         self.assertIn(['ufw', 'reload'], f.commands())
         self.assertIn('Previous managed state/service states restored and checked', result.stderr)
         self.assertEqual([path.read_bytes() for path in rules], original)
@@ -329,7 +336,7 @@ enable_agh_updates
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn('Restore completed successfully.', result.stdout)
                 self.assertTrue(dot.is_file())
-                self.assertNotIn(['ufw', 'allow', '853/tcp'], f.commands())
+                self.assertFalse(any(c[:3]==['ufw','allow','853/tcp'] for c in f.commands()))
                 self.assertTrue(all(path.read_text().startswith(existing) for path in rules))
                 warning = result.stdout.strip().splitlines()[-1]
                 self.assertIn('Private DNS' if action == 'limit' else 'firewall rule blocks 853/tcp', warning)
@@ -400,8 +407,312 @@ enable_agh_updates
         self.assertFalse(f.path('/opt/AdGuardHome').exists())
         self.assertFalse(f.path('/etc/systemd/system/AdGuardHome.service').exists())
         self.assertFalse(f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf').exists())
-        self.assertNotIn(['ufw', 'allow', '853/tcp'], f.commands())
+        self.assertFalse(any(c[:3]==['ufw','allow','853/tcp'] for c in f.commands()))
         self.assertNotIn('binary -c', (self.root/'binary-calls').read_text() if (self.root/'binary-calls').exists() else '')
+
+    def target_archives(self):
+        plain = self.fixture.backup()
+        plain = plain.rename(plain.with_suffix('.without-agh'))
+        self.install_fixture()
+        return plain, self.fixture.backup()
+
+    def install_override(self):
+        path='/etc/systemd/system/AdGuardHome.service.d/local.conf'
+        self.fixture.write(path,
+                           '[Service]\nExecStart =\nExecStart = /bin/sleep 600\n')
+        return self.fixture.path(path)
+
+    def set_agh_state(self, name, value):
+        path=self.root/name
+        path.write_text(json.dumps({**json.loads(path.read_text()),'AdGuardHome':value}))
+
+    def service_policy(self):
+        return [json.loads((self.root/name).read_text()) for name in ('services.json','enabled.json')]
+
+    def agh_actions(self):
+        return [c[1] for c in self.fixture.commands() if c[0]=='systemctl' and
+                (c[1]=='daemon-reload' or (c[-1]=='AdGuardHome' and
+                 c[1] in ('start','restart','stop','enable','disable')))]
+
+    def test_restore_refuses_independent_adguard_before_mutation(self):
+        f = self.fixture
+        archives = self.target_archives()
+        self.trace_mutation_boundaries()
+        agh = f.path('/opt/AdGuardHome')
+        meta = agh/'managed.json'
+        unit = f.path('/etc/systemd/system/AdGuardHome.service')
+        helper = f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
+        snippet = f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf')
+        drop = f.path('/etc/systemd/system/AdGuardHome.service.d/local.conf')
+        def snapshot():
+            protected = [unit, drop, helper, self.root/'services.json', self.root/'enabled.json']
+            for directory in (agh, f.path('/etc/nginx'), f.path('/etc/x-ui')):
+                protected.extend(p for p in directory.rglob('*') if p.is_file())
+            return {p: (p.stat().st_ino, p.read_bytes()) for p in protected if p.exists()}
+        for incoming, archive in enumerate(archives):
+            for case, diagnostic in (('directory','managed.json'), ('missing','managed.json'),
+                                     ('empty','managed.json'), ('corrupt','managed.json'),
+                                     ('mismatch','AdGuardHome.yaml'), ('unit','ExecStart'), ('drop','ExecStart'),
+                                     ('route','adguard.conf'), ('missing-data','managed.json')):
+                with self.subTest(incoming=incoming, case=case):
+                    self.install_fixture()
+                    if case in ('directory', 'missing'):
+                        meta.unlink()
+                    if case == 'directory':
+                        for file in (unit, snippet, helper, agh/'AdGuardHome', agh/'AdGuardHome.yaml'):
+                            file.unlink()
+                        for name in ('services.json','enabled.json'):
+                            path = self.root/name
+                            records = json.loads(path.read_text())
+                            del records['AdGuardHome']
+                            path.write_text(json.dumps(records))
+                    else:
+                        helper.write_text('touch "$ROOT/unknown-executed"\n')
+                        (agh/'AdGuardHome').write_text('#!/bin/sh\ntouch "$ROOT/unknown-executed"\n')
+                    if case == 'empty': meta.write_bytes(b'')
+                    if case == 'corrupt': meta.write_bytes(b'{')
+                    if case == 'mismatch':
+                        meta.write_text(json.dumps({**json.loads(meta.read_text()), 'dns_port': 18083}))
+                    (self.root/'mutation-trace').unlink(missing_ok=True)
+                    drop.unlink(missing_ok=True)
+                    if case == 'drop': self.install_override()
+                    if case == 'unit': unit.write_text('ExecStart=/opt/independent/AdGuardHome\n')
+                    if case == 'route': snippet.write_text('# independent route\n')
+                    if case == 'missing-data':
+                        shutil.rmtree(agh)
+                        for name, value in (('services.json','inactive'), ('enabled.json',False)):
+                            path = self.root/name
+                            path.write_text(json.dumps({**json.loads(path.read_text()), 'AdGuardHome':value}))
+                    before = snapshot()
+                    (self.root/'commands').write_text('')
+                    result = f.run_tool('restore', archive)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertNotIn('/bin/sleep', result.stdout+result.stderr)
+                    self.assertFalse((self.root/'unknown-executed').exists())
+                    self.assertFalse((self.root/'mutation-trace').exists())
+                    self.assertFalse(any('/opt/independent/' in arg for c in f.commands() for arg in c))
+                    self.assertFalse(any(c[:2] in (['systemctl','stop'], ['systemctl','disable'])
+                                         for c in f.commands()))
+                    self.assertTrue(before == snapshot(), 'Unowned target changed')
+                    self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_retry_refuses_already_active_foreign_agh(self):
+        self.check_service_retry(True, True, True, True)
+
+    def test_retry_does_not_stop_foreign_agh(self):
+        self.check_service_retry(False, True, True, True)
+
+    def test_retry_does_not_enable_foreign_agh(self):
+        self.check_service_retry(False, True, False, False)
+
+    def test_retry_does_not_disable_foreign_agh(self):
+        self.check_service_retry(False, False, False, True)
+
+    def check_service_retry(self, was_active, was_enabled, active, enabled):
+        f=self.fixture
+        archive=f.backup()
+        self.install_fixture(active=was_active,legacy=True)
+        self.set_agh_state('enabled.json',was_enabled)
+        old=self.service_policy()
+        drop=self.stage_override()
+        pending=f.interrupt_restore(archive,'    preflight_target_adguard\n    write_restore_phase replacing 0')
+        self.assertTrue(pending.read_text().startswith('services ') and drop.exists())
+        snapshot,=archive.parent.glob('.rollback-*')
+        self.assertTrue((snapshot/'ready').exists())
+        self.assertEqual(self.service_policy()[0]['AdGuardHome'],'inactive')
+        self.assertEqual(self.agh_actions().count('stop'),int(was_active))
+        self.set_agh_state('services.json','active' if active else 'inactive')
+        self.set_agh_state('enabled.json',enabled)
+        # New writes after the snapshot must survive both refusal and retry.
+        db=f.path('/etc/x-ui/x-ui.db')
+        writer=sqlite3.connect(db)
+        self.addCleanup(writer.close)
+        writer.execute('PRAGMA journal_mode=WAL')
+        writer.execute('CREATE TABLE late_write(value TEXT)')
+        writer.execute("INSERT INTO late_write VALUES ('keep')")
+        writer.commit()
+        f.write('/etc/nginx/late.conf','# keep')
+        protected=[db,Path(str(db)+'-wal'),f.path('/etc/nginx/nginx.conf'),f.path('/etc/nginx/late.conf'),
+                   f.path('/opt/AdGuardHome/data/querylog.json'),archive]
+        def files():
+            return [(p.stat().st_ino,p.read_bytes()) for p in protected]
+        before=files()
+        journal=pending.read_bytes()
+        saved=(snapshot/'snapshot.sha256').read_bytes()
+        disputed=self.service_policy()
+        for disk_changed in (True,False):
+            if not disk_changed:
+                drop.write_text('[Service]\nWorkingDirectory=/tmp\n')
+            (self.root/'commands').write_text('')
+            result=f.run_tool('recover-restore')
+            self.assertEqual((result.returncode,'completed and verified' in result.stdout+result.stderr,
+                              pending.exists(),(snapshot/'ready').exists(),self.agh_actions()),(1,False,True,True,[]))
+            self.assertIn('ExecStart',result.stderr)
+            self.assertIn('recover-restore',result.stderr)
+            self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+            self.assertTrue(pending.read_bytes()==journal and (snapshot/'snapshot.sha256').read_bytes()==saved)
+            self.assertTrue(files()==before)
+            current=self.service_policy()
+            for target,actual,foreign in zip(old,current,disputed):
+                self.assertEqual(actual,{**target,'AdGuardHome':foreign['AdGuardHome']})
+        (self.root/'loaded-override').unlink()
+        (self.root/'commands').write_text('')
+        result=f.run_tool('recover-restore')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('completed and verified',result.stdout)
+        self.assertEqual(self.service_policy(),old)
+        expected=[] if was_active==active else ['stop']
+        if was_enabled!=enabled: expected.append('enable' if was_enabled else 'disable')
+        self.assertEqual(self.agh_actions(),expected)
+        self.assertFalse(pending.exists() or snapshot.exists())
+        self.assertTrue(files()==before)
+        (self.root/'commands').write_text('')
+        self.assertEqual(f.run_tool('recover-restore').returncode,0)
+        self.assertEqual(self.agh_actions(),[])
+        self.assertEqual(self.service_policy(),old)
+        self.assertTrue(files()==before)
+
+    def stage_override(self, *, loaded=True, copying=None, extra=''):
+        f=self.fixture
+        drop=self.install_override()
+        drop.rename(self.root/'override')
+        start='collect_path() {' if copying else 'snapshot_restore_target() {'
+        inject='\n    mv "$ROOT/override" "$ROOT/etc/systemd/system/AdGuardHome.service.d/local.conf"'
+        if loaded:
+            inject+='\n    echo "/bin/sleep 600" > "$ROOT/loaded-override"'
+        if copying:
+            inject=f'\n    if [[ $1 == "$ROOT{copying}" ]]; then'+inject+extra+'\n    fi'
+        f.script.write_text(f.script.read_text().replace(start,start+inject))
+        return drop
+
+    def test_override_while_snapshotting_returns_previous_services(self):
+        self.check_late_override()
+
+    def test_loaded_override_during_snapshot_never_starts_on_rollback(self):
+        self.check_late_override(loaded=True)
+
+    def test_interrupted_snapshot_rechecks_agh_before_start(self):
+        self.check_late_override(loaded=True, interrupted=True)
+
+    def test_override_during_restore_stop_returns_previous_services(self):
+        self.check_late_override(during_stop=True)
+
+    def check_late_override(self, during_stop=False, loaded=False, interrupted=False):
+        f=self.fixture
+        archive=f.backup()
+        self.install_fixture()
+        if during_stop:
+            drop=self.install_override()
+            drop.rename(self.root/'override')
+            controller=f.bin/'systemctl'
+            controller.write_text(controller.read_text().replace(
+                "if command in ('start', 'stop'):",
+            """if command == 'stop' and service == 'x-ui':
+        (root/'override').rename(root/'etc/systemd/system/AdGuardHome.service.d/local.conf')
+    if command in ('start', 'stop'):"""))
+        else:
+            drop=self.stage_override(loaded=loaded)
+        protected=[f.path(p) for p in ('/etc/x-ui/x-ui.db','/etc/nginx/nginx.conf',
+                                        '/opt/AdGuardHome/data/querylog.json')]
+        before=[p.read_bytes() for p in protected]
+        old=self.service_policy()
+        (self.root/'commands').write_text('')
+        if interrupted:
+            f.interrupt_restore(archive,'    preflight_target_adguard\n    write_restore_phase replacing 0')
+            result=f.run_tool('recover-restore')
+        else:
+            result=f.run_tool('restore',archive)
+        self.assertTrue(drop.is_file())
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('ExecStart',result.stderr)
+        self.assertEqual(any(c[:3]==['systemctl','stop','AdGuardHome'] for c in f.commands()),not during_stop)
+        self.assertTrue(before==[p.read_bytes() for p in protected])
+        pending=archive.parent/'.restore-pending'
+        if not during_stop:
+            self.assertFalse((self.root/'overridden-command-started').exists(),'Started the loaded foreign command')
+            self.assertFalse(any(c[:3]==['systemctl','start','AdGuardHome'] for c in f.commands()))
+            self.assertNotIn('Previous managed state/service states restored and checked',result.stderr)
+            self.assertNotIn('/bin/sleep',result.stderr)
+            self.assertTrue(pending.read_text().startswith('services '))
+            paused=[{**old[0],'AdGuardHome':'inactive'},old[1]]
+            self.assertEqual(self.service_policy(),paused)
+            drop.unlink()
+            if loaded:
+                # Fixing the file alone has not yet changed systemd's command.
+                retry=f.run_tool('recover-restore')
+                self.assertNotEqual(retry.returncode,0)
+                self.assertIn('ExecStart',retry.stderr)
+                self.assertFalse((self.root/'overridden-command-started').exists())
+                self.assertTrue(pending.exists())
+                self.assertEqual(self.service_policy(),paused)
+                (self.root/'loaded-override').unlink()
+            retry=f.run_tool('recover-restore')
+            self.assertEqual(retry.returncode,0,retry.stderr)
+            self.assertEqual(f.commands().count(['systemctl','start','AdGuardHome']),1)
+            self.assertTrue(before==[p.read_bytes() for p in protected])
+        self.assertEqual(old,self.service_policy())
+        self.assertFalse(pending.exists())
+
+    def test_restore_accepts_absent_stopped_and_incomplete_owned_adguard(self):
+        f = self.fixture
+        plain, with_agh = self.target_archives()
+        unit = f.path('/etc/systemd/system/AdGuardHome.service')
+        for archive in (plain, with_agh):
+            for case in ('historical','stopped','legacy-without-unit','before-unit','absent'):
+                with self.subTest(archive_has_agh=archive==with_agh, case=case):
+                    self.install_fixture(active=case=='historical',
+                                         legacy=case in ('historical','stopped','legacy-without-unit'))
+                    if case != 'historical':
+                        enabled = self.root/'enabled.json'
+                        enabled.write_text(json.dumps({**json.loads(enabled.read_text()), 'AdGuardHome':False}))
+                    with f.path('/opt/AdGuardHome/AdGuardHome.yaml').open('a') as out:
+                        out.write('filtering:\n  protection_enabled: false\n')
+                    if case in ('legacy-without-unit','before-unit','absent'):
+                        unit.unlink()
+                    if case in ('before-unit','absent'):
+                        f.path('/etc/nginx/snippets/x-ui-auto-optional/adguard.conf').unlink()
+                    if case == 'absent':
+                        shutil.rmtree(f.path('/opt/AdGuardHome'))
+                        f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh').unlink()
+                    result = f.run_tool('restore', archive)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(unit.exists(), archive == with_agh)
+                    self.assertEqual(f.path('/opt/AdGuardHome').exists(), archive == with_agh)
+
+    def test_rollback_owner_check_does_not_use_incoming_helper(self):
+        f=self.fixture
+        self.install_fixture()
+        helper=f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
+        helper.write_text(helper.read_text().replace('agh_config() {',
+            'agh_config() {\n    if [[ ${1:-} == ownership ]]; then touch "$ROOT/archived-check"; return 1; fi'))
+        archive=f.backup()
+        self.install_fixture(legacy=True)
+        original=helper.read_bytes()
+        result=f.run_tool('restore',archive,FAIL_HEALTH_SERVICE='mtr-backend',FAIL_ONCE='1')
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse((self.root/'archived-check').exists())
+        self.assertIn('Previous managed state/service states restored and checked',result.stderr)
+        self.assertTrue(helper.read_bytes()==original)
+        self.assertEqual(json.loads((self.root/'services.json').read_text())['AdGuardHome'],'active')
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_interruption_after_adguard_cleanup_uses_journal(self):
+        f = self.fixture
+        for archive in self.target_archives():
+            with self.subTest(archive=archive.suffix):
+                self.install_fixture()
+                f.write('/opt/AdGuardHome/data/operator-data','keep')
+                pending = f.interrupt_restore(archive, "    stage 'Stopping services and restoring managed state'")
+                self.assertFalse(f.path('/opt/AdGuardHome').exists())
+                self.assertTrue(pending.is_file())
+                result = f.run_tool('recover-restore')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(pending.exists())
+                self.assertEqual(f.path('/opt/AdGuardHome/data/operator-data').read_text(), 'keep')
+                self.assertEqual(json.loads((self.root/'services.json').read_text())['AdGuardHome'], 'active')
+                result = f.run_tool('restore', archive)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_stopped_adguard_restore_never_starts_it_and_preserves_data(self):
         f=self.fixture;self.install_fixture(active=False)
@@ -442,6 +753,115 @@ enable_agh_updates
                 self.assertIn('files/' + str(f.path('/opt/AdGuardHome/data/querylog.json')).lstrip('/'),tar.getnames())
                 self.assertNotIn('files/' + str(f.path('/etc/systemd/system/AdGuardHome.service')).lstrip('/'),tar.getnames())
             archive.unlink()
+
+    def test_backup_override_during_runtime_copy_precedes_agh_pause(self):
+        f=self.fixture
+        self.install_fixture()
+        before=self.service_policy()
+        drop=self.stage_override(copying='/etc/x-ui')
+        (self.root/'commands').write_text('')
+        result=f.run_tool('backup')
+        self.assertTrue(drop.exists())
+        self.assertIn(['systemctl','stop','x-ui'],f.commands())
+        self.assertEqual((result.returncode,self.agh_actions()),(1,[]))
+        self.assertIn('ExecStart',result.stderr)
+        self.assertEqual(self.service_policy(),before)
+        self.assertFalse(f.path('/var/backups/x-ui/.restore-pending').exists())
+        self.assertFalse(list(f.path('/var/backups/x-ui').glob('*.tar.gz')))
+
+    def test_backup_observes_admin_disable_while_copying(self):
+        f=self.fixture
+        self.install_fixture()
+        (self.root/'changed-policy').write_text(json.dumps({**self.service_policy()[1],'AdGuardHome':False}))
+        f.script.write_text(f.script.read_text().replace('collect_path() {','''collect_path() {
+    if [[ $1 == "$ROOT/opt/AdGuardHome" ]]; then cp "$ROOT/changed-policy" "$ROOT/enabled.json"; fi'''))
+        (self.root/'commands').write_text('')
+        result=f.run_tool('backup')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(self.agh_actions(),['stop'])
+        self.assertIn('Start skipped',result.stderr)
+        self.assertEqual(self.service_policy()[0]['AdGuardHome'],'inactive')
+        self.assertFalse(self.service_policy()[1]['AdGuardHome'])
+        self.assertFalse(f.path('/var/backups/x-ui/.restore-pending').exists())
+
+    def test_backup_conflict_before_publication(self):
+        self.check_backup_conflict('copy')
+
+    def test_backup_cleanup_preserves_foreign_agh(self):
+        self.check_backup_conflict('failure')
+
+    def test_backup_recovery_after_kill_preserves_foreign_agh(self):
+        self.check_backup_conflict('kill')
+
+    def check_backup_conflict(self,mode):
+        for active in (False,True):
+            with self.subTest(active=active):
+                host=AdGuardBackup('runTest')
+                host.setUp()
+                self.addCleanup(host.doCleanups)
+                host.backup_conflict(mode,active)
+
+    def backup_conflict(self,mode,active):
+        f=self.fixture
+        archive=f.backup()
+        store=archive.parent
+        pending=store/'.restore-pending'
+        self.install_fixture(legacy=True)
+        helper=f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh')
+        helper.write_text(helper.read_text().replace('agh_config() {',
+            'agh_config() {\n    if [[ ${1:-} == ownership ]]; then touch "$ROOT/installed-check"; return 1; fi'))
+        data=f.path('/opt/AdGuardHome/data/querylog.json')
+        protected=[archive,data,helper,f.path('/etc/x-ui/x-ui.db'),f.path('/etc/nginx/nginx.conf')]
+        before=[p.read_bytes() for p in protected]
+        old=self.service_policy()
+        source=f.script.read_text()
+        extra=''
+        if active:
+            (self.root/'restarted').write_text(json.dumps({**old[0],'certbot.timer':'inactive'}))
+            extra+='\n        cp "$ROOT/restarted" "$ROOT/services.json"'
+        if mode=='kill':
+            extra+='\n        kill -KILL "$BASHPID"'
+        drop=self.stage_override(copying='/opt/AdGuardHome',extra=extra)
+        (self.root/'commands').write_text('')
+        result=f.run_tool('backup','--json',FAIL_AGH_COPY='1' if mode=='failure' else '')
+        f.script.write_text(source)
+        self.assertTrue(drop.is_file())
+        self.assertIn(['systemctl','stop','AdGuardHome'],f.commands())
+        if mode=='kill':
+            self.assertEqual(result.returncode,-signal.SIGKILL)
+            self.assertTrue(pending.exists())
+            result=f.run_tool('recover-restore')
+        actions=self.agh_actions()
+        self.assertEqual((result.returncode,'completed' in result.stdout+result.stderr,pending.exists(),
+                          actions,len(list(store.glob('*.tar.gz')))),(1,False,True,['stop'],1))
+        self.assertIn('ExecStart',result.stderr)
+        self.assertIn('recover-restore',result.stderr)
+        self.assertFalse(result.stdout.strip(),'No machine-readable archive on failed Backup')
+        self.assertFalse((self.root/'installed-check').exists())
+        self.assertFalse((self.root/'overridden-command-started').exists())
+        self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+        self.assertTrue(pending.read_text().startswith('backup 0 1 0 '))
+        self.assertFalse(list(store.glob('*.partial')))
+        paused=[{**old[0],'AdGuardHome':'active' if active else 'inactive'},old[1]]
+        self.assertEqual(self.service_policy(),paused)
+        drop.unlink()
+        (self.root/'commands').write_text('')
+        retry=f.run_tool('recover-restore')
+        self.assertNotEqual(retry.returncode,0)
+        self.assertIn('ExecStart',retry.stderr)
+        self.assertTrue(pending.exists())
+        self.assertEqual(self.agh_actions(),[])
+        self.assertEqual(self.service_policy(),paused)
+        (self.root/'loaded-override').unlink()
+        result=f.run_tool('recover-restore')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.service_policy(),old)
+        self.assertEqual(f.run_tool('recover-restore').returncode,0)
+        changes=[c for c in f.commands() if c[0]=='systemctl' and c[1] in ('start','stop','enable','disable','restart','daemon-reload')]
+        self.assertEqual(changes,[] if active else [['systemctl','start','AdGuardHome']])
+        self.assertFalse(any(c[0] in ('wget','curl') for c in f.commands()))
+        self.assertTrue([p.read_bytes() for p in protected]==before)
 
     def test_backup_failure_recovers_adguard_and_certbot_timer(self):
         f=self.fixture;self.install_fixture()
@@ -574,7 +994,7 @@ enable_agh_updates
             start = source.index(name + '() {')
             end = source.index('\nEOFNG\n}', start) + len('\nEOFNG\n}') if name == 'agh_snippet' else source.index('\n}\n', start) + 2
             return source[start:end]
-        for name in ('agh_binary_hash', 'agh_trusted_key', 'agh_verify_binary', 'agh_binary', 'agh_config', 'agh_snippet'):
+        for name in ('agh_binary_hash', 'agh_trusted_key', 'agh_verify_binary', 'agh_binary', 'agh_config', 'agh_unit', 'agh_snippet'):
             self.assertEqual(function(SOURCE, name), function(HELPER, name))
         start = SOURCE.index('preflight_staged_adguard()')
         preflight = SOURCE[start:SOURCE.index('\n)\n', start) + 2]

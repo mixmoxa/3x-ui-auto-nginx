@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import socket
 import struct
 import subprocess
 import time
@@ -12,6 +13,41 @@ INSTALL_UNITS = ('ssh', 'nginx', 'x-ui', 'mtr-backend', 'AdGuardHome', 'fail2ban
                  'apt-daily.timer', 'apt-daily-upgrade.timer', 'certbot.timer')
 AGH_DIAGNOSTIC_UNITS = ('AdGuardHome', 'nginx', 'x-ui')
 UNIT_STATES = 'active|inactive|activating|deactivating|reloading|failed|maintenance|refreshing|unknown'
+
+
+def wait_awg_client(process, panel_log, tag, socks, timeout):
+    # SOCKS can accept before the panel registers the embedded outbound.
+    # The client's private log records registration after SetStack.
+    deadline = time.monotonic()+timeout
+    marker = f'started embedded outbound {tag} '.encode()
+    while True:
+        assert process.poll() is None, 'AWG consumer exited before readiness'
+        registered = panel_log.is_file() and marker in panel_log.read_bytes()
+        if registered:
+            try:
+                with socket.create_connection(('127.0.0.1',socks),timeout=.3):
+                    return
+            except OSError:
+                pass
+        if time.monotonic() >= deadline:
+            raise AssertionError('AWG consumer SOCKS readiness deadline' if registered
+                                 else 'AWG outbound registration deadline')
+        time.sleep(.05)
+
+
+def require_listener(listing, role, protocol, port, pid, address=None):
+    """Only the fixed role and category may escape the private guest."""
+    kind = 'Unix' if protocol == 'u_str' else protocol.upper()
+    lines = [line for line in listing.splitlines() if line.startswith(protocol+' ') and
+             (port in line.split() if kind == 'Unix' else
+              len(line.split()) > 4 and line.split()[4].rsplit(':',1)[-1] == str(port))]
+    assert lines, f'{role} {kind} listener missing'
+    if role in ('WS', 'gRPC'):
+        assert len(lines) == 1, f'{role} {kind} listener count'
+    if address:
+        lines = [line for line in lines if line.split()[4] == f'{address}:{port}']
+        assert lines, f'{role} {kind} listener address'
+    assert any(f'pid={pid},' in line for line in lines), f'{role} {kind} listener owner'
 
 
 def agh_listener_diagnostics(metadata_path):
@@ -49,7 +85,11 @@ def public_service_diagnostics(output):
     units = '|'.join(map(re.escape, INSTALL_UNITS))
     agh_units = '|'.join(AGH_DIAGNOSTIC_UNITS)
     port = r'(?:tcp|udp)/[0-9]{1,5}'
-    pattern = (rf'CI service: (is-active check failed for (?:{units})|'
+    readiness = (r'(?:x-ui process|Xray child process|TCP/UDP listener enumeration|'
+                 r'AdGuard Home (?:process|listener metadata)|XHTTP Unix socket missing or wrong type|'
+                 r'(?:WS|gRPC|AWG|Hysteria2|REALITY|AGH HTTP|AGH DNS|XHTTP) (?:TCP|UDP|Unix) '
+                 r'listener (?:missing|owner|count|address|enumeration))')
+    pattern = (rf'CI service: (readiness {readiness}|is-active check failed for (?:{units})|'
                rf'(?:{agh_units}) is-active=(?:{UNIT_STATES})|'
                rf'Listening ports (?:unavailable|none|{port}(?:, {port})*)|'
                r'Expected ports AdGuardHome web tcp/[0-9]{1,5}, DNS udp/[0-9]{1,5}, nginx tcp/443)')
@@ -105,6 +145,31 @@ def update_recovery_evidence(output):
         for fault, value in re.findall(prefix, output, re.M):
             evidence.setdefault(fault.decode(), {})[kind.decode()] = value.decode()
     return evidence
+
+
+# Only these labels leave the guest. Backup diagnostics can contain paths
+# and other private data, including in an otherwise useful error message.
+BACKUP_FAILURES = {
+    'lock': 'Another stack operation|existing Backup utility|Unsafe operation lock',
+    'pending': 'Unfinished Change Domains|Resume client restore',
+    'missing': 'Required managed path is missing',
+    'agh-exec': 'AGH ExecStart|AGH unique ExecStart|AGH service',
+    'agh-route': 'AdGuard Home nginx state',
+    'agh-config': 'Partial AdGuard Home|AdGuard Home configuration/service',
+    'policy': 'Unknown initial|Cannot determine whether|Cannot save initial service',
+    'timer': 'Cannot .*certbot.timer|Certbot renewal is running',
+    'journal': 'Cannot save .* state|Cannot record Backup service recovery',
+    'space': 'Insufficient space|No space left',
+    'sqlite': 'quick_check',
+    'panel-stop': 'Cannot stop x-ui|x-ui is in a transitional',
+    'panel-start': 'Cannot return x-ui',
+    'agh-stop': 'Cannot stop AdGuard|AdGuard Home service state is transitional',
+    'agh-start': 'Cannot recover AdGuard',
+    'snapshot': 'Collecting consistent runtime snapshot',
+    'collect': 'Collecting managed configuration',
+    'compress': 'Compressing and verifying',
+    'preflight': 'Backup preflight',
+}
 
 
 def restore_failure(text):
@@ -262,7 +327,7 @@ def dot_restore_package_report(output):
 
 def api_restart_probe(root):
     """Observe the existing curl request; preserve its bytes, options and exit."""
-    directory = root/'api-probe'; directory.mkdir(mode=0o700)
+    directory = root/'api-probe'; directory.mkdir(mode=0o700, exist_ok=True)
     metrics = '%output{>>'+str(root/'api-restarts.metrics')+'}%{exitcode} %{http_code} %{time_total} %{time_connect} %{time_appconnect} %{time_starttransfer}\n'
     wrapper = directory/'curl'
     wrapper.write_text('#!/bin/bash\nif [[ ${!#} == */panel/api/server/restartXrayService ]]; then\n'
@@ -317,7 +382,13 @@ def domain_failure_log(output):
 
 def domain_failure(log, source):
     matches=re.findall(r'Change Domains failed during ([^\r\n:]+): ([^\r\n]+)',log)
-    if not matches:return None
+    if not matches:
+        # The manager can exit before it launches the Python helper.
+        if ('Cannot prepare trusted Change Domains helpers' in log or
+                'Не удалось подготовить доверенные компоненты смены доменов' in log):
+            reason=next(name for name,pattern in EARLY_INSTALL_ERRORS.items() if re.search(pattern,log))
+            return {'stage':'preparing_helpers','reason':reason}
+        return None
     stage,reason=matches[-1]
     stages=('preflight','validating installed layout','recognizing managed configuration','checking target domains',
             'planning scoped changes','checking original stack','checking original nginx','checking original certificates','checking stack after Backup',

@@ -205,6 +205,45 @@ class Warp(unittest.TestCase):
                 self.assertEqual(warp.rollback(panel, stage), 'restored_pending_health')
                 self.assertEqual(panel.template, ORIGINAL)
 
+    def test_concurrent_rule_and_url_survive_apply_and_rollback(self):
+        warp=helper('warp')
+        for case in ('before','after','url','lost'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                panel=FakePanel()
+                stage=Path(directory)
+                original=panel.request
+                changed=False
+                def request(path,data=None,**opts):
+                    nonlocal changed
+                    value=original(path,data,**opts)
+                    if case=='before' and path.endswith('/testOutbound'):
+                        panel.template['routing']['rules'].append({'independent':True})
+                    if case=='url' and changed and path.endswith('/xray/'):
+                        obj=json.loads(value['obj'])
+                        obj['outboundTestUrl']='https://other.example'
+                        value['obj']=json.dumps(obj)
+                    if case=='lost' and changed and path.endswith('/update'):
+                        raise subprocess.TimeoutExpired('curl', 1)
+                    return value
+                panel.request=request
+                state=warp.apply(panel,stage)
+                changed=True
+                if case=='before':
+                    self.assertEqual(state,'conflict')
+                else:
+                    self.assertEqual(state,'applied_pending_health')
+                    if case=='after':
+                        panel.template['routing']['rules'].append({'independent':True})
+                    if case=='url':
+                        self.assertEqual(warp.rollback(panel,stage),'failed_unverified')
+                        self.assertEqual(sum(p.endswith('/update') for p,_,_ in panel.calls),1)
+                        continue
+                    self.assertEqual(warp.rollback(panel,stage),'restored_pending_health')
+                    self.assertEqual(warp.rollback(panel,stage),'restored_pending_health')
+                if case!='lost':
+                    self.assertEqual(panel.template['routing']['rules'][-1],{'independent':True})
+                self.assertEqual(panel.registrations,1)
+
     def test_probe_parser_checks_inner_success_and_accepts_http_errors(self):
         warp = helper('warp')
         good = dict(success=True, tag='warp-masque', mode='real', delay=1, httpStatus=204)
@@ -290,8 +329,10 @@ if mode=='apply' and status not in ('failed', 'conflict'): (Path(sys.argv[-1])/'
 print(status)
 sys.exit(0 if status in ('applied_pending_health','restored_pending_health') else 1)
 ''')
-                script = '''health_index=0
-check_xray_runtime() { return 0; }
+                script = '''health_index=0 checked=0
+check_xray_runtime() {
+    if (( checked )); then check_installation; else checked=1; fi
+}
 check_installation() {
     local value=${HEALTH:$health_index:1}
     health_index=$((health_index+1))
@@ -327,35 +368,40 @@ code=0; install_warp_ru || code=$?; echo RESULT:$WARP_RESULT; exit "$code"
             self.assertIn('RESULT:'+expected,result.stdout); self.assertNotIn('MUTATION',result.stdout)
 
     def test_preflight_selected_ref_shared_helper_reuse_failure_and_syntax(self):
-        for requested, fault in (('n',''),('y',''),('y','reuse'),('y','download'),('y','warp-download'),('y','syntax')):
+        import tarfile
+        for requested, fault in (('n','missing'),('y',''),('y','missing'),('y','api'),('y','syntax')):
             with self.subTest(requested=requested,fault=fault), tempfile.TemporaryDirectory() as d:
-                root = Path(d); stage=root/'stage'; stage.mkdir(mode=0o700)
-                source=root/'warp.py'; source.write_text('this is invalid python !!!' if fault=='syntax' else '"""fixture helper"""\n')
-                if fault=='reuse': (stage/'managed-amneziawg.py').write_text('existing shared helper')
-                script = '''curl() {
-    local url=${@: -3:1} target=${!#}
-    echo "$url" >> "$CALLS"
-    [[ "$FAULT" != download ]] || return 1
-    [[ "$FAULT" != warp-download || "$url" != */warp/* ]] || return 1
-    if [[ "$url" == */amneziawg/* ]]; then cp "$API" "$target"
-    else cp "$WARP" "$target"; fi
-}
+                root = Path(d)
+                sha = 'a'*40
+                with tarfile.open(root/'bundle','w:gz') as tar:
+                    for name in ('cover-sites','inbounds','clash','diagnostics','backup','warp','amneziawg'):
+                        if (name,fault) in (('warp','missing'),('amneziawg','api')): continue
+                        source = ROOT/'assets'/name
+                        if name=='warp' and fault=='syntax':
+                            source=root/name
+                            source.mkdir()
+                            (source/'managed.py').write_text('this is ! invalid')
+                        tar.add(source,arcname='3x-ui-auto-nginx-'+sha+'/assets/'+name)
+                script = '''
+backup_helper_compatible() { :; }
+curl() { [[ $* == *"/tar.gz/$PROJECT_REF "* ]] && cp "$PANEL_STAGE/bundle" "${!#}"; }
+python3() { if [[ $1 != -I ]]; then command python3 "$@"; fi; }
 preflight_vision_artifacts() { :; }
-msg_err() { printf '%s\\n' "$*" >&2; }
-'''+function('preflight_integrated_features')+'\npreflight_integrated_features'
-                ref='a'*40; base='https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/'+ref
+''' + function('preflight_cover_sites')+'\n'+function('preflight_integrated_features')+'''
+preflight_cover_sites || exit 1
+curl() { exit 22; }
+preflight_integrated_features
+'''
                 result=subprocess.run(['bash','-eu','-c',script],capture_output=True,text=True,
-                    env={**os.environ,'INSTALL_WARP_RU':requested,'INSTALL_SECURITY':'n','INSTALL_VISION':'n',
-                         'CREATE_CLIENT':'n','PANEL_STAGE':str(stage),'GITHUB_RAW':base,'CALLS':str(root/'calls'),
-                         'FAULT':fault,'API':str(ROOT/'assets/amneziawg/managed.py'),'WARP':str(source)})
-                self.assertEqual(result.returncode,1 if requested=='y' and fault in ('download','warp-download','syntax') else 0,result.stderr)
-                calls=(root/'calls').read_text().splitlines() if (root/'calls').exists() else []
-                self.assertTrue(all(url.startswith(base+'/assets/') for url in calls))
-                self.assertEqual(sum('/warp/' in url for url in calls), 0 if requested=='n' or fault=='download' else 1)
-                if requested=='n': self.assertEqual(calls,[])
-                if fault=='reuse':
-                    self.assertEqual((stage/'managed-amneziawg.py').read_text(),'existing shared helper')
-                    self.assertFalse(any('/amneziawg/' in url for url in calls))
+                    env={**os.environ,'INSTALL_WARP_RU':requested,'PANEL_STAGE':str(root),
+                         'PROJECT_REF':sha, 'PROJECT_SOURCE_SHA':sha})
+                self.assertEqual(result.returncode,1 if requested=='y' and fault else 0,result.stderr)
+                if not result.returncode:
+                    for name in ('amneziawg','warp'):
+                        path = root/f'managed-{name}.py'
+                        self.assertEqual(path.is_file(),requested=='y')
+                        if path.is_file():
+                            self.assertEqual(path.read_bytes(),(ROOT/'assets'/name/'managed.py').read_bytes())
 
     def test_summary_five_states_both_languages_and_recovery_instruction(self):
         for language in ('ru','en'):

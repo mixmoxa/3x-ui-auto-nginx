@@ -10,7 +10,7 @@ RUN --mount=type=secret,id=proxy_ca,target=/run/proxy-ca.pem,mode=0444 \
     apt_setup() { \
       ci_image_apt_install yes systemd systemd-sysv systemd-resolved dbus \
         openssh-server fail2ban unattended-upgrades nftables kmod nginx libnginx-mod-stream certbot sqlite3 \
-        python3 python3-systemd python3-cryptography python3-configobj openssl ca-certificates iproute2 curl wget jq procps iptables dpkg-dev tcpdump tar gzip && \
+        python3 python3-systemd python3-cryptography apache2-utils python3-configobj openssl ca-certificates iproute2 curl wget jq procps iptables dpkg-dev tcpdump tar gzip && \
       if test "$MINIMAL_DNS" = 0; then ci_image_apt_install no qemu-user; fi; \
     } && \
     if test "$DISTRO" = debian:13; then ci_retry ci_image_apt apt_setup; else ci_image_apt apt_setup; fi && \
@@ -35,7 +35,7 @@ RUN --mount=type=secret,id=proxy_ca,target=/run/proxy-ca.pem,mode=0444 \
       done && dpkg-scanpackages --multiversion . > Packages && \
       dpkg -r systemd-resolved && \
       if test "$DISTRO" = ubuntu:26.04; then \
-        ci_image_apt_fetch no install -y --download-only curl wget jq bash sudo nginx-full certbot sqlite3 ufw netcat-openbsd mtr-tiny python3 python3-configobj python3-cryptography libcap2-bin openssl procps iproute2 tar gzip tzdata ca-certificates && \
+        ci_image_apt_fetch no install -y --download-only curl wget jq bash sudo nginx-full certbot sqlite3 ufw netcat-openbsd mtr-tiny python3 python3-configobj python3-cryptography libcap2-bin openssl procps iproute2 tar gzip tzdata ca-certificates apache2-utils && \
         mkdir -p /opt/xui-ci/nginx && cp /var/cache/apt/archives/*.deb /opt/xui-ci/nginx/ && \
         cd /opt/xui-ci/nginx && ci_image_apt_fetch no download nginx nginx-common libnginx-mod-stream && dpkg-scanpackages . > Packages; \
       fi; \

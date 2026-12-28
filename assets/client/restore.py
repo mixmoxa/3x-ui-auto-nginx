@@ -26,6 +26,7 @@ from urllib.parse import quote, urlsplit
 
 
 DB = Path('etc/x-ui/x-ui.db')
+PENDING = Path('var/lib/xui-client-paths-pending')
 MANIFEST = DB.with_name('auto-nginx-managed.json')
 INCLUDES = Path('etc/nginx/snippets/includes.conf')
 CLASH = Path('var/www/subpage/clash.yaml.tpl')
@@ -117,6 +118,14 @@ def edited_file(path, original, origin, old_raw, old_json, raw, json_path):
     return result
 
 
+def sync_path(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def atomic_write(target, data, mode, uid, gid):
     fd, temporary = tempfile.mkstemp(prefix='.xui-client-path-', dir=target.parent)
     try:
@@ -124,7 +133,9 @@ def atomic_write(target, data, mode, uid, gid):
             out.write(data)
             os.fchown(out.fileno(), uid, gid)
             os.fchmod(out.fileno(), mode)
+            os.fsync(out.fileno())
         os.replace(temporary, target)
+        sync_path(target.parent)
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -211,7 +222,7 @@ def apply_paths(root, reader, panel, origin, archived, current, settings, existi
     snapshot = Path(tempfile.mkdtemp(prefix='xui-client-paths-', dir=root / 'var/lib'))
     retain = False
     try:
-        previous = {'settings': old, 'services': {'x-ui': 'active', 'nginx': 'active'}, 'files': {}}
+        previous = {'settings': old, 'target': target, 'origin': origin, 'services': {'x-ui': 'active', 'nginx': 'active'}, 'files': {}}
         for path, (data, _, attributes) in files.items():
             (snapshot / path.name).write_bytes(data)
             previous['files'][str(path)] = dict(zip(('mode', 'uid', 'gid'), attributes))
@@ -225,12 +236,22 @@ def apply_paths(root, reader, panel, origin, archived, current, settings, existi
         finally:
             candidate.unlink()
 
+        for item in snapshot.iterdir():
+            item.chmod(0o600)
+            sync_path(item)
+        sync_path(snapshot)
+        snapshot.rename(root / PENDING)
+        snapshot = root / PENDING
+        retain = True
+        sync_path(snapshot.parent)
         stage = 'stop x-ui'
         changed_db = False
         replaced = []
         reloaded = False
         try:
             run('systemctl', 'stop', 'x-ui')
+            if service_active('x-ui'):
+                raise ValueError(stage)
             stage = 'write SQLite settings'
             changed_db = True
             write_paths(root, target)
@@ -263,28 +284,106 @@ def apply_paths(root, reader, panel, origin, archived, current, settings, existi
                         raise
                     time.sleep(1)
         except Exception:
-            failed = rollback_paths(root, panel, old, files, changed_db, replaced, reloaded)
+            failed = rollback_paths(root, panel, old, target, files, changed_db, replaced, reloaded)
             retain = bool(failed)
             return stage, failed, snapshot if retain else None
+        # The switch completed. A cleanup failure must not start an import or
+        # report unchanged paths while the live panel serves the new ones.
+        try:
+            retire_paths(snapshot)
+        except OSError:
+            return 'applied', ['cannot retire subscription path snapshot'], snapshot if snapshot.exists() else None
         return 'applied', [], None
     finally:
         if not retain:
-            shutil.rmtree(snapshot)
+            retire_paths(snapshot)
 
 
-def rollback_paths(root, panel, old, files, changed_db, replaced, reloaded):
+def retire_paths(snapshot):
+    # Retire atomically before unlinking individual recovery files.
+    if snapshot.name == PENDING.name:
+        retired = Path(tempfile.mkdtemp(prefix='xui-client-paths-', dir=snapshot.parent))
+        snapshot.replace(retired)
+        sync_path(retired.parent)
+        snapshot = retired
+    shutil.rmtree(snapshot)
+
+
+def recover_paths(root):
+    """Reconcile a pre-import interruption even if the login API is down."""
+    snapshot = root / PENDING
+    if not snapshot.exists() and not snapshot.is_symlink():
+        return []
+    info = snapshot.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        return ['previous.json']
+    previous = json.loads((snapshot / 'previous.json').read_text())
+    old, target = previous['settings'], previous['target']
+    files = {}
+    for path in (INCLUDES, CLASH):
+        data = (snapshot / path.name).read_bytes()
+        edited = edited_file(path, data.decode(), previous['origin'],
+                             old.get('subPath', DEFAULT_SUB_PATHS['subPath']),
+                             old.get('subJsonPath', DEFAULT_SUB_PATHS['subJsonPath']),
+                             target['subPath'], target['subJsonPath']).encode()
+        live = root / path
+        info = live.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            return [path.name]
+        current = live.read_bytes()
+        if current not in (data, edited):
+            # Reverse just the generated headers/provider URL. A local comment
+            # or another location may have been added while the panel was down.
+            old_paths = [old.get(key, default) for key, default in DEFAULT_SUB_PATHS.items()]
+            try:
+                data = edited_file(path, current.decode(), previous['origin'],
+                                   target['subPath'], target['subJsonPath'], *old_paths).encode()
+                edited = current
+            except ValueError:
+                try:
+                    edited_file(path, current.decode(), previous['origin'], *old_paths, *old_paths)
+                except ValueError:
+                    return [path.name]
+                data = edited = current
+        attributes = (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid)
+        files[path] = data, edited, attributes
+    candidate = snapshot / 'candidate'
+    try:
+        candidate.write_bytes(files[INCLUDES][0])
+        candidate_nginx(candidate, root / INCLUDES)
+    finally:
+        candidate.unlink(missing_ok=True)
+    failed = rollback_paths(root, None, old, target, files, True, list(files), True)
+    if not failed:
+        retire_paths(snapshot)
+    return failed
+
+
+def rollback_paths(root, panel, old, target, files, changed_db, replaced, reloaded):
     failed = []
+    for path, (data, edited, attributes) in files.items():
+        info = (root / path).lstat()
+        if (not stat.S_ISREG(info.st_mode) or (root / path).read_bytes() not in (data, edited)
+                or (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid) != attributes):
+            failed.append(path.name)
+    if stored_paths(local_settings(root)) not in (old, target):
+        failed.append('SQLite settings')
+    if failed:
+        return failed
     if changed_db:
         try:
             if service_active('x-ui'):
                 run('systemctl', 'stop', 'x-ui')
+            if service_active('x-ui') or stored_paths(local_settings(root)) not in (old, target):
+                return ['SQLite settings']
             write_paths(root, old)
         except Exception:
-            pass
+            failed.append('SQLite settings')
     for path in reversed(replaced):
         data, _, attributes = files[path]
         try:
-            atomic_write(root / path, data, *attributes)
+            if (root / path).read_bytes() != data:
+                atomic_write(root / path, data, *attributes)
         except Exception:
             pass
     try:
@@ -310,7 +409,7 @@ def rollback_paths(root, panel, old, files, changed_db, replaced, reloaded):
                 failed.append(name)
         except Exception:
             failed.append(name)
-    if 'x-ui' not in failed:
+    if panel is not None and 'x-ui' not in failed:
         try:
             restored = started_panel_settings(panel)
             if any(restored[key] != old[key] for key in ('subURI', 'subJsonURI') if old.get(key)):
@@ -545,6 +644,7 @@ MESSAGES = {
     'client, attachments or traffic differ': 'запись, привязки или трафик отличаются',
     'panel readback failed': 'не удалось перечитать клиентов и подключения',
     'Xray restart failed': 'не удалось перезапустить Xray',
+    'interrupted subscription path recovery': 'возврат путей подписок после прерывания',
     'archive read': 'чтение Backup v3',
     'managed state': 'сверка домена и настроек панели',
     'panel login': 'вход в панель',
@@ -563,6 +663,7 @@ MESSAGES = {
     'rollback unverified': 'откат не подтверждён',
     'already applied': 'уже действовали',
     'applied': 'применены',
+    'cannot retire subscription path snapshot': 'не удалось закрыть снимок путей подписок',
     'not checked': 'не выполнена',
     'subscription service disabled': 'служба подписок выключена',
     'HTTP probe would occupy a device slot': 'для HTTP-проверки пришлось бы занять слот устройства',
@@ -616,6 +717,12 @@ def report(ru, status, paths, subscription='not checked', *, full=(), skipped=()
 
 
 def restore(root, reader, session, archive, backup, directory, ru):
+    try:
+        failed = recover_paths(root)
+    except Exception:
+        failed = ['interrupted subscription path recovery']
+    if failed:
+        return report(ru, 'STATE_UNVERIFIED', 'rollback unverified', issues=failed, recovery=root / PENDING)
     stage = 'archive read'
     try:
         archived = reader.read_backup_clients(archive, backup)
@@ -648,6 +755,8 @@ def restore(root, reader, session, archive, backup, directory, ru):
     except Exception:
         return report(ru, 'FAILED', 'not applied', issues=(stage,))
 
+    if paths == 'applied' and rollback:
+        return report(ru, 'STATE_UNVERIFIED', paths, issues=rollback, recovery=recovery)
     if paths not in ('applied', 'already applied'):
         if paths == 'candidate nginx -t failed':
             return report(ru, 'FAILED', 'not applied', issues=(paths,))

@@ -103,16 +103,15 @@ class AuditInstaller(unittest.TestCase):
             binary = root / 'usr/local/x-ui/x-ui'
             binary.parent.mkdir(parents=True)
             db = root / 'x-ui.db'
-            with sqlite3.connect(db) as conn:
-                conn.executescript('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT); CREATE TABLE settings(key TEXT,value TEXT);')
-            # Model the actual setting/migrate CLI DB contract, not a fictional listen option.
+            # The official CLI initializes the schema and saves the random port.
             binary.write_text('''#!/usr/bin/env python3
 import os,sqlite3,sys
 if sys.argv[1]=='setting':
-    args=sys.argv[2:]; values=dict(zip(args[::2],args[1::2]))
+    if sys.argv[2:] != ['-port',os.environ['panel_port']]:
+        sys.exit(1)
     with sqlite3.connect(os.environ['XUIDB']) as db:
-        db.execute('INSERT INTO users(username) VALUES(?)',(values['-username'],))
-        db.executemany('INSERT INTO settings VALUES(?,?)',[('webListen',''),('webPort',values['-port']),('webBasePath','/'+values['-webBasePath']+'/')])
+        db.executescript('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,password TEXT); CREATE TABLE settings(key TEXT,value TEXT);')
+        db.executemany('INSERT INTO settings VALUES(?,?)',[('webListen',''),('webPort',sys.argv[3]),('webBasePath','/')])
 ''')
             binary.chmod(0o755)
             result = subprocess.run(['bash', '-eu', '-c', relocate(function('_panel_initial_config'), root) +
@@ -225,9 +224,13 @@ if sys.argv[1]=='cert':
         self.assertEqual(function('check_xray_runtime'), function('check_xray_runtime', BACKUP))
         self.assertEqual(function('render_certificate_hook'), function('render_certificate_hook', BACKUP))
         self.assertIn('check_xray_runtime', function('check_installation', INSTALLER))
-        for name in ('check_health','cmd_backup','cleanup','recover_restore_target'):
-            self.assertNotIn('check_xray_runtime', function(name, BACKUP))
-            self.assertIn('systemctl is-active', function(name, BACKUP))
+        for name in ('check_health','cmd_backup','cleanup','finish_pending_restore','recover_restore_target'):
+            body = function(name, BACKUP)
+            self.assertNotIn('check_xray_runtime', body)
+            if name == 'cleanup':
+                self.assertIn('finish_pending_restore', body)
+            else:
+                self.assertIn('systemctl is-active', body)
         # Historical renderings retain exact bytes; the deployed current hook does not.
         from certificate_fixtures import certificates
         with tempfile.TemporaryDirectory() as directory:
@@ -524,6 +527,56 @@ class AuditRecovery(unittest.TestCase):
                 self.assertEqual(db.execute('PRAGMA quick_check').fetchone(), ('ok',))
             self.assertEqual(archive.read_bytes(), original)
             self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), digest)
+
+    def test_expired_certificate_restores_data_without_claiming_ready_https(self):
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        import datetime
+        f=self.fixture
+        live=f.path('/etc/letsencrypt/live/example.com')
+        key=serialization.load_pem_private_key((live/'privkey.pem').read_bytes(),None)
+        original=(live/'fullchain.pem').read_bytes()
+        cert=x509.load_pem_x509_certificate(original)
+        start=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=5)
+        expired=(x509.CertificateBuilder().subject_name(cert.subject).issuer_name(cert.issuer)
+                 .public_key(key.public_key()).serial_number(1).not_valid_before(start)
+                 .not_valid_after(start+datetime.timedelta(days=1))
+                 .add_extension(x509.SubjectAlternativeName([x509.DNSName('example.com')]),False)
+                 .sign(key,hashes.SHA256())).public_bytes(serialization.Encoding.PEM)
+        (live/'fullchain.pem').write_bytes(expired)
+        archive=f.backup()
+        (live/'fullchain.pem').write_bytes(original)
+        for fresh in (False,True):
+            if fresh:
+                shutil.rmtree(f.path('/etc/x-ui'))
+                shutil.rmtree(f.path('/etc/letsencrypt'))
+            result=f.run_tool('restore',archive,merge_output=True)
+            self.assertEqual(result.returncode,0,result.stdout)
+            self.assertIn('HTTPS: UNVERIFIED',result.stdout)
+            self.assertLess(result.stdout.index('expired'),result.stdout.index('Stopping services'))
+            self.assertNotIn('Restore completed successfully.',result.stdout)
+            self.assertTrue(f.path('/etc/x-ui/x-ui.db').is_file())
+            self.assertTrue((live/'fullchain.pem').read_bytes()==expired)
+            kept,=archive.parent.glob('.previous-*')
+            self.assertTrue((kept/f.member('/etc/letsencrypt/live/example.com/fullchain.pem')).read_bytes()==original)
+
+        from test_personal_backup import INSTALLER, relocated
+        manager=f.root/'manager.sh'
+        manager.write_text(relocated(INSTALLER,f.root).replace('/usr/local/bin/x-ui-backup','/usr/local/bin/private-backup'))
+        f.write('/usr/local/bin/private-backup', f.script.read_text(), 0o755)
+        script='''
+source "$1"
+acquire_stack_lock() { :; }
+recover_domain_operation() { :; }
+prepare_backup_helper() { :; }
+UI_LANG=ru UI_INTERACTIVE=1 backup_action restore
+'''
+        result=subprocess.run(['bash','-c',script,'fixture',manager],env=f.env,input=f'{archive}\nn\nn\nYES\n',
+                              capture_output=True,text=True,timeout=90)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('Overall: PARTIAL',result.stdout)
+        self.assertIn('HTTPS: UNVERIFIED',result.stdout+result.stderr)
+        self.assertNotIn('Restore: SUCCESS',result.stdout)
 
     def test_json_user_choices_survive_backup_restore(self):
         from test_personal_backup import PersonalBackup

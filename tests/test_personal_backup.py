@@ -148,6 +148,7 @@ if name == 'systemctl':
                 with open(root / 'crontab', 'a') as out:
                     out.write('@monthly certbot renew --non-interactive --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" > /dev/null 2>&1\n')
     if command == 'is-enabled':
+        if '--quiet' not in args: print('enabled' if enabled.get(service) else 'disabled')
         sys.exit(0 if enabled.get(service) else 1)
     if command == 'is-active':
         state = services.get(service, 'inactive')
@@ -161,8 +162,17 @@ if name == 'systemctl':
         if '--quiet' not in args:
             print(state)
         sys.exit(0 if active else 3)
+    loaded = root/'loaded-override'
+    if command == 'start' and service == 'AdGuardHome' and loaded.exists():
+        (root/'overridden-command-started').touch()
     if command == 'show' and service == 'AdGuardHome':
-        print(str(root / 'etc/systemd/system/AdGuardHome.service') if 'FragmentPath' in ' '.join(args) else '12345')
+        unit = root / 'etc/systemd/system/AdGuardHome.service'
+        if 'ExecStart' in args:
+            argv = (loaded.read_text() if loaded.exists() else unit.read_text().split('ExecStart=')[-1]).strip().splitlines()[0]
+            print('ExecStart={ path='+argv.split()[0]+' ; argv[]='+argv+' ; ignore_errors=no ; status=0 }')
+            print('NeedDaemonReload=no')
+        else:
+            print(str(unit) if 'FragmentPath' in ' '.join(args) else '12345')
     if command == 'show' and service == 'x-ui':
         print('54321')
     if command == 'disable':
@@ -170,6 +180,8 @@ if name == 'systemctl':
     if command == 'cat':
         if service == 'AdGuardHome' and (root / 'etc/systemd/system/AdGuardHome.service').exists():
             print((root / 'etc/systemd/system/AdGuardHome.service').read_text())
+            for drop in sorted((root/'etc/systemd/system/AdGuardHome.service.d').glob('*.conf')):
+                print(drop.read_text())
         sys.exit(0 if (root / ('etc/systemd/system/' + service + '.service')).exists() or service == 'nginx' else 1)
     if command in ('start', 'stop'):
         if command == 'start' and service == 'x-ui' and (os.environ.get('FAIL_XUI_START') or
@@ -304,18 +316,18 @@ elif name == 'ufw':
     elif args == ['show', 'added']:
         if os.environ.get('REINSTALL_FIXTURE_RULES'):
             rules = (root/'etc/ufw/user.rules').read_text().splitlines()
-            print('\n'.join('ufw '+rule for rule in rules if rule.startswith('allow ')))
+            print('\n'.join('ufw '+rule for rule in rules if rule.startswith(('allow ','deny ','reject ','limit '))))
         else:
             print(os.environ.get('UFW_ADDED', ''))
     elif args[:1] == ['allow'] and os.environ.get('SCOPED_EFFECTS'):
         for name in ('user.rules','user6.rules'):
-            with open(root/'etc/ufw'/name,'a') as out: out.write('allow '+args[1]+'\n')
+            with open(root/'etc/ufw'/name,'a') as out: out.write('allow '+args[1]+(" comment '"+args[3]+"'" if len(args)>2 else "")+'\n')
     elif args[:2] == ['delete', 'allow'] and os.environ.get('REINSTALL_FIXTURE_RULES'):
         for name in ('user.rules', 'user6.rules'):
             path = root/'etc/ufw'/name
             if path.exists():
                 rules = path.read_text().splitlines(keepends=True)
-                path.write_text(''.join(rule for rule in rules if rule.rstrip() != 'allow '+args[2]))
+                path.write_text(''.join(rule for rule in rules if rule.split()[:2] != ['allow',args[2]]))
     elif args == ['reload'] and os.environ.get('FAIL_UFW_RECOVERY'):
         sys.exit(1)
 elif name == 'nginx':
@@ -332,11 +344,10 @@ elif name == 'cp':
     if os.environ.get('FAIL_COPY') and any(a == str(root / 'usr/local/x-ui') for a in args):
         sys.exit(1)
     os.execv(os.environ['REAL_CP'], [os.environ['REAL_CP'], *args])
-elif name == 'dd':
-    if os.environ.get('FAIL_DD_AFTER_FAULT') and (root/'fault-used').exists():
+elif name == 'truncate':
+    if os.environ.get('FAIL_TRUNCATE_AFTER_FAULT') and (root/'fault-used').exists():
         sys.exit(1)
-    # Real zero data with sparse allocation keeps repetitive fixture tests small.
-    os.execv(os.environ['REAL_DD'], [os.environ['REAL_DD'], *args, 'conv=sparse'])
+    os.execv(os.environ['REAL_TRUNCATE'], [os.environ['REAL_TRUNCATE'], *args])
 elif name == 'install':
     # Non-root runs keep real copy/mode semantics while skipping root chown.
     filtered = []
@@ -387,7 +398,7 @@ class PersonalBackup(unittest.TestCase):
         self.bin = Path(self.temp.name) / "mock-bin"
         self.bin.mkdir()
         commands = ['systemctl', 'crontab', 'ip', 'curl', 'dpkg-query', 'apt-get',
-                    'ufw', 'nginx', 'ss', 'cp', 'dd', 'tar', 'python3', 'id', 'useradd', 'setcap', 'sysctl', 'mtr', 'mtr-packet']
+                    'ufw', 'nginx', 'ss', 'cp', 'truncate', 'tar', 'python3', 'id', 'useradd', 'setcap', 'sysctl', 'mtr', 'mtr-packet']
         if os.geteuid() != 0:
             commands += ['chown', 'install']
         for name in commands:
@@ -409,7 +420,7 @@ class PersonalBackup(unittest.TestCase):
         self.env = {**os.environ, 'PATH': str(self.bin) + ':' + os.environ['PATH'],
                     'FIXTURE_ROOT': str(self.root), 'REAL_CP': shutil.which('cp'),
                     'REAL_PYTHON3': sys.executable,
-                    'REAL_DD': shutil.which('dd'), 'REAL_INSTALL': shutil.which('install'), 'REAL_TAR': shutil.which('tar')}
+                    'REAL_TRUNCATE': shutil.which('truncate'), 'REAL_INSTALL': shutil.which('install'), 'REAL_TAR': shutil.which('tar')}
         self.write('/etc/os-release', Path('/etc/os-release').read_text())
         self.write('/etc/nginx/nginx.conf', f'pid {self.root}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{}}\n')
         for path in ('/usr/local/x-ui/bin', '/etc/letsencrypt/live/example.com',
@@ -1259,7 +1270,8 @@ class PersonalBackup(unittest.TestCase):
         foreign_certificate = foreign.read_bytes()
         rules = '/etc/ufw/user.rules'
         administrator_rule = 'allow from 192.0.2.1 to any port 8443 proto udp'
-        self.write(rules, f'{administrator_rule}\nallow 8443/udp\n')
+        managed_rule = "allow 8443/udp comment '3x-ui-auto-nginx'"
+        self.write(rules, f'{administrator_rule}\n{managed_rule}\n')
         archive = self.backup()
         hook = certroot/'renewal-hooks/deploy/3x-ui-auto-nginx-vision'
         current = hook.read_bytes()
@@ -1294,7 +1306,7 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertEqual(before_restore, (False, False, False, False, administrator_rule+'\n'))
         self.assertEqual(foreign.read_bytes(), foreign_certificate)
-        self.assertIn('allow 8443/udp', self.path(rules).read_text().splitlines())
+        self.assertIn(managed_rule, self.path(rules).read_text().splitlines())
         self.assertEqual(hook.read_bytes(), current)
         self.assertTrue(self.path('/etc/letsencrypt/live/vision.example.com/fullchain.pem').is_file())
         source = relocated(function('render_vision_hook'), self.root)
@@ -1361,20 +1373,20 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
         self.assertIn('${GITHUB_RAW}/assets/backup/x-ui-backup.sh', tool)
         self.assertNotIn('mozaroc', tool)
         self.assertRegex(function('main'), r'    install_backup_tool \|\| \{ msg_err [^\n]*; exit 1; \}')
-        download = Path(self.temp.name) / 'download.sh'
+        download = Path(self.temp.name) / 'x-ui-backup.sh'
         download.write_text('#!/bin/bash\necho \"xui-backup:1 inspect backup-json lock-fd9\"\n')
         mock = ('backup_helper_compatible() { :; }; curl() { [[ "$*" == *"$GITHUB_RAW/assets/backup/x-ui-backup.sh"* ]] || return 9; '
                 'cp "$DOWNLOAD" "${@: -1}"; }\nmsg_err() { echo "$*" >&2; }\n')
         install = relocated(function('backup_helper_path_safe')+'\n'+tool, self.root)
         result = subprocess.run(['bash', '-eu', '-c', mock + install + '\ninstall_backup_tool\n'],
-                                env={**self.env, 'GITHUB_RAW': 'https://fixture.example/personal', 'DOWNLOAD': str(download)},
+                                env={**self.env, 'GITHUB_RAW': 'https://fixture.example/personal', 'PANEL_STAGE':self.temp.name, 'DOWNLOAD': str(download)},
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         binary = self.path('/usr/local/bin/x-ui-backup')
         self.assertEqual(binary.read_text(), download.read_text())
         self.assertEqual(stat.S_IMODE(binary.stat().st_mode), 0o755)
         # Failed downloads preserve an already installed executable.
-        result = subprocess.run(['bash', '-eu', '-c', mock + install + '\ncurl() { return 22; }; install_backup_tool\n'],
+        result = subprocess.run(['bash', '-eu', '-c', mock + install + '\ncurl() { return 22; }; install_backup_tool optional\n'],
                                 env={**self.env, 'GITHUB_RAW': 'https://fixture.example/personal'},
                                 capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
@@ -1481,7 +1493,7 @@ ln() { sandbox_io ln "$@"; }
                 if fault == 'after':
                     self.assertEqual(path.read_text(), sandbox)
                     source = f.script.read_text()
-                    anchor = '        local files_failed=$failed'
+                    anchor = '        sync && write_restore_phase effects 0'
                     self.assertEqual(source.count(anchor), 1)
                     f.script.write_text(source.replace(anchor, '        kill -KILL "$$" "$BASHPID"\n'+anchor))
                     self.assertEqual(f.run_tool('backup').returncode, -signal.SIGKILL)
@@ -1599,7 +1611,7 @@ ln() { sandbox_io ln "$@"; }
                 source = f.script.read_text()
                 anchors = {
                     'snapshot-incomplete': '    mkdir "$ROLLBACK_DIR/files" || die',
-                    'snapshot-ready': '    write_restore_phase replacing || die',
+                    'snapshot-ready': '    write_restore_phase replacing 0 || die',
                     'replacing': '        mkdir -p "$(dirname "$path")"\n        if [[ -e "$source" ]]; then',
                     'committed': '    finish_committed_restore "$BACKUP_STORE/.restore-pending" || {',
                 }
@@ -1609,7 +1621,7 @@ ln() { sandbox_io ln "$@"; }
                 interrupted = f.run_tool('restore', archive)
                 self.assertEqual(interrupted.returncode, -signal.SIGKILL, interrupted.stderr + interrupted.stdout)
                 self.assertEqual(pending.stat().st_mode & 0o777, 0o600)
-                saved_phase, rollback = pending.read_text().splitlines()[0].split()
+                saved_phase, rollback, *_ = pending.read_text().splitlines()[0].split()
                 self.assertEqual(saved_phase, 'services' if phase.startswith('snapshot-') else
                                  'committed' if phase == 'committed' else 'replacing')
                 snapshot = store / rollback
@@ -1646,6 +1658,568 @@ ln() { sandbox_io ln "$@"; }
                     self.assertEqual(actual_states, old_states)
                     self.assertEqual(actual_enabled, old_enabled)
                     self.assertNotIn(['systemctl', 'start', 'x-ui'], f.commands())
+
+    def interrupt_restore(self, archive, anchor):
+        source = self.script.read_text()
+        self.assertEqual(source.count(anchor), 1)
+        self.script.write_text(source.replace(anchor, '    kill -KILL "$BASHPID"\n' + anchor))
+        try:
+            result = self.run_tool('restore', archive, SCOPED_EFFECTS='1')
+            self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        finally:
+            self.script.write_text(source)
+        return archive.parent / '.restore-pending'
+
+    def test_interrupted_path_change_blocks_backup_until_reconciled(self):
+        from test_client_restore import restore, reader, FORMATS, ARCHIVED
+        from unittest.mock import Mock, patch
+        root=self.root
+        (root/'var/lib').mkdir(exist_ok=True)
+        self.write('/var/www/subpage/clash.yaml.tpl',(ROOT/'assets/clash/clash.yaml').read_text()
+                   .replace('${DOMAIN}','example.com').replace('${SUB_PATH}','subscription'))
+        panel=Mock()
+        panel.request.side_effect=lambda *args,**kw:{'obj':{**FORMATS,**restore.local_settings(root)}}
+        active={'x-ui':True,'nginx':True}
+        def command(_,action,name):
+            if action in ('start','stop'): active[name]=action=='start'
+        with sqlite3.connect(root/restore.DB) as db:
+            db.execute('ALTER TABLE settings ADD COLUMN id INTEGER')
+            db.execute('UPDATE settings SET id=rowid')
+        before=self.backup()
+        for cut in ('database','first','second','start','reload'):
+            with self.subTest(cut=cut), patch.object(restore,'service_active',side_effect=active.__getitem__), \
+                    patch.object(restore,'candidate_nginx'), patch.object(restore,'run',side_effect=command):
+                write=restore.atomic_write
+                def save_file(path,*args):
+                    if cut=='database': os.kill(os.getpid(),signal.SIGKILL)
+                    write(path,*args)
+                    if cut=='first' or (cut=='second' and path.name==restore.CLASH.name):
+                        os.kill(os.getpid(),signal.SIGKILL)
+                def fault(_,action,name):
+                    command(_,action,name)
+                    if action==cut: os.kill(os.getpid(),signal.SIGKILL)
+                pid=os.fork()
+                if not pid:
+                    try:
+                        with patch.object(restore,'atomic_write',save_file), patch.object(restore,'run',fault):
+                            restore.apply_paths(root,reader,panel,'https://example.com',ARCHIVED,
+                                                restore.local_settings(root),FORMATS,[])
+                    finally: os._exit(3)
+                self.assertEqual(os.waitpid(pid,0)[1],signal.SIGKILL)
+                active['x-ui']=cut in ('start','reload')
+                for op in (('backup','--json'),('restore',before)):
+                    blocked=self.run_tool(*op)
+                    self.assertNotEqual(blocked.returncode,0)
+                    self.assertIn('[3]',blocked.stderr)
+                self.assertEqual(set(before.parent.glob('*.tar.gz')),{before})
+                self.assertEqual(self.run_tool('list').returncode,0)
+                self.assertEqual(restore.recover_paths(root),[])
+        after=self.backup()
+        result=self.run_tool('restore',after)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_certbot_rechecks_each_destination_before_publication(self):
+        # Interpose only on the fixture's cp. Change B after the bulk check,
+        # either during the first copy or after preparing B itself.
+        copy = self.root/'cp-during-restore'
+        copy.write_text("""#!/bin/bash
+set -eu
+/bin/cp "$@"
+[[ ${!#} == */.xui-cert-*/file && ${3##*/} == "$TRIGGER" ]] || exit 0
+case $EVENT in
+    parent)
+        mv "$SECOND" "$SECOND.moved"
+        ln -s "$SECOND.moved" "$SECOND" ;;
+    reached) /bin/cp -aT -- "$EXPECTED" "$SECOND"; ln "$SECOND" "$SECOND.proof" ;;
+    symlink) mv "${SECOND%/*}" "${SECOND%/*}.moved"; ln -s "${SECOND%/*}.moved" "${SECOND%/*}" ;;
+    *) printf operator > "$SECOND" ;;
+esac
+""")
+        copy.chmod(0o755)
+        for mode in ('apply','rollback'):
+            for event in ('before','first','second','delete','reached','symlink','unchanged','again','parent','kill'):
+                with self.subTest(mode=mode,event=event), tempfile.TemporaryDirectory(dir=self.root) as directory:
+                    work=Path(directory)
+                    live=work/'live-root'
+                    snapshot=work/'snapshot'
+                    old=snapshot/'files'/live.relative_to('/')
+                    new=snapshot/'files/certbot.next'
+                    source,target=(old,new) if mode=='apply' else (new,old)
+                    for base in (old,new,live):
+                        (base/'renewal').mkdir(parents=True)
+                        (base/'archive/a.test').mkdir(parents=True)
+                        (base/'renewal/a.test.conf').write_text('lineage')
+                    a,b=(('archive/a.test/cert1.pem','archive/a.test/privkey2.pem') if event=='delete'
+                         else ('renewal/a.test.conf','renewal/b.test.conf'))
+                    for base in (source,live):
+                        for name in (a,b): (base/name).write_text('original')
+                    (target/a).write_text('desired')
+                    if event!='delete': (target/b).write_text('desired')
+                    if event=='before': (live/b).write_text('operator')
+                    if event=='unchanged': (live/b).write_text('desired')
+                    if event=='parent':
+                        (old/'archive/a.test').rmdir()
+                        (old/'archive').rmdir()
+                        (new/'archive/a.test/privkey3.pem').write_text('incoming')
+                        if mode=='apply':
+                            (live/'archive/a.test/privkey3.pem').write_text('incoming')
+                    changed = live/('archive' if event=='parent' else a if event=='again' else b)
+                    script=work/'helper'
+                    script.write_text(self.script.read_text().replace(str(self.path('/etc/letsencrypt')),str(live)))
+                    if event=='kill':
+                        script.write_text(script.read_text().replace('prepared.replace(path)',
+                            'prepared.replace(path); os.kill(os.getpid(), 9)'))
+                    def execute(change):
+                        return subprocess.run(['bash','-c','source "$1"; ROLLBACK_DIR=$2; reconcile_certbot "$3"',
+                            'fixture',script,snapshot,mode],
+                            env={**self.env,'REAL_CP':str(copy) if change else self.env['REAL_CP'],
+                                 'SECOND':str(changed),'EXPECTED':str(target/b),'EVENT':event,
+                                 'TRIGGER':Path(b if event in ('second','symlink','again') else a).name},
+                            capture_output=True,text=True)
+                    result=execute(event!='kill')
+                    if event=='reached':
+                        self.assertEqual(result.returncode,0,result.stderr)
+                        self.assertTrue((live/b).samefile(str(live/b)+'.proof'))
+                        continue
+                    self.assertNotEqual(result.returncode,0)
+                    if event=='kill':
+                        self.assertIn(result.returncode,(-signal.SIGKILL,128+signal.SIGKILL))
+                        self.assertEqual((live/a).read_text(),'desired')
+                        self.assertEqual((live/b).read_text(),'original')
+                        script.write_text(script.read_text().replace('; os.kill(os.getpid(), 9)',''))
+                    elif event=='parent':
+                        self.assertIn(str(changed),result.stderr)
+                        self.assertTrue((changed/'a.test').exists())
+                        changed.unlink()
+                        changed.with_suffix('.moved').rename(changed)
+                    elif event=='symlink':
+                        self.assertIn(str((live/b).parent),result.stderr)
+                        parent=(live/b).parent
+                        self.assertTrue(parent.is_symlink())
+                        parent.unlink()
+                        parent.with_suffix('.moved').rename(parent)
+                    else:
+                        self.assertIn(str(changed),result.stderr)
+                        self.assertEqual(changed.read_text(),'operator')
+                        if event!='again':
+                            self.assertEqual((live/a).read_text(),'original' if event=='before' else 'desired')
+                        changed.write_text('desired' if event=='unchanged' else 'original')
+                    for _ in range(2):
+                        result=execute(False)
+                        self.assertEqual(result.returncode,0,result.stderr)
+                        self.assertEqual((live/a).read_text(),'desired')
+                        self.assertEqual((live/b).exists(),event!='delete')
+                        if event!='delete': self.assertEqual((live/b).read_text(),'desired')
+
+    def test_certbot_distinguishes_live_names_and_numbered_archive_versions(self):
+        cert=self.path('/etc/letsencrypt')
+        versions=cert/'archive/example.com'
+        versions.mkdir(parents=True,exist_ok=True)
+        first=versions/'fullchain1.pem'
+        first.write_text('incoming')
+        archive=self.backup()
+        link=versions/'privkey9.pem'
+        link.symlink_to('operator.key')
+        extras=[cert/'live/example.com/privkey2.pem', versions/'privkey.pem',
+                cert/'accounts/other/private_key.json',cert/'renewal-hooks/deploy/personal']
+        for early in (True,False):
+            with self.subTest(early=early):
+                first.write_text('previous')
+                old=versions/'privkey12.pem'
+                old.write_text('old version')
+                for file in extras:
+                    file.parent.mkdir(parents=True,exist_ok=True)
+                    file.write_text('unchanged')
+                if early:
+                    self.interrupt_restore(archive,"    cleanup_adguard || die 'Cannot clean target")
+                    for file in extras: file.unlink()
+                else:
+                    self.interrupt_restore(archive,"    stage 'Restoring saved service states'")
+                    self.assertEqual(first.read_text(),'incoming')
+                    self.assertFalse(old.exists())
+                    for file in extras:
+                        self.assertEqual(file.read_text(),'unchanged')
+                        file.write_text('late edit')
+                for _ in range(2):
+                    result=self.run_tool('recover-restore')
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertEqual(first.read_text(),'previous')
+                    self.assertEqual(old.read_text(),'old version')
+                    for file in extras:
+                        if early:self.assertFalse(file.exists())
+                        else:self.assertEqual(file.read_text(),'late edit')
+        result=self.run_tool('restore',archive)
+        self.assertEqual(result.returncode,0,result.stderr)
+        for file in extras:self.assertEqual(file.read_text(),'late edit')
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(old.exists())
+        self.assertEqual(first.read_text(),'incoming')
+        first.unlink()
+        first.symlink_to('operator.key')
+        result=self.run_tool('restore',archive)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(first.name,result.stderr)
+        self.assertTrue(first.is_symlink())
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_early_rollback_preserves_independent_certbot_files(self):
+        archive = self.backup()
+        for cut in ('early','after','retry'):
+            with self.subTest(cut=cut):
+                cert = self.path('/etc/letsencrypt')
+                hooks = cert/'renewal-hooks/deploy'
+                removed = hooks/'removed'
+                removed.write_text('old')
+                changed = [hooks/'operator',cert/'renewal/other.test.conf',cert/'archive/other.test/privkey1.pem']
+                for file in changed:
+                    file.parent.mkdir(parents=True,exist_ok=True)
+                    file.write_text('before')
+                own=cert/'renewal/example.com.conf'
+                original = own.read_bytes()+b'\n# target\n'
+                own.write_bytes(original)
+                pending = self.interrupt_restore(archive, "    cleanup_adguard || die 'Cannot clean target" if cut=='early'
+                                                 else "    stage 'Restoring saved service states'")
+                if cut=='retry':
+                    source=self.script.read_text()
+                    anchor='            returned=$((returned + 1))'
+                    self.script.write_text(source.replace(anchor,anchor+'\n            if (( returned == 3 )); then kill -KILL "$$" "$BASHPID"; fi'))
+                    self.assertEqual(self.run_tool('recover-restore').returncode,-signal.SIGKILL)
+                    self.script.write_text(source)
+                removed.unlink()
+                for file in [*changed,hooks/'new']: file.write_text(cut)
+                result=self.run_tool('recover-restore')
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertFalse(pending.exists())
+                self.assertEqual(own.read_bytes(),original)
+                self.assertFalse(removed.exists())
+                for file in [*changed,hooks/'new']: self.assertEqual(file.read_text(),cut)
+
+    def test_certbot_rollback_keeps_conflict_and_snapshot(self):
+        archive=self.backup()
+        own=self.path('/etc/letsencrypt/renewal/example.com.conf')
+        incoming=own.read_bytes()
+        old=incoming+b'\n# target\n'
+        own.write_bytes(old)
+        pending=self.interrupt_restore(archive,"    stage 'Restoring saved service states'")
+        own.write_text('independent')
+        result=self.run_tool('recover-restore')
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(own.name,result.stderr)
+        self.assertTrue(pending.exists())
+        self.assertEqual(own.read_text(),'independent')
+        own.write_bytes(incoming)
+        self.assertEqual(self.run_tool('recover-restore').returncode,0)
+        self.assertEqual(own.read_bytes(),old)
+
+    def test_panel_pair_cannot_boot_mid_rollback(self):
+        archive=self.backup()
+        binary=self.path('/usr/local/x-ui/x-ui')
+        binary.write_text('#!/bin/sh\necho different\n')
+        pending=self.interrupt_restore(archive,"    stage 'Restoring saved service states'")
+        source=self.script.read_text()
+        anchor='            write_restore_phase rolling-back "$returned" || return 1'
+        self.assertEqual(source.count(anchor),1)
+        self.script.write_text(source.replace(anchor,anchor+'\n            if (( returned == 1 )); then kill -KILL "$$" "$BASHPID"; fi'))
+        self.assertEqual(self.run_tool('recover-restore').returncode,-signal.SIGKILL)
+        self.script.write_text(source)
+        self.assertIn('v2.1',pending.read_text())
+        self.assertFalse(os.access(binary,os.X_OK))
+        with sqlite3.connect(self.path('/etc/x-ui/x-ui.db')) as db:
+            db.execute('pragma journal_mode=wal')
+            db.execute("INSERT INTO clients VALUES ('late')")
+            db.commit()
+            self.assertEqual(self.run_tool('recover-restore').returncode,0)
+        self.assertIn('different',binary.read_text())
+        with sqlite3.connect(self.path('/etc/x-ui/x-ui.db')) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM clients WHERE uuid='late'").fetchone()[0],1)
+
+    def test_committed_old_sysctl_proof_and_new_damage(self):
+        revision=(ROOT/'tests/fresh/legacy-update-ref').read_text().strip()
+        legacy=subprocess.check_output(['git','-c','safe.directory='+str(ROOT),'show',
+                                       revision+':assets/backup/x-ui-backup.sh'],cwd=ROOT,text=True)
+        for case in ('old','renamed','damaged'):
+            with self.subTest(case=case):
+                f=PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive=f.backup()
+                current=f.script.read_text()
+                if case!='damaged':
+                    old=relocated(legacy,f.root)
+                    lock=re.search(r'^acquire_stack_lock\(\) \{.*?^\}',old,re.M|re.S)[0]
+                    f.script.write_text(old.replace(lock,lock.replace(str(f.root)+'/proc','/proc').replace(
+                        '/run/3x-ui-auto-nginx',str(f.root/'run/3x-ui-auto-nginx'))))
+                pending=f.interrupt_restore(archive,'    finish_committed_restore "$BACKUP_STORE/.restore-pending" || {')
+                f.script.write_text(current)
+                snapshot,=archive.parent.glob('.rollback-*')
+                self.assertTrue((snapshot/'sysctl.changed').exists())
+                if case=='renamed': snapshot.rename(snapshot.with_name(snapshot.name.replace('.rollback-','.previous-')))
+                if case=='damaged': (snapshot/'sysctl.after').unlink()
+                with sqlite3.connect(f.path('/etc/x-ui/x-ui.db')) as db:
+                    db.execute("INSERT INTO clients VALUES ('late')")
+                (f.root/'commands').write_text('')
+                if case == 'renamed':
+                    manager=f.root/'manager.sh'
+                    manager.write_text(relocated(INSTALLER,f.root).replace(str(f.root)+'/proc/','/proc/')
+                        .replace('/run/3x-ui-auto-nginx',str(f.root/'run/3x-ui-auto-nginx'))
+                        .replace(' /usr ', ' '+str(f.root/'usr')+' '))
+                    f.write('/usr/local/bin/x-ui-backup',current,0o755)
+                    command=['bash','-c','source "$1"; pin_project_source() { return 69; }; acquire_stack_lock','fixture',manager]
+                    first=subprocess.run(command,env=f.env,text=True,capture_output=True)
+                    self.assertEqual(first.returncode,1)
+                    self.assertFalse(pending.exists(),first.stderr)
+                    result=subprocess.run(command,env=f.env,text=True,capture_output=True)
+                else:
+                    result=f.run_tool('recover-restore')
+                self.assertEqual(result.returncode==0,case!='damaged',result.stderr)
+                self.assertEqual(pending.exists(),case=='damaged')
+                self.assertEqual(len(list(archive.parent.glob('.previous-*'))),int(case!='damaged'))
+                self.assertFalse(any(c[0] in ('sysctl','cp') for c in f.commands()))
+                with sqlite3.connect(f.path('/etc/x-ui/x-ui.db')) as db:
+                    self.assertEqual(db.execute('SELECT count(*) FROM clients').fetchone()[0],2)
+
+    def test_failed_effect_retries_preserve_foreign_changes(self):
+        archive = self.backup()
+        pending = self.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+        result = self.run_tool('recover-restore', FAIL_SYSCTL_RECOVERY='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('sysctl', result.stderr)
+        self.assertTrue(pending.exists())
+        hook = '/etc/letsencrypt/renewal-hooks/deploy/third-party'
+        self.write(hook, 'keep')
+        self.write('/etc/ufw/user.rules', 'administrator')
+        result = self.run_tool('recover-restore')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.path('/etc/ufw/user.rules').read_text(), 'administrator')
+        self.assertEqual(self.path(hook).read_text(), 'keep')
+
+    def test_ufw_changed_before_rollback_is_not_overwritten(self):
+        archive = self.backup()
+        self.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+        self.write('/etc/ufw/user.rules', 'administrator')
+        result = self.run_tool('recover-restore')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('user.rules', result.stderr)
+        self.assertEqual(self.path('/etc/ufw/user.rules').read_text(), 'administrator')
+
+    def test_retry_after_service_failure_preserves_late_writes(self):
+        for mode, failure in (('delete', 'certbot.timer'), ('wal', 'nginx'), ('wal', 'mtr-backend'),
+                              ('wal', 'kill'), ('delete', 'check'), ('delete', 'retire'), ('wal', 'sync')):
+            with self.subTest(mode=mode, failure=failure):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive = f.backup()
+                pending = f.interrupt_restore(archive, "    stage 'Restoring saved service states'")
+                source = f.script.read_text()
+                f.script.write_text(source + """
+systemctl() {
+    if [[ $1 == start && $2 == "$FAIL" ]]; then return 1; fi
+    command systemctl "$@" || return $?
+    if [[ $1 == start && $2 == x-ui && $FAIL == kill ]]; then kill -KILL "$$" "$BASHPID"; fi
+}
+sync() {
+    if [[ $FAIL == sync && $# == 0 ]] && systemctl is-active --quiet x-ui; then return 1; fi
+    command sync "$@"
+}
+rm() {
+    if [[ ${!#} == */.restore-pending && $FAIL == retire ]]; then return 1; fi
+    command rm "$@"
+}
+""")
+                result = f.run_tool('backup', FAIL=failure, FAIL_HEALTH_SERVICE='nginx' if failure == 'check' else '')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(pending.exists(), result.stderr)
+                f.script.write_text(source)
+                for path in ('/etc/letsencrypt/renewal-hooks/deploy/independent',
+                             '/etc/ufw/user.rules', '/etc/nginx/late.conf', '/crontab'):
+                    f.write(path, 'independent')
+                db = sqlite3.connect(f.path('/etc/x-ui/x-ui.db'))
+                try:
+                    db.execute('pragma journal_mode=' + mode)
+                    db.execute("UPDATE clients SET uuid='edited'")
+                    db.execute("INSERT INTO clients VALUES ('added')")
+                    if mode == 'wal':
+                        db.execute("DELETE FROM clients WHERE uuid='edited'")
+                    db.commit()
+                    result = f.run_tool('recover-restore')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                finally:
+                    db.close()
+                with sqlite3.connect(f.path('/etc/x-ui/x-ui.db')) as check:
+                    self.assertEqual(check.execute("SELECT count(*) FROM clients WHERE uuid IN ('added','edited')").fetchone()[0],
+                                     1 if mode == 'wal' else 2)
+                for path in ('/etc/letsencrypt/renewal-hooks/deploy/independent',
+                             '/etc/ufw/user.rules', '/etc/nginx/late.conf', '/crontab'):
+                    self.assertEqual(f.path(path).read_text(), 'independent')
+                self.assertFalse(pending.exists())
+
+    def test_interrupted_incoming_or_legacy_restore_retains_both_pairs(self):
+        for legacy in ('', 'replacing', 'rolling-back'):
+            with self.subTest(legacy=legacy):
+                f = PersonalBackup('runTest')
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                archive = f.backup()
+                f.write('/etc/x-ui/before', 'original')
+                pending = f.interrupt_restore(archive, '    check_health\n')
+                snapshot, = archive.parent.glob('.rollback-*')
+                if legacy:
+                    lines = pending.read_text().splitlines()
+                    lines[0] = legacy + ' ' + snapshot.name
+                    pending.write_text('\n'.join(lines) + '\n')
+                database = f.path('/etc/x-ui/x-ui.db')
+                db = sqlite3.connect(database)
+                try:
+                    db.execute('pragma journal_mode=wal')
+                    db.execute("INSERT INTO clients VALUES ('later')")
+                    db.commit()
+                    result = f.run_tool('recover-restore')
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('WAL', result.stderr)
+                    self.assertTrue(Path(str(database)+'-wal').exists())
+                    self.assertTrue(pending.exists())
+                    self.assertTrue((snapshot / f.member('/etc/x-ui/before')).exists())
+                    self.assertFalse(f.path('/etc/x-ui/before').exists())
+                finally:
+                    db.close()
+
+    def test_restore_stops_active_panel_even_when_cat_fails(self):
+        archive = self.backup()
+        (self.root/'commands').write_text('')
+        self.script.write_text(self.script.read_text()+"""
+systemctl() {
+    if [[ $1 == cat && $2 == x-ui ]]; then return 1; fi
+    command systemctl "$@"
+}
+""")
+        result = self.run_tool('restore', archive)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.commands()
+        self.assertIn(['systemctl', 'stop', 'x-ui'], calls)
+        self.assertLess(calls.index(['systemctl', 'stop', 'x-ui']),
+                        next(i for i,c in enumerate(calls) if c[0]=='cp' and '.rollback-' in c[-1]))
+
+    def test_backup_signals_resume_only_active_units(self):
+        source=self.script.read_text()
+        for interrupt in ('INT','TERM'):
+            with self.subTest(interrupt=interrupt):
+                self.script.write_text(source+"""
+systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $* == 'stop x-ui' ]]; then kill "-$INTERRUPT" "$BASHPID"; fi
+}
+""")
+                result=self.run_tool('backup',INTERRUPT=interrupt)
+                self.assertEqual(result.returncode,128+getattr(signal,'SIG'+interrupt),result.stderr)
+                for unit in ('x-ui','certbot.timer'):
+                    self.assertEqual(json.loads((self.root/'services.json').read_text())[unit], 'active')
+                self.assertFalse(self.path('/var/backups/x-ui/.restore-pending').exists())
+                self.assertFalse(list(self.path('/var/backups/x-ui').glob('*.tar.gz')))
+
+    def test_previous_backup_journal_respects_current_policy(self):
+        store=self.path('/var/backups/x-ui')
+        store.mkdir(parents=True,mode=0o700)
+        self.write('/var/backups/x-ui/.restore-pending','backup 1 0 1\n',0o600)
+        (self.root/'enabled.json').write_text(json.dumps({'x-ui':True,'certbot.timer':False}))
+        (self.root/'services.json').write_text(json.dumps({'x-ui':'inactive','certbot.timer':'inactive'}))
+        result=self.run_tool('recover-restore')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads((self.root/'services.json').read_text()),{'x-ui':'active','certbot.timer':'inactive'})
+        self.assertIn('disabled',result.stderr)
+        self.assertFalse((store/'.restore-pending').exists())
+
+    def backup_with_agh(self):
+        from test_adguard_backup import AdGuardBackup
+        host=AdGuardBackup('runTest')
+        host.setUp()
+        self.addCleanup(host.doCleanups)
+        host.install_fixture()
+        return host
+
+    def test_previous_backup_journal_rechecks_only_paused_agh(self):
+        host=self.backup_with_agh()
+        f=host.fixture
+        store=f.path('/var/backups/x-ui')
+        store.mkdir(parents=True,mode=0o700)
+        pending=store/'.restore-pending'
+        host.install_override()
+        (host.root/'commands').write_text('')
+        # Without a recorded pause the independent AGH is outside recovery.
+        f.write('/var/backups/x-ui/.restore-pending','backup 1 0 1\n',0o600)
+        self.assertEqual(f.run_tool('recover-restore').returncode,0)
+        self.assertFalse(pending.exists())
+        self.assertFalse(any(c[0]=='systemctl' and c[-1]=='AdGuardHome' for c in f.commands()))
+        f.write('/var/backups/x-ui/.restore-pending','backup 1 1 1\n',0o600)
+        states=host.root/'services.json'
+        states.write_text(json.dumps(dict.fromkeys(('certbot.timer','x-ui','AdGuardHome'),'inactive')))
+        result=f.run_tool('recover-restore')
+        self.assertEqual((result.returncode,pending.exists(),host.agh_actions()),(1,True,[]))
+        self.assertIn('ExecStart',result.stderr)
+        self.assertEqual(pending.read_text(),'backup 0 1 0\n')
+        self.assertEqual(json.loads(states.read_text()),{'x-ui':'active','certbot.timer':'active','AdGuardHome':'inactive'})
+        # Old records have no proof that the originally active unit was disabled.
+        host.set_agh_state('enabled.json',False)
+        result=f.run_tool('recover-restore')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('Start skipped',result.stderr)
+        self.assertFalse(pending.exists())
+        self.assertEqual(host.agh_actions(),[])
+
+    def test_crashed_backup_observes_changed_enablement(self):
+        for service in ('certbot.timer','x-ui','AdGuardHome'):
+            for policy in ('disabled','changed','masked','not-found'):
+                with self.subTest(service=service,policy=policy):
+                    host=self.backup_with_agh()
+                    f=host.fixture
+                    states=f.root/'services.json'
+                    enabled=f.root/'enabled.json'
+                    enabled.write_text(json.dumps({**json.loads(enabled.read_text()),service:policy!='disabled'}))
+                    f.script.write_text(f.script.read_text()+"""
+systemctl() {
+    if [[ $1 == is-enabled && ${!#} == "$UNIT" && -n ${POLICY:-} ]]; then echo "$POLICY"; return 1; fi
+    command systemctl "$@" || return $?
+    if [[ $1 == stop && $2 == "$UNIT" ]]; then kill -KILL "$BASHPID"; fi
+}
+""")
+                    result=f.run_tool('backup',UNIT=service)
+                    self.assertEqual(result.returncode,-signal.SIGKILL,result.stderr)
+                    enabled.write_text(json.dumps({**json.loads(enabled.read_text()),service:False}))
+                    if service=='AdGuardHome' and policy!='disabled':
+                        host.install_override()
+                    result=f.run_tool('recover-restore',UNIT=service,POLICY=policy if policy in ('masked','not-found') else '')
+                    if policy!='disabled':
+                        self.assertIn('Start skipped',result.stderr)
+                    self.assertFalse(f.path('/var/backups/x-ui/.restore-pending').exists())
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertFalse(json.loads(enabled.read_text())[service])
+                    self.assertEqual(json.loads(states.read_text())[service],'active' if policy=='disabled' else 'inactive')
+
+    def test_backup_sigkill_recovers_only_paused_services(self):
+        for service in ('certbot.timer', 'x-ui', 'AdGuardHome'):
+            with self.subTest(service=service):
+                f = self.backup_with_agh().fixture
+                states = f.root / 'services.json'
+                f.script.write_text(f.script.read_text()+"""
+systemctl() {
+    command systemctl "$@" || return $?
+    if [[ $1 == stop && $2 == "${KILL_STOP:-}" ]]; then kill -KILL "$BASHPID"; fi
+}
+""")
+                result = f.run_tool('backup', KILL_STOP=service)
+                self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+                self.assertEqual(json.loads(states.read_text())[service], 'inactive')
+                if service == 'AdGuardHome':
+                    states.write_text(json.dumps({**json.loads(states.read_text()), 'x-ui': 'inactive'}))
+                result = f.run_tool('backup', FAIL_TIMER_OPERATION='start')
+                self.assertNotEqual(result.returncode, 0)
+                result = f.run_tool('backup')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Run the requested command again', result.stderr)
+                self.assertEqual(json.loads(states.read_text())[service], 'active')
+                if service == 'AdGuardHome':
+                    self.assertEqual(json.loads(states.read_text())['x-ui'], 'inactive')
+                self.assertFalse(list(f.path('/var/backups/x-ui').glob('*.tar.gz')))
 
     def test_interrupted_restore_retains_unverified_recovery_materials(self):
         archive = self.backup()
@@ -1687,7 +2261,7 @@ ln() { sandbox_io ln "$@"; }
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('Cannot verify certbot.timer is active', failed.stderr)
         self.assertIn('Changes are blocked', failed.stderr)
-        self.assertTrue(pending.read_text().startswith('rolling-back '))
+        self.assertTrue(pending.read_text().startswith('services '))
         self.assertTrue(ready.is_file())
         self.assertTrue(previous_file.is_file())
         for args in (('list',), ('inspect', archive)):
@@ -1935,6 +2509,40 @@ ln() { sandbox_io ln "$@"; }
                        [row[k] for k in keys])
         return keys, row
 
+    def test_optional_firewall_ownership_survives_reinstall(self):
+        from test_integrated_features import helper
+        from unittest.mock import Mock, patch
+        awg=helper('amneziawg')
+        installer=self.root/'installer.sh'
+        installer.write_text(relocated(INSTALLER,self.root))
+        rules=self.path('/etc/ufw/user.rules')
+        env={**self.env,'INSTALL_AWG':'n','INSTALL_AGH_DOT':'y','REINSTALL_FIXTURE_RULES':'1','SCOPED_EFFECTS':'1'}
+        def run(action):
+            return subprocess.run(['bash','-eu','-c','source "$1"; has_managed_awg_inbound() { return 0; }; '+action,
+                                   'fixture',installer],env=env,capture_output=True,text=True,check=True)
+        native=subprocess.run
+        def firewall(argv,**kwargs):
+            kwargs['env']=env
+            return native(argv,**kwargs)
+        for kind in ('allow','deny','reject','limit','commented','new','mixed'):
+            with self.subTest(kind=kind):
+                self.write('/etc/nginx/stream-dot.d/adguard-dot.conf','# installed')
+                ports=('853/tcp','8443/udp')
+                original='allow 2222/tcp\n'
+                for port in ports:
+                    if kind=='commented': original+=f"allow {port} comment 'local policy'\n"
+                    elif kind=='mixed': original+=f"allow {port} comment '3x-ui-auto-nginx'\nallow {port}\n"
+                    elif kind!='new': original+=f'{kind} {port}\n'
+                rules.write_text(original)
+                run('setup_firewall adguard-dot')
+                with patch.object(awg.subprocess,'run',side_effect=firewall):
+                    awg.configure(Mock(),'example.com')
+                if kind!='new': self.assertEqual(rules.read_text(),original)
+                else: self.assertEqual(rules.read_text().count('3x-ui-auto-nginx'),2)
+                result=run('INSTALL_AGH_DOT=n; clean_previous_install')
+                self.assertEqual(rules.read_text(),original)
+                if kind=='allow': self.assertIn('853/tcp',result.stdout+result.stderr)
+
     def test_amneziawg_backup_restore_preserves_state_and_firewall(self):
         import hashlib
         keys, row = self.seed_amneziawg()
@@ -1947,7 +2555,7 @@ ln() { sandbox_io ln "$@"; }
                 restored = dict(zip(keys,db.execute("SELECT * FROM inbounds WHERE tag='inbound-8443-udp'").fetchone()))
                 self.assertTrue(restored == row,"AWG settings changed during restore")
                 self.assertEqual(db.execute('PRAGMA quick_check').fetchone(),('ok',))
-            self.assertIn(['ufw','allow','8443/udp'],self.commands())
+            self.assertIn(['ufw','allow','8443/udp','comment','3x-ui-auto-nginx'],self.commands())
             self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),digest)
         db_path = self.path('/etc/x-ui/x-ui.db')
         awg_db = db_path.read_bytes()
@@ -1956,6 +2564,7 @@ ln() { sandbox_io ln "$@"; }
         for case, selected, inbound, rule in (
                 ('keep AWG', 'y', row['id'], 'allow 8443/udp'),
                 ('foreign inbound', 'n', row['id'] + 1, 'allow 8443/udp'),
+                ('administrator rule', 'n', row['id'], 'allow 8443/udp'),
                 ('commented rule', 'n', row['id'], "allow 8443/udp comment 'administrator VPN'"),
                 ('mixed rules', 'n', row['id'], "allow 8443/udp\nallow 8443/udp comment 'administrator VPN'")):
             with self.subTest(case=case):
@@ -2172,7 +2781,7 @@ ln() { sandbox_io ln "$@"; }
         self.assertFalse(self.path('/var/www/diagnostics/testfiles/test-512m.bin').exists())
         calls = self.commands()
         self.assertEqual([c for c in calls if c[0] == 'ufw'], [
-            ['ufw', 'status'], ['ufw', 'allow', '80/tcp'], ['ufw', 'allow', '443/tcp'], ['ufw', 'allow', '443/udp'], ['ufw', 'status']])
+            ['ufw','show','added'], ['ufw', 'status'], ['ufw', 'allow', '80/tcp'], ['ufw', 'allow', '443/tcp'], ['ufw', 'allow', '443/udp'], ['ufw', 'status']])
         self.assertEqual([c for c in calls if c[0] == 'sysctl'],
                          [['sysctl','-n',line.split('=',1)[0]] for line in PARAMS] +
                          [['sysctl', '-p', str(self.path('/etc/sysctl.d/99-3x-ui-pro.conf'))]])
@@ -2384,6 +2993,29 @@ ln() { sandbox_io ln "$@"; }
         self.assertEqual(clear.returncode, 0, clear.stderr)
         self.assertEqual(self.run_tool('restore', archive).returncode, 0)
 
+    def test_speedtest_replaces_short_files_atomically_and_sparsely(self):
+        directory = self.path('/var/www/diagnostics/testfiles')
+        test = directory/'test-1g.bin'
+        test.write_bytes(b'partial')
+        script = 'source "$1"; create_diagnostics_testfiles'
+        for fail in (True, False):
+            command = ('truncate() { return 1; }; ' if fail else '') + script
+            result = subprocess.run(['bash','-c',command,'fixture',self.script],env=self.env,capture_output=True)
+            self.assertEqual(result.returncode==0,not fail)
+            if fail:
+                self.assertEqual(test.read_bytes(),b'partial')
+        for label, size in (('15k',15360),('17k',17408),('100m',104857600),('1g',1073741824)):
+            path=directory/f'test-{label}.bin'
+            info=path.stat()
+            self.assertEqual(info.st_size,size)
+            self.assertLess(info.st_blocks*512, size)
+            self.assertEqual(stat.S_IMODE(info.st_mode),0o644)
+            self.assertEqual(info.st_uid,pwd.getpwnam('www-data').pw_uid)
+            with path.open('rb') as f:
+                self.assertEqual(f.read(512), bytes(512))
+                f.seek(-512,2)
+                self.assertEqual(f.read(), bytes(512))
+
     def test_rollback_snapshot_skips_testfiles_and_recreates_them(self):
         archive = self.backup()
         self.write('/etc/x-ui/target-marker', 'previous target')
@@ -2414,7 +3046,7 @@ ln() { sandbox_io ln "$@"; }
     def test_rollback_only_warns_when_testfiles_cannot_be_recreated(self):
         archive = self.backup()
         self.write('/etc/x-ui/target-marker', 'previous target')
-        result = self.run_tool('restore', archive, FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1', FAIL_DD_AFTER_FAULT='1')
+        result = self.run_tool('restore', archive, FAIL_HEALTH_SERVICE='mtr-backend', FAIL_ONCE='1', FAIL_TRUNCATE_AFTER_FAULT='1')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Previous managed state/service states restored and checked', result.stderr)
         self.assertNotIn('Automatic rollback could not be verified', result.stderr)
@@ -2844,7 +3476,8 @@ ln() { sandbox_io ln "$@"; }
                 result=self.run_tool('backup',**failure)
                 self.assertNotEqual(result.returncode,0)
                 self.assertNotIn('Backup completed successfully.',result.stdout)
-                self.assertIn(['systemctl','start','certbot.timer'],self.commands())
+                self.assertEqual(['systemctl','start','certbot.timer'] in self.commands(),
+                                 failure.get('FAIL_TIMER_OPERATION') != 'stop')
                 if failure.get('FAIL_TIMER_OPERATION')!='start':
                     self.assertEqual(json.loads((self.root/'services.json').read_text())['certbot.timer'],'active')
                 else:self.assertIn('Cannot restore certbot.timer',result.stderr)
@@ -2852,13 +3485,19 @@ ln() { sandbox_io ln "$@"; }
 
     def test_restore_pauses_certbot_before_replacement_and_validates_after_activation(self):
         archive=self.backup()
+        # An unchanged renewal file no longer needs a replacement.
+        renewal=self.path('/etc/letsencrypt/renewal/example.com.conf')
+        incoming=renewal.read_bytes()
+        renewal.write_bytes(incoming+b'\n# different target\n')
         (self.root/'commands').write_text('')
         result=self.run_tool('restore',archive)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         calls=self.commands()
         pause=calls.index(['systemctl','stop','certbot.timer'])
         idle=calls.index(['systemctl','is-active','certbot.service'])
-        replacement=next(i for i,c in enumerate(calls) if c[0]=='cp' and c[-1]==str(self.path('/etc/letsencrypt/renewal/example.com.conf')))
+        replacement=next(i for i,c in enumerate(calls) if c[0]=='cp' and
+                         c[-2].endswith('/certbot.next/renewal/'+renewal.name) and Path(c[-1]).parent.parent==renewal.parent)
+        self.assertEqual(renewal.read_bytes(),incoming)
         activation=calls.index(['systemctl','enable','--now','certbot.timer'])
         health=calls.index(['systemctl','is-enabled','--quiet','certbot.timer'],activation)
         self.assertLess(pause,idle);self.assertLess(idle,replacement)
@@ -2917,6 +3556,14 @@ ln() { sandbox_io ln "$@"; }
                 else:
                     self.assertIn('Automatic rollback could not be verified',result.stderr)
                     self.assertTrue(list(f.path('/var/backups/x-ui').glob('.rollback-*')))
+
+    def test_restore_preserves_equivalent_commented_or_blocked_rules(self):
+        archive=self.backup()
+        result=self.run_tool('restore',archive,UFW_ADDED="ufw allow 80/tcp comment 'keep'\nufw deny 443/udp")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertNotIn(['ufw','allow','80/tcp'],self.commands())
+        self.assertNotIn(['ufw','allow','443/udp'],self.commands())
+        self.assertIn(['ufw','allow','443/tcp'],self.commands())
 
     def test_rollback_restores_ufw_rules_without_enabling_inactive_firewall(self):
         for state,failure in (('inactive',False),('active',False),('active',True)):

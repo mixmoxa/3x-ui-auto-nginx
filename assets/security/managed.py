@@ -343,6 +343,17 @@ def verify_apt(os_id, previous_origins):
             raise ValueError(f'{service} timer does not have the expected {hour} schedule: {timers}')
 
 
+def dns_probe(*args):
+    # Either independent name must resolve using the actual interface.
+    for name in ('debian.org', 'cloudflare.com'):
+        try:
+            command(*args, name)
+            return
+        except (ValueError, subprocess.TimeoutExpired):
+            if name == 'cloudflare.com':
+                raise
+
+
 def verify_dns():
     mode = command('busctl', 'get-property', 'org.freedesktop.resolve1',
                    '/org/freedesktop/resolve1', 'org.freedesktop.resolve1.Manager', 'DNSOverTLS')
@@ -354,16 +365,15 @@ def verify_dns():
     command('resolvectl', 'flush-caches')
     # Check resolver functionality without removing provider/VPN DNS policy.
     # Strict TLS applies to global servers, not necessarily to link-routed queries.
-    command('resolvectl', 'query', '--cache=no', 'cloudflare.com')
-    command('resolvectl', 'query', '--cache=no', 'debian.org')
-    command('getent', 'ahosts', 'debian.org')
+    dns_probe('resolvectl', 'query', '--cache=no')
+    dns_probe('getent', 'ahosts')
 
 
 def prepare_dns(root=Path('/'), state=None):
     # Capture DNS and service state BEFORE package maintainer scripts can change it.
     try:
         preflight(root, files=FILES[-1:], services=SERVICES[-1:])
-        command('getent', 'ahosts', 'debian.org')
+        dns_probe('getent', 'ahosts')
         txn = Transaction(root, services=('systemd-resolved.service',), files=FILES[-1:])
     except Exception as error:
         return {'status':'failed_unchanged', 'dot':'not_configured', 'warnings':[str(error)]}
@@ -387,7 +397,7 @@ def prepare_dns(root=Path('/'), state=None):
         status='failed_rolled_back'; rollback_error=''
         try:
             txn.rollback()
-            command('getent','ahosts','debian.org')
+            dns_probe('getent', 'ahosts')
         except Exception as failure:
             status='failed_unverified'; rollback_error='; rollback error: '+str(failure)
         return {'status':status, 'dot':status, 'warnings':['DNS preparation failed during '+stage+': '+str(error)+'; rollback='+status+rollback_error, 'Package installation is not rolled back; original DNS/service state was restored only if verified.']}
@@ -406,7 +416,7 @@ def rollback_dns_checkpoint(state, root=Path('/')):
             raise ValueError('Prepared DNS no longer has canonical project ownership')
         txn=Transaction.load_dns(state,root)
         txn.rollback()
-        command('getent','ahosts','debian.org')
+        dns_probe('getent', 'ahosts')
         return {'status':'failed_rolled_back','warnings':['Original DNS and resolver state restored; package changes remain.']}
     except Exception as error:
         return {'status':'failed_unverified','warnings':['Original DNS rollback not verified: '+str(error)]}
@@ -513,7 +523,9 @@ def ufw_ssh_ports(root):
         fields = line.split()
         address, port = fields[3].rsplit(':', 1)
         pids = {int(p) for p in re.findall(r'pid=(\d+)', line)}
-        if int(port) in ports or pids & owners:
+        # PID 1 owns unrelated systemd sockets too. Only the dedicated
+        # sshd main process makes an undeclared port a configuration conflict.
+        if int(port) in ports or pids & (owners - {1}):
             if (address not in ('0.0.0.0', '*', '[::]', '::') or int(port) not in ports
                     or not pids or not pids <= owners):
                 raise ValueError('SSH configuration/listener ownership mismatch')

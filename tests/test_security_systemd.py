@@ -20,6 +20,13 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 
+def install_cached_ufw():
+    if not Path('/usr/sbin/ufw').exists():
+        packages = list(Path('/opt/xui-ci/apt').glob('ufw_*.deb'))
+        assert len(packages) == 1, 'Expected one cached UFW package in /opt/xui-ci/apt'
+        subprocess.run(['dpkg', '-i', str(packages[0])], check=True, timeout=45)
+
+
 def nginx_first_install_ipv4():
     """Actual APT postinst + first systemd start, only in the disposable VM."""
     from test_installer_compatibility import complete_function
@@ -28,6 +35,9 @@ def nginx_first_install_ipv4():
     cache=Path('/opt/xui-ci/nginx')
     assert (cache/'Packages').is_file(),'Official nginx APT cache missing'
     assert not Path('/usr/sbin/policy-rc.d').exists(),'APT service activation must be real'
+    # The second boot imports only the APT policy from the first guest.
+    # UFW normally comes from prepare_base_os, before install_packages.
+    install_cached_ufw()
     with tempfile.TemporaryDirectory(prefix='nginx-first-') as directory:
         root=Path(directory);sources=root/'sources.list';config=root/'apt.conf'
         sources.write_text(f'deb [trusted=yes] file:{cache} ./\n')
@@ -40,7 +50,7 @@ def nginx_first_install_ipv4():
         script='\n'.join(complete_function(name) for name in
             ('apt_system','install_packages','ipv6_available','prepare_acme_webroot','setup_acme_http'))
         subprocess.run(['bash','-eu','-c','msg_err() { echo "$*" >&2; };\n'+script+
-            '\ninstall_packages && setup_acme_http'],env=env,check=True,timeout=150)
+            '\napt_system -o APT::Update::Error-Mode=any update && install_packages && setup_acme_http'],env=env,check=True,timeout=150)
         subprocess.run(['dpkg-query','-W','nginx','nginx-common','nginx-full'],check=True,timeout=10)
         subprocess.run(['nginx','-t'],check=True,timeout=10)
         subprocess.run(['systemctl','is-active','--quiet','nginx'],check=True,timeout=10)
@@ -133,7 +143,7 @@ configure_adguard_dot
         from test_installer_compatibility import complete_function, http_name_certificate
         from test_personal_xhttp import FIXTURE, render
 
-        cases = ('installed', 'no-dot', 'foreign-file', 'missing-rule', 'dangling-link', 'other-layout')
+        cases = ('installed', 'no-dot', 'foreign-file', 'missing-rule', 'dangling-link', 'other-layout', 'commented', 'plain')
         for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory(prefix='dot-reinstall-') as directory:
                 root = Path(directory)
@@ -141,11 +151,12 @@ configure_adguard_dot
                 for name in ('sites-enabled', 'sites-available', 'stream-enabled', 'stream-sni.d', 'stream-upstreams.d'):
                     (nginx/name).mkdir(parents=True)
                 (root/'modules').symlink_to('/usr/lib/nginx/modules', target_is_directory=True)
-                live = root/'etc/letsencrypt/live'/FIXTURE['domain']
-                live.mkdir(parents=True)
-                http_name_certificate(live)
-                (live/'cert.pem').rename(live/'fullchain.pem')
-                (live/'key.pem').rename(live/'privkey.pem')
+                for role in ('domain','reality_domain'):
+                    live = root/'etc/letsencrypt/live'/FIXTURE[role]
+                    live.mkdir(parents=True)
+                    http_name_certificate(live)
+                    (live/'cert.pem').rename(live/'fullchain.pem')
+                    (live/'key.pem').rename(live/'privkey.pem')
 
                 installed = case != 'no-dot'
                 dot_dir = nginx/'stream-dot.d'
@@ -160,6 +171,7 @@ configure_adguard_dot
                 dot_include = f'include {dot_dir}/*.conf;'
                 original = (f'load_module modules/ngx_stream_module.so;\nworker_rlimit_nofile 16384;\n'
                             f'pid {root}/nginx.pid;\nerror_log stderr;\nevents {{}}\n'
+                            f'http {{ include {nginx}/sites-enabled/*; }}\n'
                             f'stream {{ {router_include} }}\n\n')
                 expanded = original.replace(f'{router_include} }}', f'{router_include} {dot_include} }}')
                 if case == 'other-layout':
@@ -173,19 +185,27 @@ configure_adguard_dot
                 stage = root/'stage'
                 stage.mkdir()
                 source = '\n'.join(relocate(complete_function(name), root) for name in (
-                    'render_adguard_dot', 'configure_adguard_dot', 'clean_previous_install', 'configure_nginx'))
+                    'render_adguard_dot', 'configure_adguard_dot', 'clean_previous_install',
+                    'prepare_acme_webroot', 'setup_acme_http', 'configure_nginx'))
                 stubs = '''
 systemctl() { :; }
 msg_err() { printf '%s\n' "$*" >&2; }
+msg_warn() { printf '%s\n' "$*" >&2; }
 ipv6_available() { return 1; }
 agh_config() { AGH_DNS_PORT=15453; }
 nginx() { /usr/sbin/nginx -e stderr -p "$ROOT/" -c "$ROOT/etc/nginx/nginx.conf" "$@"; }
 ufw() {
+    if [[ $* == 'show added' ]]; then
+        if [[ $CASE == commented ]]; then echo "ufw allow 853/tcp comment 'keep'"
+        elif [[ $CASE == plain ]]; then echo 'ufw allow 853/tcp'
+        elif [[ -f "$ROOT/ufw-853" ]]; then echo "ufw allow 853/tcp comment '3x-ui-auto-nginx'"; fi
+        return 0
+    fi
     printf '%s\n' "$*" >> "$ROOT/ufw-calls"
-    [[ "$*" == 'delete allow 853/tcp' && -f "$ROOT/ufw-853" ]] && rm "$ROOT/ufw-853"
+    [[ "$*" == 'delete allow 853/tcp comment 3x-ui-auto-nginx' && -f "$ROOT/ufw-853" ]] && rm "$ROOT/ufw-853"
 }
 '''
-                env = {**os.environ, **FIXTURE, 'ROOT': str(root), 'AGH_TEMP': str(stage)}
+                env = {**os.environ, **FIXTURE, 'ROOT': str(root), 'CASE':case, 'AGH_TEMP': str(stage)}
 
                 def run(command):
                     return subprocess.run(['bash', '-eu', '-c', source + stubs + command], env=env,
@@ -207,7 +227,7 @@ ufw() {
                 cleaned_info = config.stat()
 
                 if case != 'other-layout':
-                    rebuilt = run('configure_nginx')
+                    rebuilt = run('setup_acme_http && configure_nginx')
                     self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
                     self.assertEqual(config.read_bytes().count(b'stream {'), 1)
                 self.assertEqual(cleaned_bytes, (expanded if case == 'other-layout' else original).encode())
@@ -217,8 +237,8 @@ ufw() {
                 self.assertEqual(dot_dir.exists(), case == 'foreign-file')
                 if case == 'foreign-file':
                     self.assertEqual(foreign.read_bytes(), b'# local configuration\n')
-                self.assertEqual(calls.read_text().splitlines(), ['delete allow 853/tcp'] if installed else [])
-                self.assertEqual(rule.exists(), case == 'no-dot')
+                self.assertEqual(calls.read_text().splitlines(), ['delete allow 853/tcp comment 3x-ui-auto-nginx'] if installed and case not in ('missing-rule','commented','plain') else [])
+                self.assertEqual(rule.exists(), case in ('no-dot','commented','plain'))
                 if case == 'installed':
                     enabled = run('configure_adguard_dot && nginx -t')
                     self.assertEqual(enabled.returncode, 0, enabled.stderr)
@@ -328,17 +348,13 @@ apt_system() {
         import sqlite3
         run=lambda *a: subprocess.check_output(a,text=True,stderr=subprocess.STDOUT,timeout=45)
         source=(Path(__file__).resolve().parents[1]/'assets/backup/x-ui-backup.sh').read_text()
-        # Reuse the existing offline UFW package; do not depend on another test installing it.
-        if not Path('/usr/sbin/ufw').exists():
-            packages=list(Path('/opt/xui-ci/apt').glob('ufw_*.deb'))
-            self.assertEqual(len(packages),1)
-            run('dpkg','-i',str(packages[0]))
+        install_cached_ufw()
         with tempfile.TemporaryDirectory(prefix='rollback-os-') as directory:
             root=Path(directory);db=root/'x-ui.db'
             with sqlite3.connect(db) as conn:conn.execute('CREATE TABLE inbounds (protocol,tag,port,enable,listen)')
             code='set -Eeuo pipefail; die() { echo "$*" >&2; exit 1; }; warn() { echo "$*" >&2; };\n'
             for name in ('restore_snapshot_digest','restore_effect_digest','arm_restore_effect',
-                         'snapshot_restore_firewall','restore_firewall','recover_restore_firewall',
+                         'snapshot_restore_firewall','restore_allow','restore_dot_firewall','restore_firewall','recover_restore_firewall',
                          'snapshot_restore_sysctl','recover_restore_sysctl'):
                 code+=function(name,source)+'\n'
             def apply(command,rollback):
@@ -352,13 +368,15 @@ apt_system() {
             unrelated=run('sysctl','-n','net.ipv4.tcp_sack').strip()
             try:
                 run('ufw','allow','2222/tcp');run('ufw','allow','9000/udp')
+                run('ufw','allow','853/tcp','comment','keep-operator-policy')
                 for active in (False,True):
                     run('ufw','--force','enable') if active else run('ufw','disable')
                     before={str(p):p.read_bytes() for p in Path('/etc/ufw').rglob('*') if p.is_file()}
                     metadata={p:(p.stat().st_uid,p.stat().st_gid,p.stat().st_mode) for p in files}
                     rollback=root/('active' if active else 'inactive');rollback.mkdir(mode=0o700)
-                    result=apply('restore_firewall',rollback)
+                    result=apply('restore_firewall; rules=$(ufw show added); restore_dot_firewall',rollback)
                     self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertIn('keep-operator-policy',run('ufw','show','added'))
                     changed={str(p) for p in Path('/etc/ufw').rglob('*') if p.is_file() and before.get(str(p))!=p.read_bytes()}
                     self.assertEqual(changed,{str(p) for p in files},'UFW allow changed unexpected persistent files')
                     if active:
@@ -373,6 +391,40 @@ apt_system() {
                             run(tool,'-C',chain,'-p','tcp','--dport','2222','-j','ACCEPT')
                             missing=subprocess.run([tool,'-C',chain,'-p','tcp','--dport','443','-j','ACCEPT'],capture_output=True,timeout=10)
                             self.assertNotEqual(missing.returncode,0)
+                # Actual UFW rule lifecycle in both families. Relocate only
+                # the installer files, keeping UFW and the SSH policy live.
+                from certificate_fixtures import relocate
+                from test_integrated_features import helper
+                from unittest.mock import Mock
+                awg=helper('amneziawg')
+                install=relocate(function('setup_firewall'),root)
+                cleanup=relocate(function('clean_previous_install'),root)
+                preamble='msg_warn() { echo "$*" >&2; }; has_managed_awg_inbound() { return 0; };\n'
+                dot=root/'etc/nginx/stream-dot.d/adguard-dot.conf'
+                ports=('853/tcp','8443/udp')
+                run('ufw','delete','allow','853/tcp')
+                for active in (False,True):
+                    run('ufw','--force','enable') if active else run('ufw','disable')
+                    for policy in ('new','allow','deny','reject','limit'):
+                        if policy!='new':
+                            for port in ports:
+                                run('ufw',policy,port)
+                        before=[path.read_bytes() for path in files]
+                        dot.parent.mkdir(parents=True,exist_ok=True)
+                        dot.write_text('# managed DoT')
+                        run('bash','-eu','-c',preamble+install+'\nINSTALL_AGH_DOT=y; setup_firewall adguard-dot')
+                        awg.configure(Mock(),'panel.example')
+                        if policy=='new':
+                            self.assertEqual(run('ufw','show','added').count("comment '3x-ui-auto-nginx'"),2)
+                        run('bash','-eu','-c',preamble+cleanup+'\nINSTALL_AWG=n; clean_previous_install')
+                        if policy!='new':
+                            self.assertTrue(before==[p.read_bytes() for p in files], 'Existing UFW policy changed: '+policy)
+                            for port in ports:
+                                run('ufw','delete',policy,port)
+                        else:
+                            self.assertNotIn('3x-ui-auto-nginx',run('ufw','show','added'))
+                        self.assertIn('ufw allow 2222/tcp',run('ufw','show','added'))
+                        self.assertEqual(run('ufw','status').startswith('Status: active'),active)
                 rollback=root/'sysctl';rollback.mkdir(mode=0o700)
                 (root/'incoming.conf').write_text(key+'='+('0' if original=='1' else '1')+'\n')
                 result=apply('snapshot_restore_sysctl; sysctl -p "$SYSCTL_FILE"; recover_restore_sysctl',rollback)
@@ -398,11 +450,15 @@ apt_system() {
             units={name:prefix+'-'+str(i)+('.timer' if name=='certbot.timer' else '.service') for i,name in enumerate(names)}
             paths={name:Path('/run/systemd/system')/unit for name,unit in units.items()}
             timer_service=paths['certbot.timer'].with_suffix('.service')
+            unit=units['AdGuardHome']
+            drop=paths['AdGuardHome'].with_suffix('.service.d')/'local.conf'
             def cleanup():
                 for unit in (*units.values(),timer_service.name):
                     subprocess.run(['systemctl','stop',unit],check=False,capture_output=True)
                     subprocess.run(['systemctl','disable',unit],check=False,capture_output=True)
                     subprocess.run(['systemctl','reset-failed',unit],check=False,capture_output=True)
+                drop.unlink(missing_ok=True)
+                if drop.parent.exists(): drop.parent.rmdir()
                 for path in (*paths.values(),timer_service):path.unlink(missing_ok=True)
                 run('systemctl','daemon-reload')
             self.addCleanup(cleanup)
@@ -427,6 +483,73 @@ apt_system() {
             result=apply('prepare_stopped_adguard_service')
             self.assertEqual(result.returncode,0,result.stderr)
             run('systemd-analyze','verify',str(paths['AdGuardHome']))
+            def check_command(executable, accepted):
+                actual=run('systemctl','show',unit,'-p','ExecStart','--value')
+                self.assertTrue('path='+str(executable)+' ;' in actual)
+                result=apply('agh_unit')
+                self.assertEqual(result.returncode==0,accepted)
+                self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+            native=agh/'AdGuardHome'
+            check_command(native, True)
+            drop.parent.mkdir()
+            harmless='[Service]\nWorkingDirectory=/tmp\n'
+            drop.write_text(harmless)
+            run('systemctl','daemon-reload')
+            check_command(native, True)
+            drop.write_text('[Service]\nExecStart =\nExecStart = /bin/sleep 600\n')
+            run('systemctl','daemon-reload')
+            check_command('/bin/sleep', False)
+            # This guest boots without a NIC. Keep only the temporary sleep
+            # process independent of the boot job for network-online.target.
+            original=paths['AdGuardHome'].read_text()
+            if 'network-online.target' in run('systemctl','list-jobs','--no-legend'):
+                print('AGH fixture: network-online.target pending in offline VM',flush=True)
+            paths['AdGuardHome'].write_text(original.replace(' network-online.target',''))
+            run('systemctl','daemon-reload')
+            # The old service was stopped for a snapshot. Real systemd now
+            # has a different command ready to start under the same name.
+            from test_adguard_backup import adguard_metadata, adguard_yaml
+            (agh/'managed.json').write_text(json.dumps(adguard_metadata()))
+            (agh/'AdGuardHome.yaml').write_text(adguard_yaml(False))
+            installed=root/'managed-adguard.sh'
+            installed.write_text('exit 77\n')
+            backup=root/'backup.sh'
+            backup.write_text(source.replace('/etc/systemd/system/AdGuardHome.service',str(paths['AdGuardHome']))
+                              .replace('/opt/AdGuardHome',str(agh))
+                              .replace('/usr/local/lib/3x-ui-pro/managed-adguard.sh',str(installed)))
+            check_command('/bin/sleep',False)
+            def refuse_return():
+                refused=apply(f'source {backup}; ROLLBACK_DIR={root}; RESTORE_SERVICES=(AdGuardHome); '
+                              'OLD_ACTIVE[AdGuardHome]=active; OLD_ENABLED[AdGuardHome]=0; recover_restore_target services')
+                self.assertNotEqual(refused.returncode,0)
+                self.assertIn('ExecStart',refused.stderr)
+                self.assertNotIn('/bin/sleep',refused.stderr)
+            refuse_return()
+            self.assertEqual(run('systemctl','show',unit,'-p','ActiveState','--value').strip(),'inactive')
+            print('REAL Restore services: loaded AGH override left inactive: PASS',flush=True)
+            run('systemctl','start',unit)
+            run('systemctl','is-active','--quiet',unit)
+            check_command('/bin/sleep', False)
+            def actual_service():
+                return run('systemctl','show',unit,'-p','MainPID','-p','ActiveState','-p','UnitFileState')
+            before=actual_service()
+            self.assertIn('ActiveState=active',before)
+            self.assertIn('UnitFileState=disabled',before)
+            refuse_return()
+            self.assertEqual(actual_service(),before)
+            # The active unit stays loaded while only the on-disk file changes.
+            drop.write_text(harmless)
+            check_command('/bin/sleep', False)
+            refuse_return()
+            self.assertEqual(actual_service(),before)
+            print('REAL Restore services: active foreign AGH refused, PID and policy preserved: PASS',flush=True)
+            self.assertTrue('path=/bin/sleep ;' in run('systemctl','show',unit,'-p','ExecStart','--value'))
+            run('systemctl','stop',unit)
+            drop.unlink()
+            paths['AdGuardHome'].write_text(original)
+            run('systemctl','daemon-reload')
+            check_command(native, True)
+            print('REAL AGH ExecStart base, harmless drop-in, spaced override, stale manager: PASS',flush=True)
             cases=[{'x-ui':('inactive',True),'nginx':('inactive',False),'mtr-backend':('active',False),
                     'certbot.timer':('inactive',False),'AdGuardHome':('inactive',False)},
                    {name:('failed' if name=='x-ui' else 'inactive' if name=='AdGuardHome' else 'active',True) for name in names},

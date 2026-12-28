@@ -2,6 +2,7 @@
 import base64
 import copy
 import hashlib
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
@@ -22,7 +23,7 @@ from unittest.mock import patch
 
 from certificate_fixtures import function
 from test_personal_xhttp import ROOT, MAIN, SHARED, cover_rate_snippets, render, seed
-from test_integrated_features import helper
+from test_integrated_features import domain_checks, helper
 from release_contract import baseline
 
 SOURCE = 'b'*40
@@ -286,6 +287,8 @@ class DomainFixture:
                 if fixture.fault and not fixture.fault_used and (fixture.fault == key or fixture.fault == self.stage):
                     fixture.fault_used = True
                     raise subprocess.CalledProcessError(1,args)
+                if args == ['bash',self.checks,'amneziawg']:
+                    return super().run(*args, **kwargs)
                 if args[:2] == ['bash', '-c'] and args[3] == 'sandbox':
                     args[4] = ROOT/'assets/backup/x-ui-backup.sh'
                     return super().run(*args)
@@ -325,6 +328,8 @@ class DomainFixture:
                 raise AssertionError('Unexpected fixture command')
             def check(self, action, *args):
                 fixture.calls.append((self.stage,[action,*args]))
+                if action == 'amneziawg' and self.checks != 'fixture-checks':
+                    return super().check(action, *args)
                 if fixture.fault == self.stage and not fixture.fault_used:
                     fixture.fault_used=True
                     raise subprocess.CalledProcessError(1,[action])
@@ -379,6 +384,184 @@ class Domains(unittest.TestCase):
                 self.assertEqual(f.state(),before)
                 self.assertFalse(any(args[:3]==['bash','fixture-backup','backup'] or args[0]=='certbot' for _,args in f.calls))
                 self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
+    def test_subscription_switches_and_hwid_safe_selection(self):
+        f=self.fixture(optional=True)
+        op=f.operation
+        op.https_checks=f.module.Operation.https_checks.__get__(op)
+        with op.connection(False) as db:
+            db.execute('ALTER TABLE clients ADD COLUMN limit_hwid INTEGER DEFAULT 0')
+            db.execute('UPDATE clients SET limit_hwid=1')
+            db.execute("INSERT INTO clients(id,sub_id,enable) VALUES(78,'eligible',1)")
+            db.execute('INSERT INTO client_inbounds SELECT 78,inbound_id,flow_override FROM client_inbounds WHERE client_id=77')
+        calls=[]
+        def request(name,path,cert,**kwargs):
+            if path.startswith(('/subscription/','/jsonsub/')):
+                calls.append(path)
+                self.assertNotIn('fixture-sub',path)
+                if 'eligible' not in path:
+                    if kwargs['headers']['User-Agent']=='mihomo' and '?' not in path:
+                        return 200,('proxy-providers:\n  url: https://'+name+path+'?provider=1\n').encode()
+                    return 404,b''
+                if path.startswith('/jsonsub/'): return 200,b'[{"outbounds":[{}]}]'
+                if kwargs['headers']['User-Agent']=='mihomo':return 200,f'proxy-providers: https://{name}/'.encode()
+                return 200,b'vless://fixture'
+            return 200,b'page'
+        op.request=request
+        for enabled,json_enabled,mode in ((False,True,'off'),(False,False,'off'),(True,False,'raw'),
+                                          (True,True,'both'),(True,True,'limited'),(True,True,'empty')):
+            with self.subTest(mode=mode,json_enabled=json_enabled):
+                with op.connection(False) as db:
+                    for key,value in (('subEnable',enabled),('subJsonEnable',json_enabled)):
+                        db.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',(key,str(value).lower()))
+                    if mode=='limited':db.execute('UPDATE clients SET limit_hwid=2')
+                    if mode=='empty':db.execute('DELETE FROM clients')
+                calls.clear()
+                run=op.run
+                def listeners(*args,**kwargs):
+                    if args[0]=='ss': return b'LISTEN 0 128 127.0.0.1:10002 *:* pid=54321\n'
+                    return run(*args,**kwargs)
+                with patch.object(op,'run',side_effect=listeners):
+                    if not enabled:
+                        op.https_checks(op.discover())
+                    else:
+                        with self.assertRaisesRegex(f.module.Refusal,'listeners'):
+                            op.https_checks(op.discover())
+                op.https_checks(op.discover())
+                self.assertEqual(bool(calls),enabled)
+                self.assertEqual(any(p.startswith('/jsonsub/') for p in calls),enabled and json_enabled)
+                if mode in ('raw','both'): self.assertIn('/subscription/eligible',calls)
+        op.request=lambda *a,**kw:(502,b'')
+        with self.assertRaises(f.module.Refusal): op.https_checks(op.discover())
+
+    def test_native_subscription_defaults_exclusions_and_broken_route(self):
+        f=self.fixture(optional=True)
+        op=f.operation
+        calls=[]
+        def request(name,path,cert,**kwargs):
+            if path.startswith(('/subscription/', '/jsonsub/')):
+                calls.append(path)
+                if kwargs['headers']['User-Agent']=='mihomo' and '?' not in path:
+                    return 200,('proxy-providers:\n  url: https://'+name+path+'?provider=1\n').encode()
+                if 'eligible' not in path and 'rawonly' not in path: return 404,b''
+                if broken: return 502,b''
+                return (200,b'[{"outbounds":[{}]}]') if path.startswith('/jsonsub/') else (200,b'vless://fixture')
+            return 200,b'page'
+        op.request=request
+        broken=False
+        def check():
+            calls.clear()
+            f.module.Operation.https_checks(op,op.discover())
+            return any(p.startswith('/subscription/') for p in calls),any(p.startswith('/jsonsub/') for p in calls)
+        with op.connection(False) as db:
+            db.execute('ALTER TABLE clients ADD COLUMN expiry_time INTEGER')
+            db.execute('ALTER TABLE clients ADD COLUMN limit_hwid INTEGER DEFAULT 0')
+            if 'exclude_from_sub' not in [v[1] for v in db.execute('pragma table_info(inbounds)')]:
+                db.execute('ALTER TABLE inbounds ADD COLUMN exclude_from_sub INTEGER DEFAULT 0')
+            db.execute("UPDATE inbounds SET exclude_from_sub=1 WHERE id IN (SELECT inbound_id FROM client_inbounds)")
+            for cid,label,enabled,expiry,limit,iid in ((78,'expired',1,1,0,98),(79,'disabled',0,0,0,98),
+                    (80,'hwid',1,0,3,98),(81,'rawonly',1,0,0,100),(82,'eligible',1,0,0,98)):
+                db.execute('INSERT INTO clients(id,sub_id,enable,expiry_time,limit_hwid) VALUES(?,?,?,?,?)',
+                           (cid,label,enabled,expiry,limit))
+                db.execute('INSERT INTO client_inbounds VALUES(?,?,?)',(cid,iid,''))
+        yes=('1','t','T','TRUE','true','True')
+        no=('0','f','F','FALSE','false','False')
+        for sub, js, expected in ([(None,None,(True,False)),('','',(True,False))]+
+                [(value,value,(True,True)) for value in yes]+[(value,'1',(False,False)) for value in no]+
+                [('1',value,(True,False)) for value in no]):
+            with self.subTest(sub=sub,js=js):
+                with op.connection(False) as db:
+                    db.execute("DELETE FROM settings WHERE key IN ('subEnable','subJsonEnable')")
+                    if sub is not None:
+                        db.executemany('INSERT INTO settings(key,value) VALUES(?,?)',[('subEnable',sub),('subJsonEnable',js)])
+                self.assertEqual(check(),expected)
+                if expected[0]: self.assertIn('/subscription/rawonly',calls)
+                if expected[1]: self.assertIn('/jsonsub/eligible',calls)
+        broken=True
+        with self.assertRaisesRegex(f.module.Refusal,'RAW'):check()
+        broken=False
+        with op.connection(False) as db:
+            db.execute('UPDATE clients SET enable=0 WHERE id>=81')
+        self.assertEqual(check(),(True,False))
+        self.assertFalse(any(any(v in p for v in ('fixture-sub','hwid','expired','disabled')) for p in calls))
+
+    def test_awg_enabled_and_disabled_in_all_domain_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dispatcher = domain_checks(directory).read_text()
+        for panel,reality in (('new.example',None),(None,'other.example'),('new.example','other.example')):
+            for enabled in (0,1):
+                for foreign in (False,True):
+                    with self.subTest(panel=panel,reality=reality,enabled=enabled,foreign=foreign), \
+                            ExitStack() as stack:
+                        f=self.fixture(optional=True)
+                        op=f.operation
+                        with op.connection(False) as db:
+                            db.execute("UPDATE inbounds SET enable=?,tag='inbound-8443-udp',settings=? WHERE id=100",
+                                       (enabled,json.dumps({'server':{'fixture':'keep'}})))
+                            db.execute("INSERT INTO client_inbounds VALUES(77,100,'keep')")
+                        # Pass the socket to exactly one real process. The parent
+                        # must close its copy before the production ss/PID check.
+                        executable=f.p('/usr/local/x-ui/x-ui')
+                        shutil.copy2('/bin/cat',executable)
+                        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as listener:
+                            if enabled or foreign:
+                                listener.bind(('0.0.0.0',8443))
+                            fd=listener.fileno()
+                            process=stack.enter_context(subprocess.Popen([executable], stdin=subprocess.PIPE,
+                                pass_fds=(fd,) if enabled and not foreign else ()))
+                            if foreign:
+                                other=stack.enter_context(subprocess.Popen(['/bin/cat'],stdin=subprocess.PIPE,pass_fds=(fd,)))
+                                socket_fd=Path(f'/proc/{other.pid}/fd/{fd}')
+                                original=socket_fd.readlink()
+                        f.write('/tools/systemctl',f'''#!/bin/sh
+case "$*" in
+    'is-active --quiet x-ui') kill -0 {process.pid} ;;
+    'show x-ui -p MainPID --value') echo {process.pid} ;;
+    *) exit 1 ;;
+esac
+''',0o755)
+                        op.checks=str(f.p('/tools/checks.sh'))
+                        f.write('/tools/checks.sh',dispatcher.replace('export PATH=',f'export PATH={f.root}/tools:')
+                                .replace('/usr/local/x-ui',str(executable.parent)).replace('/etc/',str(f.root)+'/etc/'),0o600)
+                        before=f.state()
+                        if enabled and foreign:
+                            def files():
+                                return {p:p.readlink() if p.is_symlink() else p.read_bytes()
+                                        for p in f.root.rglob('*') if p.is_symlink() or p.is_file()}
+                            saved=files()
+                            with self.assertRaisesRegex(f.module.Refusal,'Managed amneziawg check failed'):
+                                f.change(panel,reality)
+                            self.assertEqual(op.stage,'checking original stack')
+                            self.assertTrue(f.state()==before)
+                            self.assertTrue(files()==saved,'Owner refusal changed the installation')
+                        else:
+                            f.change(panel,reality)
+                        self.assertEqual(any(args==['bash',op.checks,'amneziawg'] for _,args in f.calls),bool(enabled))
+                        if foreign:
+                            self.assertIsNone(other.poll())
+                            self.assertEqual(socket_fd.readlink(),original)
+                        context=op.discover()
+                        self.assertEqual(context['inbound_roles']['amneziawg'],100)
+                        row=context['rows'][100]
+                        self.assertEqual(row['enable'],enabled)
+                        self.assertEqual(row['share_addr'],f.panel if enabled and foreign else panel or f.panel)
+                        self.assertEqual(json.loads(row['settings'])['server']['fixture'],'keep')
+                        for table in ('client_inbounds','clients'):
+                            self.assertTrue(f.state()[table]==before[table])
+
+    def test_disabled_awg_keeps_identity_and_skips_runtime_check(self):
+        f=self.fixture(optional=True)
+        with f.operation.connection(False) as db:
+            db.execute('UPDATE inbounds SET enable=0 WHERE id=100')
+        check=f.operation.check
+        def verify(name,*args):
+            self.assertNotEqual(name,'amneziawg')
+            return check(name,*args)
+        f.operation.check=verify
+        f.change('new.example')
+        current=f.operation.discover()
+        self.assertEqual(current['rows'][100]['enable'],0)
+        self.assertEqual(current['rows'][100]['share_addr'],'new.example')
 
     def test_change_domains_checks_only_enabled_vision_endpoint(self):
         f = self.fixture(optional=True)
@@ -1277,13 +1460,23 @@ class Domains(unittest.TestCase):
                 route=f.p('/etc/nginx/snippets/x-ui-auto-optional/xhttp-cdn.conf')
                 if foreign=='before-preflight':route.write_text('# foreign route; preserve\n')
                 html=f.root/'var/www/html'
-                for name in ('cover-panel','cover-reality','cover-vision','other'):(html/name).mkdir(parents=True,exist_ok=True)
-                script='systemctl() { :; }; msg_err() { :; };\n'
+                from test_cover_sites import helper as covers
+                cover=covers()
+                stage=f.root/'cover-prepared'
+                state=f.root/'etc/x-ui/cover-sites.json'
+                roles=['panel','reality','vision']
+                cover.prepare(stage,state,roles)
+                cover.publish(stage,html,state,roles)
+                (html/'other').mkdir()
+                (f.root/'cover-source').symlink_to(ROOT/'assets/cover-sites',target_is_directory=True)
+                script='systemctl() { if [[ $1 == is-active && $2 == x-ui ]]; then echo inactive; else return 1; fi; }; msg_err() { :; };\n'
+                script+='PANEL_STAGE='+str(f.root)+'\n'
+                script+='python3() { if [[ $1 == -I ]]; then command python3 "$@" --state '+str(state)+' --web '+str(html)+'; else command python3 "$@"; fi; }\n'
                 script+='\n'.join(relocated(function(name),f.root) for name in (
-                    'preflight_xhttp_cdn','preflight_cover_sites','has_managed_awg_inbound','clean_previous_install'))
+                    'preflight_xhttp_cdn','prepare_awg_reinstall','has_managed_awg_inbound','manage_cover_sites','cleanup_adguard','clean_previous_install'))
                 script+='\nINSTALL_XHTTP_CDN=n; preflight_xhttp_cdn; '
                 if foreign=='after-preflight':script+="printf '# changed route; preserve\\n' > "+str(route)+'; '
-                script+='clean_previous_install'
+                script+='manage_cover_sites check --from-saved && prepare_awg_reinstall && cleanup_adguard clean-sites && clean_previous_install'
                 result=subprocess.run(['bash','-eu','-c',script],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0 if foreign=='none' else 1,result.stderr)
                 self.assertEqual(route.exists(),foreign!='none')

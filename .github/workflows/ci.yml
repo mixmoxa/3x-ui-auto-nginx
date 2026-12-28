@@ -63,7 +63,7 @@ jobs:
       - name: Install regression dependencies
         run: |
           . tests/ci_retry.sh
-          ci_retry ci_apt_install ci_host_apt shellcheck python3-configobj python3-cryptography python3-yaml nginx libnginx-mod-stream sqlite3 openssl curl
+          ci_retry ci_apt_install ci_host_apt shellcheck python3-configobj python3-cryptography apache2-utils python3-yaml nginx libnginx-mod-stream sqlite3 openssl curl
       - name: All tracked shell scripts (syntax and ShellCheck errors)
         run: |
           mapfile -d '' -t scripts < <(git ls-files -z -- '*.sh')
@@ -111,7 +111,7 @@ jobs:
       - name: Install test dependencies
         run: |
           . tests/ci_retry.sh
-          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography python3-yaml python3-aioquic tar gzip iproute2 qemu-user
+          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography apache2-utils python3-yaml python3-aioquic tar gzip iproute2 qemu-user
       - name: Transport, security and real Xray integration (parallel)
         env:
           NGINX_BIN: /usr/sbin/nginx

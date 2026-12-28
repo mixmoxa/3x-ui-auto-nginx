@@ -155,22 +155,41 @@ PY
     mapfile -t fields <<< "$values"
     AGH_WEB_PORT=${fields[0]} AGH_DNS_PORT=${fields[1]} AGH_PATH=${fields[2]} AGH_DOMAIN=${fields[3]} AGH_ARCH=${fields[4]}
     AGH_INITIAL_VERSION=${fields[5]} AGH_UPDATES_ENABLED=${fields[6]} AGH_DOH_PATH=${fields[7]}
+    # Reinstall checks ownership without executing an existing binary.
+    [[ ${1:-} != ownership ]] || return 0
     agh_binary && "$AGH_DIR/AdGuardHome" -c "$AGH_DIR/AdGuardHome.yaml" -w "$AGH_DIR" --check-config
 }
 
 agh_unit() {
-    local unit
+    local unit loaded
+    # Never reload a possibly foreign unit or expose its arguments.
     unit=$(systemctl cat AdGuardHome) || return 1
-    grep -Eq '^ExecStart=' <<< "$unit" || return 1
-    python3 - "$AGH_DIR" "$unit" "$AGH_UPDATES_ENABLED" <<'PY'
+    loaded=$(systemctl show -p ExecStart -p NeedDaemonReload AdGuardHome) || return 1
+    python3 - "$AGH_DIR" "$AGH_UPDATES_ENABLED" 3<<< "$unit" 4<<< "$loaded" <<'PY'
 import shlex, sys
-root, unit, updates = sys.argv[1:]
-lines = [l for l in unit.splitlines() if l.startswith('ExecStart=')]
-if not (len(lines) == 1):
+root, updates = sys.argv[1:]
+commands = []
+with open(3) as unit:
+    for line in unit:
+        key, sep, value = line.partition('=')
+        if sep and key.strip() == 'ExecStart':
+            if value.strip():
+                commands.append(value)
+            else:
+                commands.clear()  # A drop-in may reset the list.
+if len(commands) != 1:
     raise ValueError('Invalid AGH unique ExecStart')
-args = shlex.split(lines[0].split('=', 1)[1])
-if not (args[0] == root + '/AdGuardHome'):
+args = shlex.split(commands[0])
+if not args or args[0] != root + '/AdGuardHome':
     raise ValueError('Invalid AGH service executable')
+# The supported arguments contain no whitespace. Compare the complete command
+# to the manager's view, including the executable, before trusting the unit.
+with open(4) as loaded:
+    properties = loaded.read().splitlines()
+current = [line for line in properties if line.startswith('ExecStart=')]
+expected = f'ExecStart={{ path={args[0]} ; argv[]={" ".join(args)} ; ignore_errors=no ;'
+if 'NeedDaemonReload=no' not in properties or len(current) != 1 or not current[0].startswith(expected):
+    raise ValueError('Unconfirmed loaded AGH ExecStart')
 # Accept the short/long and --name=value spellings of the same bounded
 # service contract. Reject duplicate or unknown options rather than counting
 # words, which makes harmless serialization changes look like foreign units.

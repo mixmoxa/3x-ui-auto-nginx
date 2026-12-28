@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -231,13 +232,23 @@ def configure(panel, domain, port, fallback, stream, site, enabled, cert, key, f
                       'port': 443, 'security': 'same', 'sni': domain, 'alpn': ['http/1.1'], 'allowInsecure': False})
         if identity is not None:
             identity.extend((iid, host_result['obj'][0]['id']))
+        stage = 'validating nginx configuration'
+        fallback_text = fallback_config(domain, fallback, root='/var/www/html/cover-vision', rate_limit=True)
+        with tempfile.TemporaryDirectory(prefix='xui-vision-') as directory:
+            candidate = Path(directory)
+            (candidate/'stream').write_text(patched)
+            shutil.copytree(enabled.parent, candidate/'sites', symlinks=True)
+            (candidate/'sites'/enabled.name).write_text(fallback_text)
+            run('unshare','--mount','--propagation','private','--','sh','-ec',
+                'mount --bind "$1" "$2" && mount --bind "$3" "$4" && nginx -T >"$1.dump" && '
+                'grep -Fxq "# configuration file $2:" "$1.dump" && '
+                'grep -Fxq "# configuration file $4/$0:" "$1.dump"',
+                enabled.name, str(candidate/'stream'), str(stream), str(candidate/'sites'), str(enabled.parent))
         stage = 'writing Vision nginx fallback and SNI route'
-        site.write_text(fallback_config(domain, fallback, root='/var/www/html/cover-vision', rate_limit=True))
+        site.write_text(fallback_text)
         site.chmod(0o644)
         enabled.symlink_to(site)
         stream.write_text(patched)
-        stage = 'validating nginx configuration'
-        run('nginx', '-t')
         stage = 'reloading nginx'
         run('systemctl', 'reload', 'nginx')
         stage = 'restarting Xray via 3X-UI API'
@@ -291,13 +302,14 @@ def main():
     if sys.argv[1:2] == ['--preflight-nginx'] and len(sys.argv)==4:
         print(nginx_artifact_domain(*sys.argv[2:]))
         return
-    helper, domain, path, username, vision, port, fallback, flag = sys.argv[1:]
+    helper, domain, path, vision, port, fallback, flag = sys.argv[1:]
+    username, password = sys.stdin.read().split("\0")
     spec = importlib.util.spec_from_file_location('awg_session', helper)
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory(prefix='xui-vision-') as directory:
         os.chmod(directory, 0o700)
         try:
-            panel = module.Panel(f'https://{domain}/{path}/', username, sys.stdin.read(), directory,
+            panel = module.Panel(f'https://{domain}/{path}/', username, password, directory,
                                  ['--resolve', f'{domain}:443:127.0.0.1'])
         except Exception as error:
             raise Failure('failed_rolled_back', 'local API initialization', safe_reason(error)) from None

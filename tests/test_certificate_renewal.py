@@ -116,6 +116,30 @@ source "$HOOK"
         calls = self.calls.read_text().splitlines() if self.calls.exists() else []
         return result, calls
 
+    def test_certificate_reuse_checks_key_and_validity_before_cleanup(self):
+        import datetime
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        for case in ('expired','future','wrong-key','valid'):
+            with self.subTest(case=case):
+                certificates(self.root)
+                live = self.root/'etc/letsencrypt/live/example.com'
+                if case == 'wrong-key':
+                    shutil.copy(live.parent/'reality.example.com/privkey.pem',live/'privkey.pem')
+                elif case in ('expired','future'):
+                    key = serialization.load_pem_private_key((live/'privkey.pem').read_bytes(),None)
+                    cert = x509.load_pem_x509_certificate((live/'fullchain.pem').read_bytes())
+                    start = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=-3 if case=='expired' else 1)
+                    changed = (x509.CertificateBuilder().subject_name(cert.subject).issuer_name(cert.issuer)
+                               .public_key(key.public_key()).serial_number(1).not_valid_before(start)
+                               .not_valid_after(start+datetime.timedelta(days=1))
+                               .add_extension(x509.SubjectAlternativeName([x509.DNSName('example.com')]),False)
+                               .sign(key,hashes.SHA256()))
+                    (live/'fullchain.pem').write_bytes(changed.public_bytes(serialization.Encoding.PEM))
+                result=self.run_functions(('check_certificate_identity','core_certificate_lineage'),
+                                          'core_certificate_lineage example.com')
+                self.assertEqual(result.returncode,0 if case=='valid' else 2,result.stderr)
+
     def test_deploy_is_independent_of_inbounds_and_preserves_stopped_services(self):
         hook = certificates(self.root)
         ss = self.root/'health-bin/ss'

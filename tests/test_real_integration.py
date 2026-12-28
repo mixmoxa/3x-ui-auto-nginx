@@ -32,6 +32,7 @@ import uuid
 from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urljoin, urlsplit
 
 from artifact_cache import fetch_archive, prepare
+from fresh.diagnostics import wait_awg_client
 from test_personal_xhttp import ACME, ROOT, FIXTURE, cover_rate_snippets, render, seed, SHARED, MAIN, function as installer_function
 from release_contract import selection, verify, validate_layout
 
@@ -745,17 +746,104 @@ EOF
         )
         self.assertNotIn(b'current panel settings as follows:', result.stdout.splitlines())
 
+    def test_change_domains_native_flags_exclusions_and_hwid(self):
+        from test_integrated_features import helper
+        domains=helper('domains')
+        op=domains.Operation('unused','unused')
+        path=self.root/'db/x-ui.db'
+        env={**os.environ,'XUI_DB_FOLDER':str(path.parent),'XUI_BIN_FOLDER':str(self.root/'bin'),
+             'XUI_LOG_FOLDER':str(self.root/'logs')}
+        # Use the native HTTPS listeners, real nginx and the installed Clash renderer.
+        template=self.root/'clash.yaml.tpl'
+        template.write_text((ROOT/'assets/clash/clash.yaml').read_text().replace('${DOMAIN}','deploy.example')
+                            .replace('${SUB_PATH}','subscription'))
+        backend=self.root/'mtr.py'
+        backend.write_text((ROOT/'assets/diagnostics/mtr-backend.py').read_text()
+                           .replace('/var/www/subpage/clash.yaml.tpl',str(template)))
+        daemon=self.launch([sys.executable,str(backend),'--port',str(self.backends['api'])],'domain-mihomo')
+        self.ready(daemon,('127.0.0.1',self.backends['api']))
+        self.nginx_config()
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE clients SET limit_hwid=2")
+            db.execute("UPDATE inbounds SET exclude_from_sub=1 WHERE id=?",(self.rows['ws']['id'],))
+            for label,role in (('hidden','ws'),('visible','xhttp')):
+                cid=db.execute('INSERT INTO clients(email,sub_id,uuid,enable) VALUES(?,?,?,1)',
+                               (label,label,str(uuid.uuid4()))).lastrowid
+                db.execute('INSERT INTO client_inbounds(client_id,inbound_id) VALUES(?,?)',(cid,self.rows[role]['id']))
+            tables=[row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%hwid%'")]
+            self.assertTrue(tables,'Expected native HWID table')
+            db.row_factory=sqlite3.Row
+            rows={r['id']:dict(r) for r in db.execute('SELECT * FROM inbounds')}
+        context=dict(domains=dict(panel='deploy.example',reality='cover.example',vision=None),rows=rows,
+                     inbound_roles=dict(reality=self.rows['reality']['id']),hysteria_cover=True)
+        def counts():
+            with sqlite3.connect(path) as db:
+                return [db.execute('SELECT count(*) FROM "'+table+'"').fetchone()[0] for table in tables]
+        original=op.run
+        def commands(*args,**opts):
+            if args[0]=='systemctl':return str(panel.pid).encode()
+            return original(*args,**opts)
+        connect=socket.create_connection
+        def endpoint(address,*args,**opts):
+            return connect(('127.0.0.1',self.public) if address==('127.0.0.1',443) else address,*args,**opts)
+        calls=[]
+        def request(domain,route,cert,**opts):
+            if route.startswith(('/subscription/','/jsonsub/')):
+                calls.append(route)
+            return domains.Operation.request(op,domain,route,str(self.cert),**opts)
+        op.run=commands
+        op.request=request
+        op.connection=lambda readonly:sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)
+        for n,(master,js,limited) in enumerate(((None,None,False),('','1',False),('1','true',True),('0','1',False))):
+            with sqlite3.connect(path) as db:
+                for key,value in (('subEnable',master),('subJsonEnable',js)):
+                    db.execute('DELETE FROM settings WHERE key=?',(key,))
+                    if value is not None: db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
+                db.execute("UPDATE clients SET limit_hwid=? WHERE email='visible'",(int(limited),))
+            panel=self.launch([self.xui],f'domain-flags-{n}',env)
+            try:
+                self.ready(panel,('127.0.0.1',self.backends['panel']))
+                if master!='0': self.ready(panel,('127.0.0.1',self.backends['sub']))
+                before=counts()
+                calls.clear()
+                with patch.object(domains.socket,'create_connection',side_effect=endpoint):
+                    op.https_checks(context)
+                self.assertEqual(before,counts())
+                self.assertEqual(bool(calls),master!='0')
+                self.assertEqual(any(p.startswith('/jsonsub/') for p in calls),n in (1,2))
+                self.assertFalse(any('fixture' in p or 'hidden' in p for p in calls))
+                self.assertEqual('/subscription/visible' in calls,n in (0,1))
+            finally:
+                stop(panel)
+                self.release_subscription_socket()
+
     def test_domain_updates_preserve_native_schema_and_host_client_bindings(self):
         from test_integrated_features import helper
         domains=helper('domains');root=self.root/'native-domain-root';folder=root/'etc/x-ui';folder.mkdir(parents=True)
         path=folder/'x-ui.db'
+        # Build an actual AWG identity, keys and client attachment through
+        # the official API. Only the isolated DB copy uses production ports.
+        env={**os.environ,'XUI_DB_FOLDER':str(self.root/'db'),'XUI_BIN_FOLDER':str(self.root/'bin'),
+             'XUI_LOG_FOLDER':str(self.root/'logs')}
+        server=self.launch([self.xui],'domain-awg',env)
+        self.ready(server,('127.0.0.1',self.backends['panel']))
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            api=helper('amneziawg').Panel(f"https://deploy.example:{self.backends['panel']}/panel/",
+                'integration',self.auth,directory,['--cacert',str(self.cert),
+                '--resolve',f"deploy.example:{self.backends['panel']}:127.0.0.1"])
+            awg=api.create('deploy.example',port(self.allocated_ports,udp=True))
+            api.request('panel/api/clients/add',{'client':{'email':'domain-awg','enable':True},
+                                                 'inboundIds':[awg['id']]})
+        stop(server)
         with sqlite3.connect(self.root/'db/x-ui.db') as source, sqlite3.connect(path) as target:source.backup(target)
         def connect(readonly=False):
             db=sqlite3.connect('file:'+str(path)+'?mode='+('ro' if readonly else 'rw'),uri=True)
             db.row_factory=sqlite3.Row;return db
         canonical,_=seed(private_key=self.private,public_key=self.public_key)
         with connect() as db:
-            for row in db.execute('SELECT id,remark FROM inbounds').fetchall():
+            db.execute("UPDATE inbounds SET port=8443,tag='inbound-8443-udp' WHERE id=?",(awg['id'],))
+            self.assertEqual(db.execute("SELECT count(*) FROM client_inbounds WHERE inbound_id=?",(awg['id'],)).fetchone()[0],1)
+            for row in db.execute('SELECT id,remark FROM inbounds WHERE id<>?',(awg['id'],)).fetchall():
                 original=canonical[row['remark'].split()[-1]]
                 db.execute('UPDATE inbounds SET listen=?,port=?,stream_settings=? WHERE id=?',
                            (original['listen'],original['port'],original['stream_settings'],row['id']))
@@ -775,10 +863,13 @@ EOF
 
         original_triggers = triggers()
         operation = domains.Operation('unused','unused',root)
-        for panel, reality in (('new-panel.example', 'cover.example'),
-                               ('deploy.example', 'new-cover.example'),
-                               ('new-panel.example', 'new-cover.example')):
-            with self.subTest(panel=panel, reality=reality):
+        from itertools import product
+        changes = (('new-panel.example', 'cover.example'), ('deploy.example', 'new-cover.example'),
+                   ('new-panel.example', 'new-cover.example'))
+        for enabled, (panel, reality) in product((0,1), changes):
+            with self.subTest(panel=panel, reality=reality, enabled=enabled):
+                with connect() as db:
+                    db.execute('UPDATE inbounds SET enable=? WHERE id=?',(enabled,awg['id']))
                 before = state()
                 with connect(True) as db:
                     context = domains.database_context(db,'deploy.example','cover.example')
@@ -790,6 +881,9 @@ EOF
                     with patch.object(operation,'connection',side_effect=connect):
                         operation.database_update({'database':edits},forward)
                     after = state()
+                    row=next(row for row in after['inbounds'] if row['id']==awg['id'])
+                    self.assertEqual(row['enable'],enabled)
+                    self.assertEqual(row['share_addr'],panel if forward else 'deploy.example')
                     for table, rows in previous.items():
                         self.assertEqual(len(rows),len(after[table]),'Native table row count changed: '+table)
                         for old,new in zip(rows,after[table]):
@@ -860,6 +954,7 @@ EOF
         env={**os.environ,'XUI_DB_FOLDER':str(self.root/'db'),'XUI_BIN_FOLDER':str(self.root/'bin'),'XUI_LOG_FOLDER':str(self.root/'logs')}
         server=self.launch([self.xui],'forwarded-panel',env)
         self.ready(server,('127.0.0.1',self.backends['panel']))
+        self.ready(server,('127.0.0.1',self.backends['sub']))
         options=['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.public}:127.0.0.1','--interface','127.0.0.2']
         header=self.root/'forwarded-request-headers';header.write_text('');header.chmod(0o600)
         def get(path,html=False):
@@ -1013,7 +1108,9 @@ EOF
         public=self.root/'www/diagnostics'; public.mkdir(parents=True)
         for name in ('index.html','librespeed/speedtest.js','librespeed/speedtest_worker.js'):
             shutil.copyfile(ROOT/'assets/diagnostics'/name,public/Path(name).name)
-        (public/'testfiles').mkdir(); (public/'testfiles/probe.bin').write_bytes(b'diagnostics-download')
+        subprocess.run(['bash','-ec','source "$1"; chown() { :; }; create_diagnostics_testfiles "$2"',
+                        'fixture', ROOT/'assets/backup/x-ui-backup.sh', public/'testfiles'],check=True)
+        (public/'testfiles/probe.bin').write_bytes(b'diagnostics-download')
         backend=self.launch([sys.executable,ROOT/'assets/diagnostics/mtr-backend.py',
                              '--port',self.backends['api']],'diagnostics-backend')
         self.ready(backend,('127.0.0.1',self.backends['api']))
@@ -1023,13 +1120,14 @@ EOF
         panel=self.launch([self.xui],'diagnostics-panel',env)
         self.ready(panel,('127.0.0.1',self.backends['panel']))
         options=['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.public}:127.0.0.1']
-        def request(path,jar,protocol,method='GET',follow=False):
+        def request(path,jar,protocol,method='GET',follow=False,byte_range=None):
             headers,body=self.root/'diag-headers',self.root/'diag-body'
             for file in (headers,body): file.touch(mode=0o600)
             command=['curl','-q','-sS','--noproxy','*',*options,protocol,
                      '--cookie',str(jar),'--cookie-jar',str(jar),'--max-time','15',
                      '--dump-header',str(headers),'--output',str(body),
                      '--write-out','%{http_code}\n%{url_effective}\n%{http_version}']
+            if byte_range: command += ['--range',byte_range,'--max-filesize','4096']
             if follow: command+=['--location','--max-redirs','4']
             if method=='HEAD': command+=['--head']
             elif method=='POST': command+=['--data','packet_count=1']
@@ -1062,6 +1160,17 @@ EOF
                                      'integration',self.auth,self.root,options)
         self.assertEqual(request('/panel/diag',api.cookie,'--http2')[0],302)
         self.assertTrue('\tdiag_key\t' in api.cookie.read_text(),'Authenticated SSO did not issue diagnostics access')
+        for label,size in (('15k',15360),('17k',17408),('100m',104857600),('1g',1073741824)):
+            endpoint = '/diagnostics/testfiles/test-'+label+'.bin'
+            self.assertEqual(request(endpoint,jar,'--http2','HEAD')[0],404)
+            code,headers,_,_=request(endpoint,api.cookie,'--http2','HEAD')
+            self.assertEqual(code,200)
+            self.assertIn(f'content-length: {size}'.encode(),headers.lower())
+            for span in ('0-31','-32'):
+                code,headers,body,_=request(endpoint,api.cookie,'--http2',byte_range=span)
+                self.assertEqual((code,body),(206,bytes(32)))
+                self.assertIn(f'/{size}'.encode(),headers)
+            self.assertEqual(request(endpoint,api.cookie,'--http2',byte_range=str(size)+'-')[0],416)
         with self.saturated_cover():
             for protocol in ('--http1.1','--http2'):
                 code,headers,body,_=request('/diagnostics/',api.cookie,protocol)
@@ -1102,6 +1211,8 @@ PYFRESHSECRETS
         result=subprocess.run(['bash','-eu','-c','msg_err() { :; };\n'+script],env=env,capture_output=True,timeout=30)
         self.assertEqual(result.returncode,0,'Native bootstrap rejected fresh secret sizes')
         values=json.loads(credentials.read_text())
+        for key in ('config_username','config_password'):
+            self.assertFalse(values[key].encode() in result.stdout+result.stderr)
         self.assertEqual({name:len(value) for name,value in values.items()},
                          dict(config_username=10,config_password=20,panel_path=16,xhttp_path=16,diag_path=22))
         with sqlite3.connect(fresh/'x-ui.db') as db:
@@ -1109,11 +1220,18 @@ PYFRESHSECRETS
             self.assertTrue(path=='/'+values['panel_path']+'/','Native panel changed the generated path')
             for key,value in (('webCertFile',str(self.cert)),('webKeyFile',str(self.key)),('subEnable','false')):
                 db.execute('DELETE FROM settings WHERE key=?',(key,));db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
-        panel=self.launch([self.xui],'fresh-secret-panel',env);self.ready(panel,('127.0.0.1',self.backends['panel']))
-        api=helper('amneziawg').Panel(f'https://deploy.example:{self.backends["panel"]}'+path,
-            values['config_username'],values['config_password'],self.root,
-            ['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.backends["panel"]}:127.0.0.1'])
-        api.request('panel/api/inbounds/list')
+        for attempt in range(2):
+            panel=self.launch([self.xui],f'fresh-secret-panel-{attempt}',env)
+            self.ready(panel,('127.0.0.1',self.backends['panel']))
+            api=helper('amneziawg').Panel(f'https://deploy.example:{self.backends["panel"]}'+path,
+                values['config_username'],values['config_password'],self.root,
+                ['--cacert',str(self.cert),'--resolve',f'deploy.example:{self.backends["panel"]}:127.0.0.1'])
+            api.request('panel/api/inbounds/list')
+            stop(panel)
+            # Native authentication events may contain a username. Neither
+            # console nor the native file logger may contain the password.
+            for log in [self.root/f'fresh-secret-panel-{attempt}.log', *(self.root/'logs').glob('*.log')]:
+                self.assertFalse(values['config_password'].encode() in log.read_bytes())
         self.passed.append('Fresh secrets: native 16-character panel path / 20-character password / real login')
 
     def test_fresh_https_requires_native_login_and_matching_sites(self):
@@ -1591,6 +1709,17 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
                     patch.object(restore, 'run', side_effect=command), \
                     patch.object(restore, 'service_active',
                                  side_effect=lambda name: name == 'nginx' or panel_process.poll() is None):
+                # The abrupt exit itself is exercised with SIGKILL in ClientRestore.
+                # Here keep the real panel stopped after the SQLite commit.
+                class AbruptExit(BaseException):
+                    pass
+                with patch.object(restore, 'atomic_write', side_effect=AbruptExit), self.assertRaises(AbruptExit):
+                    restore.apply_paths(self.root, reader, panel, origin, archived, previous, settings, before)
+                self.assertIsNotNone(panel_process.poll())
+                self.assertEqual(restore.recover_paths(self.root), [])
+                panel = session.Panel(origin+'/panel/', 'integration', self.auth, credentials,
+                                      ['--cacert', str(self.cert), '--resolve', f'deploy.example:{self.public}:127.0.0.1'],
+                                      two_factor=two_factor)
                 self.assertEqual(restore.apply_paths(self.root, reader, panel, origin, archived, previous,
                                                      settings, before), ('applied', [], None))
             full, incomplete, issues = restore.import_clients(reader, session.PanelRejected, panel, pending, skipped)
@@ -1656,7 +1785,12 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
             def production_run(*args):
                 # Private process/config paths and test CA replace host services;
                 # nginx validation/reload and HTTPS still execute real binaries.
-                if args == ('nginx','-t'):
+                if args[0] == 'unshare':
+                    stream,live,sites,enabled=args[-4:]
+                    config=self.root/'vision-candidate.conf'
+                    config.write_text((self.root/'nginx.conf').read_text().replace(live,stream).replace(enabled+'/',sites+'/'))
+                    args=(self.nginx,'-t','-p',str(self.root)+'/', '-c',str(config))
+                elif args == ('nginx','-t'):
                     args=(self.nginx,'-t','-p',str(self.root)+'/', '-c',str(self.root/'nginx.conf'))
                 elif args == ('systemctl','reload','nginx'):
                     args=(self.nginx,'-s','reload','-p',str(self.root)+'/', '-c',str(self.root/'nginx.conf'))
@@ -1942,10 +2076,11 @@ rules:
         self.addCleanup(udp.close); udp.settimeout(1)
         udp_port = udp.getsockname()[1]; self.allocated_ports.add(udp_port)
         done = threading.Event(); self.addCleanup(done.set)
+        echoed = set()
         def echo():
             while not done.is_set():
                 try:
-                    data,address = udp.recvfrom(65536); udp.sendto(data,address)
+                    data,address = udp.recvfrom(65536); udp.sendto(data,address); echoed.add(data)
                 except socket.timeout: pass
                 except OSError: return
         threading.Thread(target=echo,daemon=True).start()
@@ -2009,14 +2144,20 @@ rules:
             for key,value in {'webListen':'127.0.0.1','xrayTemplateConfig':json.dumps(template)}.items():
                 db.execute('DELETE FROM settings WHERE key=?',(key,))
                 db.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,value))
-        client = self.launch([self.xui],'awg-client',client_env)
-        self.ready(client,('127.0.0.1',socks))
-        def transfer():
+        def start_client(name):
+            log=client_root/'logs/3xui.log'
+            log.unlink(missing_ok=True)  # A previous session cannot prove readiness.
+            process=self.launch([self.xui],name,client_env)
+            wait_awg_client(process,log,template['outbounds'][0]['tag'],socks,15)
+            return process
+        client=start_client('awg-client')
+        def transfer(cycle):
             result = subprocess.run(['curl','-fsS','--noproxy','','--max-time','20',
                 '--socks5-hostname',f'127.0.0.1:{socks}',f'http://198.18.0.1:{self.origin.server_port}/awg'],
                 capture_output=True,timeout=25)
-            self.assertEqual(result.returncode,0,result.stderr)
-            self.assertEqual(result.stdout,self.marker.encode())
+            self.assertEqual(result.returncode,0,f'AWG TCP cycle={cycle} server_alive={server.poll() is None} '
+                             f'client_alive={client.poll() is None} origin_reached={self.origin_requests.count("/awg")>cycle}')
+            self.assertTrue(result.stdout==self.marker.encode(),'AWG TCP response mismatch')
             with socket.create_connection(('127.0.0.1',socks),timeout=5) as control:
                 control.sendall(b'\x05\x01\x00'); self.assertEqual(control.recv(2),b'\x05\x00')
                 control.sendall(b'\x05\x03\x00\x01'+socket.inet_aton('127.0.0.1')+b'\x00\x00')
@@ -2025,30 +2166,38 @@ rules:
                 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as tunnel:
                     tunnel.settimeout(20)
                     prefix = b'\x00\x00\x00\x01'+socket.inet_aton('198.18.0.1')+udp_port.to_bytes(2,'big')
-                    tunnel.sendto(prefix+self.marker.encode(),relay)
-                    data,_ = tunnel.recvfrom(65536)
-                    self.assertEqual(data[10:],self.marker.encode())
-        transfer()
+                    marker = self.marker.encode()+cycle.to_bytes(2,'big')
+                    tunnel.sendto(prefix+marker,relay)
+                    try:
+                        data,_ = tunnel.recvfrom(65536)
+                    except TimeoutError:
+                        bound = subprocess.check_output(['ss','-H','-lunp'],text=True,timeout=3)
+                        self.fail(f'AWG UDP cycle={cycle} origin_replied={marker in echoed} '
+                                  f'server_alive={server.poll() is None} client_alive={client.poll() is None} '
+                                  f'server_bound={("pid="+str(server.pid)+",") in bound} '
+                                  f'relay_bound={any(l.split()[3].endswith(":"+str(relay[1])) for l in bound.splitlines())}')
+                    self.assertEqual(data[10:],marker)
+        transfer(0)
         self.client('hysteria2',server_log='awg-panel-active.log')  # Existing UDP/443 profile still transfers while AWG is active.
         # Reconnect with a fresh client session after the server loses volatile WG sessions.
-        stop(client)
-        stop(server); self.release_subscription_socket()
-        server = self.launch([self.xui],'awg-panel-restarted',env)
-        self.ready(server,udp_port=awg_port,udp_address="0.0.0.0")
-        client = self.launch([self.xui],"awg-client-reconnected",client_env)
-        self.ready(client,("127.0.0.1",socks))
-        transfer()
-        with sqlite3.connect(self.root/'db/x-ui.db') as db:
-            self.assertTrue(json.loads(db.execute('SELECT settings FROM inbounds WHERE id=?',
-                (inbound['id'],)).fetchone()[0]) == settings,'AWG state changed after panel restart')
-            self.assertEqual(db.execute('PRAGMA quick_check').fetchone(),('ok',))
+        for cycle in range(1,9):
+            stop(client)
+            stop(server); self.release_subscription_socket()
+            server = self.launch([self.xui],f'awg-panel-restarted-{cycle}',env)
+            self.ready(server,udp_port=awg_port,udp_address="0.0.0.0")
+            client=start_client(f'awg-client-reconnected-{cycle}')
+            transfer(cycle)
+            with sqlite3.connect(self.root/'db/x-ui.db') as db:
+                self.assertTrue(json.loads(db.execute('SELECT settings FROM inbounds WHERE id=?',
+                    (inbound['id'],)).fetchone()[0]) == settings,'AWG state changed after panel restart')
+                self.assertEqual(db.execute('PRAGMA quick_check').fetchone(),('ok',))
+        print('AWG: 8 independent reconnects, 9 TCP and 9 UDP transfers passed',flush=True)
         # Wrong header protection is a genuine cryptographic negative, with no retries.
         stop(client)
         outbound['headerProtectionKey'] = base64.b64encode(os.urandom(32)).decode()
         with sqlite3.connect(client_root/'db/x-ui.db') as db:
             db.execute("UPDATE settings SET value=? WHERE key='xrayTemplateConfig'",(json.dumps(template),))
-        client = self.launch([self.xui],'awg-client-invalid',client_env)
-        self.ready(client,('127.0.0.1',socks))
+        client=start_client('awg-client-invalid')
         before = len(self.origin_requests)
         result = subprocess.run(['curl','-fsS','--noproxy','','--max-time','8','--socks5-hostname',
             f'127.0.0.1:{socks}',f'http://198.18.0.1:{self.origin.server_port}/awg-negative'],

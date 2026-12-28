@@ -110,6 +110,7 @@ def nginx_ipv4_acme(simulate=False):
         (root/'etc/nginx/nginx.conf').write_text('events {}\nhttp {}\n')
         stubs="""nginx() { [[ \"${1:-}\" != -v ]] || echo 'nginx version: nginx/1.24.0' >&2; return 0; }
 systemctl() { :; }
+unshare() { nginx -t; }
 install() { local -a args=(); while (($#)); do case \"$1\" in -o|-g) shift 2;; *) args+=(\"$1\"); shift;; esac; done; command install \"${args[@]}\"; }
 """
         if simulate: stubs+='ipv6_available() { return 1; };\n'
@@ -457,6 +458,7 @@ printf 'diag_path %s\n' "${#diag_path}"
             config=nginx/'nginx.conf';config.write_text(f'events {{}}\n  http  {{ include {policy}; }}\n')
             stubs='''nginx() { [[ "${1:-}" != -v ]] || echo 'nginx version: nginx/1.24.0' >&2; return 0; }
 systemctl() { :; }
+unshare() { nginx -t; }
 install() { local -a args=(); while (($#)); do case "$1" in -o|-g) shift 2;; *) args+=("$1"); shift;; esac; done; command install "${args[@]}"; }
 '''
             source='\n'.join(relocate(complete_function(n),root) for n in ('ipv6_available','prepare_acme_webroot','setup_acme_http','configure_nginx'))
@@ -468,6 +470,51 @@ install() { local -a args=(); while (($#)); do case "$1" in -o|-g) shift 2;; *) 
             self.assertEqual(snapshots[0],snapshots[1])
             self.assertEqual(policy.read_text(),'map_hash_bucket_size 128;\nmap $arg_probe $foreign_map { default 0; }\n')
             self.assertEqual(config.read_text().count('http  {'),1)
+
+    def test_publication_failure_preserves_original_files_and_links(self):
+        from certificate_fixtures import relocate
+        from test_personal_xhttp import FIXTURE
+        for fault in ('syntax','reload','copy'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory)
+                tree=root/'etc/nginx'
+                for part in ('sites-enabled','sites-available','snippets'):
+                    (tree/part).mkdir(parents=True)
+                (tree/'nginx.conf').write_text('events {}\nhttp {}\n')
+                (tree/'sites-available/default').write_text('server {}\n')
+                (tree/'sites-enabled/default').symlink_to('../sites-available/default')
+                (tree/'sites-available/80.conf').write_text('previous\n')
+                def state():
+                    return {p.relative_to(tree):os.readlink(p) if p.is_symlink() else p.read_bytes()
+                            for p in tree.rglob('*') if p.is_symlink() or p.is_file()}
+                before=state()
+                source='\n'.join(relocate(complete_function(n),root) for n in ('ipv6_available','prepare_acme_webroot','setup_acme_http'))
+                stubs='''
+nginx() { [[ $FAULT != syntax ]]; }
+systemctl() { [[ $FAULT != reload || $1 != reload ]]; }
+unshare() { nginx -t; }
+install() { local -a args=(); while (($#)); do case "$1" in -o|-g) shift 2;; *) args+=("$1"); shift;; esac; done; command install "${args[@]}"; }
+cp() { [[ $FAULT != copy || $* != *80.conf* ]] && command cp "$@"; }
+'''
+                result=subprocess.run(['bash','-u','-c',source+'\n'+stubs+'\nsetup_acme_http'],
+                                      env={**os.environ,**FIXTURE,'FAULT':fault},capture_output=True,text=True)
+                self.assertNotEqual(result.returncode,0)
+                self.assertEqual(state(),before)
+
+    def test_stream_detection_uses_effective_includes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory)
+            live = tree/'nginx.conf'
+            stream = 'stream { include /etc/nginx/stream-enabled/*.conf; }'
+            (tree/'backup.bak').write_text(stream+'\nload_module modules/ngx_stream_module.so;\n')
+            for active in (False, True):
+                with self.subTest(active=active):
+                    live.write_text('events {}\n'+('include '+str(tree/'backup.bak')+';\n' if active else ''))
+                    out = tree/'candidate'
+                    script = function('render_nginx_main')+'\nrender_nginx_main "$1" "$2" "$3"'
+                    subprocess.run(['bash','-eu','-c',script,'fixture',live,out,tree],check=True)
+                    self.assertEqual(stream in out.read_text(),not active)
+                    self.assertEqual('load_module ' in out.read_text(),not active)
 
     def test_render_nginx_main_preserves_dot_and_foreign_includes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -786,6 +833,7 @@ nc() { echo NC_MUST_NOT_BE_USED >&2; return 127; }
 
     def test_vision_nat_and_ipv4_only_do_not_require_matching_route_ip(self):
         with tempfile.TemporaryDirectory() as directory:
+            (Path(directory)/'managed-amneziawg.py').write_text('pass')
             stubs='''curl() { if [[ "$*" == *-o* ]]; then printf 'pass\\n' > "${@: -1}"; fi; }
 preflight_vision_artifacts() { :; }
 get_server_ip() { IP6=''; echo ROUTE_LOOKUP >&2; }
@@ -925,7 +973,7 @@ systemctl() {
             root=Path(directory)
             for path in ('etc/nginx/sites-available','etc/nginx/sites-enabled','etc/letsencrypt/renewal-hooks/deploy'):
                 (root/path).mkdir(parents=True)
-            stubs="""nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }; msg_err() { echo "$*" >&2; }
+            stubs="""test_install_nginx() { :; }; nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }; msg_err() { echo "$*" >&2; }
 python3() { [[ $* != *cover-source/managed.py* ]] || return 0; if [[ $1 == - ]]; then command python3 \"$@\"; else echo '# ACME fixture'; fi; }
 certbot() { echo \"$1\" >> \"$MARKER\"; return 33; }
 """
@@ -951,7 +999,7 @@ certbot() { echo \"$1\" >> \"$MARKER\"; return 33; }
                 (root / path).mkdir(parents=True)
             stubs = r'''
 make_port() { printf -v "$1" '%s' 31001; printf -v "$2" '%s' 31002; }
-nginx() { :; }; systemctl() { :; }; check_installation() { :; }
+test_install_nginx() { :; }; nginx() { :; }; systemctl() { :; }; check_installation() { :; }
 msg_warn() { echo "$*" >&2; }; msg_err() { echo "$*" >&2; }
 chown() { :; }; render_vision_hook() { echo '#!/bin/bash'; }
 python3() { if [[ $1 == -B ]]; then command python3 "$@"; fi; }
@@ -981,7 +1029,7 @@ certbot() {
             (root/'etc/nginx/sites-available').mkdir(parents=True)
             (root/'etc/letsencrypt/renewal-hooks/deploy').mkdir(parents=True)
             stubs="""get_port() { local n; n=$(cat \"$COUNTER\"); echo $((n+1)) > \"$COUNTER\"; echo $((35000+n/2)); }
-nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }
+test_install_nginx() { :; }; nginx() { :; }; systemctl() { :; }; check_installation() { :; }; msg_warn() { :; }
 python3() { [[ $* != *cover-source/managed.py* ]] || return 0; if [[ $1 == - ]]; then command python3 \"$@\"; else return 1; fi; }
 """
             source='\n'.join(function(n) for n in ('check_free','make_port'))+'\n'+relocate(function('install_vision'),root)

@@ -62,21 +62,32 @@ sha256sum() {
 }
 systemctl() {
     echo "systemctl $*" >> "$CALLS"
-    local verb=$1 unit="${!#}"
+    local verb=$1 unit="${!#}" file=$ROOT/etc/systemd/system/AdGuardHome.service args
     case "$verb" in
-        cat) [[ -f "$ROOT/etc/systemd/system/AdGuardHome.service" ]] || return 1; cat "$ROOT/etc/systemd/system/AdGuardHome.service" ;;
+        cat) [[ -f "$file" ]] || return 1; cat "$file"
+            if [[ -f "$file.d/local.conf" ]]; then cat "$file.d/local.conf"; fi ;;
         show)
             if [[ "$*" == *FragmentPath* ]]; then echo "$ROOT/etc/systemd/system/AdGuardHome.service";
+            elif [[ $* == *ExecStart* ]]; then
+                args=$(sed -nE 's/^[[:space:]]*ExecStart[[:space:]]*=[[:space:]]*//p' "$file" | tail -1)
+                if [[ -e "$ROOT/loaded" ]]; then args=$(cat "$ROOT/loaded"); fi
+                echo "ExecStart={ path=${args%% *} ; argv[]=$args ; ignore_errors=no ; status=0 }"
+                echo NeedDaemonReload=no
             else echo 12345; fi ;;
         is-active) [[ -e "$ROOT/active" ]]; return $? ;;
         is-enabled) [[ -e "$ROOT/enabled" ]]; return $? ;;
-        enable) [[ "${FAIL:-}" != start ]] || return 1; touch "$ROOT/enabled" "$ROOT/active" ;;
+        enable) [[ "$unit" == AdGuardHome ]] || return 0
+            [[ "${FAIL:-}" != start ]] || return 1; touch "$ROOT/enabled" "$ROOT/active" ;;
         stop) [[ "${FAIL:-}" != cleanup ]] || return 1; rm -f "$ROOT/active" ;;
         disable) rm -f "$ROOT/enabled" ;;
         reload)
             if [[ "${FAIL:-}" == reload && ! -e "$ROOT/reload-failed" ]]; then touch "$ROOT/reload-failed"; return 1; fi ;;
     esac
     return 0
+}
+test_install_nginx() {
+    echo nginx-candidate >> "$CALLS"
+    [[ -s $1/snippets/x-ui-auto-optional/adguard.conf && "${FAIL:-}" != nginx ]]
 }
 nginx() {
     echo nginx-test >> "$CALLS"
@@ -209,7 +220,7 @@ class AdGuardInstaller(unittest.TestCase):
         self.calls = self.root / 'calls'
         for directory in ('opt', 'usr/local/lib/3x-ui-pro', 'etc/nginx/snippets/x-ui-auto-optional'):
             (self.root / directory).mkdir(parents=True)
-        self.helper = self.root / 'helper'
+        self.helper = self.root / 'managed-adguard.sh'
         # Change only the trusted expected digest in the private test copy, not sha256 execution.
         self.helper.write_text(relocate(HELPER, self.root).replace(OFFICIAL_AMD64_SHA, FIXTURE_BINARY_SHA))
         self.certificate_state = self.root / 'etc/letsencrypt/renewal-hooks/deploy/3x-ui-auto-nginx'
@@ -219,7 +230,7 @@ class AdGuardInstaller(unittest.TestCase):
         with tarfile.open(self.archive, 'w:gz') as tar:
             d = tarfile.TarInfo('./AdGuardHome'); d.type = tarfile.DIRTYPE; tar.addfile(d)
             f = tarfile.TarInfo('./AdGuardHome/AdGuardHome'); b = INSTALL_BINARY.encode(); f.size = len(b); f.mode = 0o755; tar.addfile(f, io.BytesIO(b))
-        self.env = {**os.environ, 'ROOT': str(self.root), 'CALLS': str(self.calls), 'HELPER_FIXTURE': str(self.helper),
+        self.env = {**os.environ, 'ROOT': str(self.root), 'CALLS': str(self.calls), 'HELPER_FIXTURE': str(self.helper), 'PANEL_STAGE': str(self.root),
                     'ARCHIVE_FIXTURE': str(self.archive), 'GITHUB_RAW': 'https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/' + 'a' * 40,
                     'domain': 'example.com', 'INSTALL_AGH': 'n'}
 
@@ -274,7 +285,7 @@ class AdGuardInstaller(unittest.TestCase):
         log = self.calls.read_text()
         self.assertNotIn('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',log)
         self.assertIn('bcrypt -niB -C 12 admin',log)
-        self.assertIn(self.env['GITHUB_RAW'] + '/assets/adguard/managed.sh', log)
+        self.assertNotIn(self.env['GITHUB_RAW'], log)
         self.assertLess(log.index('--check-config'),log.index('-s install'))
         self.assertNotIn('--no-check-update',log)
         self.assertIn('--resolve example.com:443:127.0.0.1',log)
@@ -330,6 +341,48 @@ class AdGuardInstaller(unittest.TestCase):
             self.assertFalse((self.root/'opt/AdGuardHome').exists())
             self.assertNotIn('binary ',self.calls.read_text().split('core-health')[-1])
 
+    def test_unowned_adguard_is_never_stopped_or_removed(self):
+        names=('cleanup_adguard','adguard_stage','install_adguard')
+        data=self.root/'opt/AdGuardHome'
+        unit=self.root/'etc/systemd/system/AdGuardHome.service'
+        metadata=data/'managed.json'
+        installed=self.run_shell(names,'install_adguard')
+        self.assertEqual(installed.returncode,0,installed.stderr)
+        original=metadata.read_bytes()
+        native=unit.read_bytes()
+        for case in ('empty','invalid','mismatch','independent','unit','custom'):
+            with self.subTest(case=case):
+                metadata.write_bytes(original)
+                unit.write_bytes(native)
+                if case=='empty': metadata.write_bytes(b'')
+                if case=='invalid': metadata.write_bytes(b'{')
+                if case=='mismatch': metadata.write_text(json.dumps({**json.loads(original),'web_port':80}))
+                if case=='independent': metadata.unlink()
+                if case=='unit': unit.write_text('[Service]\nExecStart=/opt/other/AdGuardHome\n')
+                if case=='custom':
+                    with (data/'AdGuardHome.yaml').open('a') as out: out.write('\n# admin settings\n')
+                before=unit.read_bytes()
+                self.calls.write_text('')
+                result=self.run_shell(('cleanup_adguard',),'cleanup_adguard check')
+                self.assertEqual(result.returncode==0,case=='custom',result.stderr)
+                self.assertNotIn('systemctl stop',self.calls.read_text())
+                self.assertEqual(unit.read_bytes(),before)
+                self.assertTrue((data/'AdGuardHome.yaml').exists())
+
+    def test_interrupted_metadata_precedes_publication(self):
+        import signal
+        names=('cleanup_adguard','adguard_stage','install_adguard')
+        result=self.run_shell(names,'''
+python3() {
+    if [[ ${2:-} == */managed.json ]]; then kill -KILL "$BASHPID"; fi
+    command python3 "$@"
+}
+install_adguard''')
+        self.assertEqual(result.returncode,-signal.SIGKILL,result.stderr)
+        self.assertFalse((self.root/'opt/AdGuardHome').exists())
+        result=self.run_shell(names,'install_adguard')
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_cleanup_precedes_core_and_preserves_core_on_failure(self):
         main=function('main')
         self.assertLess(main.index('cleanup_adguard'),main.index('clean_previous_install'))
@@ -342,7 +395,7 @@ class AdGuardInstaller(unittest.TestCase):
         self.assertFalse((self.root/'opt/AdGuardHome').exists())
 
     def test_core_first_and_opt_out_has_no_optional_installation(self):
-        operations=('preflight_base_os','prepare_base_os','prepare_system_dns','finish_initial_reboot','write_managed_state','select_security','select_vision','select_client','select_xhttp_cdn','preflight_xhttp_cdn','preflight_cover_sites','preflight_integrated_features','select_amneziawg','preflight_amneziawg','preflight_panel_release','make_port','confirm_destructive_reinstall','validate_domains','clean_previous_install','install_packages',
+        operations=('setup_swap','preflight_base_os','prepare_base_os','prepare_system_dns','finish_initial_reboot','write_managed_state','select_security','select_vision','select_client','select_xhttp_cdn','preflight_xhttp_cdn','preflight_cover_sites','preflight_integrated_features','select_amneziawg','preflight_amneziawg','preflight_panel_release','make_port','confirm_destructive_reinstall','validate_domains','clean_previous_install','install_packages',
                     'setup_firewall','get_server_ip','setup_acme_http','get_ssl_certs','install_panel','configure_nginx',
                     'configure_xui_db','install_clash_sub','install_fake_site','install_diagnostics','tune_system',
                     'install_backup_tool','setup_certificate_renewal','check_installation','show_results')
@@ -411,6 +464,29 @@ class AdGuardInstaller(unittest.TestCase):
             unit.write_text(text)
             r = self.run_shell((), 'source "$HELPER_FIXTURE"; agh_config && agh_unit')
             self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+
+    def test_effective_unit_with_drop_ins(self):
+        result = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
+        self.assertEqual(result.returncode, 0)
+        unit = self.root/'etc/systemd/system/AdGuardHome.service'
+        override = unit.parent/(unit.name+'.d')/'local.conf'
+        override.parent.mkdir()
+        original = unit.read_text().partition('=')[2].strip()
+        for whitespace in ('', ' ', '\t'):
+            with self.subTest(whitespace=whitespace):
+                key = whitespace+'ExecStart'+whitespace+'='+whitespace
+                for disk, loaded, accepted in (('/bin/sleep 600','/bin/sleep 600',False),
+                                               ('/bin/sleep 600',original,False),
+                                               (original,'/bin/sleep 600',False),
+                                               (original,original,True)):
+                    override.write_text(f'[Service]\nWorkingDirectory=/tmp\n{key}\n{key}{disk}\n')
+                    (self.root/'loaded').write_text(loaded)
+                    self.calls.write_text('')
+                    result=self.run_shell(('cleanup_adguard',),'cleanup_adguard check')
+                    self.assertEqual(result.returncode==0,accepted)
+                    self.assertNotIn('/bin/sleep',result.stdout+result.stderr)
+                    for action in ('stop','disable','daemon-reload'):
+                        self.assertNotIn('systemctl '+action,self.calls.read_text())
 
     def test_cosmetic_yaml_indentation_and_comments(self):
         r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard')
@@ -662,7 +738,7 @@ select_adguard() { :; }
 select_dot() { INSTALL_AGH_DOT=$DOT_CHOICE; }
 x-ui() { :; }
 stat() {
-    if [[ "$*" == "-c %u:%g:%a $ROOT/etc/nginx/stream-dot.d" ]]; then
+    if [[ "$*" == "-c %u:%g:%a "*"/stream-dot.d" ]]; then
         printf '0:0:%s\n' "$(command stat -c '%a' "$ROOT/etc/nginx/stream-dot.d")"
     else
         command stat "$@"
@@ -670,12 +746,13 @@ stat() {
 }
 ufw() {
     if [[ $* == status ]]; then echo 'Status: active'; return 0; fi
-    if [[ $* == 'allow 853/tcp' ]]; then
+    if [[ $* == 'show added' ]]; then return 0; fi
+    if [[ $* == 'allow 853/tcp comment 3x-ui-auto-nginx' ]]; then
         [[ -f "$ROOT/etc/nginx/stream-dot.d/adguard-dot.conf" ]] || return 2
         grep -Fq 'stream-dot.d/*.conf;' "$ROOT/etc/nginx/nginx.conf" || return 2
     fi
     echo "ufw $*" >> "$CALLS"
-    [[ "$*" != 'allow 853/tcp' || "$FAIL" != dot-ufw ]]
+    [[ "$*" != 'allow 853/tcp comment 3x-ui-auto-nginx' || "$FAIL" != dot-ufw ]]
 }
 CORE_CHECKS=0
 check_installation() {
@@ -719,7 +796,7 @@ main
                 self.assertEqual(fragment.exists(), enabled)
                 firewall = [line for line in self.calls.read_text().splitlines() if line.startswith('ufw ')]
                 self.assertEqual(firewall, ['ufw allow 80/tcp', 'ufw allow 443/tcp', 'ufw allow 443/udp']
-                                 + (['ufw allow 853/tcp'] if enabled else []))
+                                 + (['ufw allow 853/tcp comment 3x-ui-auto-nginx'] if enabled else []))
                 self.assertEqual(router.read_bytes(), previous[1])
                 if not enabled:
                     self.assertEqual(main.read_bytes(), previous[0])
@@ -763,7 +840,7 @@ main
                 self.assertFalse((directory/'adguard-dot.conf').exists())
                 self.assertEqual(directory.exists(), preexisting)
                 log = self.calls.read_text().splitlines()
-                failure = log.index('ufw allow 853/tcp')
+                failure = log.index('ufw allow 853/tcp comment 3x-ui-auto-nginx')
                 self.assertLess(log.index('systemctl reload nginx'), failure)
                 self.assertLess(log.index('nginx-test', failure), log.index('systemctl reload nginx', failure))
                 self.assertIn('UFW could not allow 853/tcp for DNS-over-TLS.', result.stdout + result.stderr)
@@ -876,7 +953,7 @@ main
         # Execute the actual directory-creation line under a restrictive umask.
         directory = self.root/'etc/nginx/snippets/x-ui-auto-optional'
         directory.chmod(0o700)
-        line = next(l.strip() for l in function('activate_install_nginx').splitlines() if 'install -d' in l and 'x-ui-auto-optional' in l)
+        line = next(l.strip() for l in function('activate_install_nginx').splitlines() if 'install -d' in l and '$tree/snippets/x-ui-auto-optional' in l).replace('$tree','/etc/nginx')
         r = self.run_shell((), 'umask 077; ' + relocate(line, self.root))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(directory.stat().st_mode & 0o777, 0o755)

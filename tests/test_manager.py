@@ -807,7 +807,11 @@ entrypoint
             self.assertLess(text.index('ВЫБЕРИТЕ ЯЗЫК'),text.index('RECOVERY_REQUIRED'))
             self.assertLess(text.index('RECOVERY_REQUIRED'),text.index('[1] Установка'))
             code,text=tty_run(script,b'2\n1\n',env={'RECOVERY_CODE':'75'})
-            self.assertEqual(code,75,text);self.assertNotIn('[1] Установка',text)
+            self.assertEqual(code,75,text);self.assertIn('[1] Установка',text)
+            code,text=tty_run(script,b'1\n7\n2\n0\n0\n3\n2\n0\n0\n',env={'RECOVERY_CODE':'75'})
+            self.assertEqual(code,75,text)
+            self.assertIn('VPS PREMIUM MANAGER',text)
+            self.assertIn('List backups',text)
             code,text=tty_run(script,b'3\n',env={'RECOVERY_CODE':'75'})
             self.assertEqual(code,0,text);self.assertNotIn('RECOVERY_REQUIRED',text)
 
@@ -1475,18 +1479,63 @@ manager_menu
                         self.assertEqual(directory.stat().st_mode&0o777,0o775)
                     finally:directory.chmod(0o755)
 
-    def test_restore_menu_failure_stops_session_and_preserves_recovery_contract(self):
-        import json
+    def restore_menu_script(self):
         from test_personal_backup import relocated
-        archive=self.f.backup()
-        self.f.write('/etc/x-ui/target-marker','previous target')
-        before=json.loads((self.f.root/'services.json').read_text())
         helper=self.f.path('/usr/local/bin/x-ui-backup');helper.parent.mkdir(parents=True,exist_ok=True)
         helper.write_bytes(self.f.script.read_bytes());helper.chmod(0o755)
         library=relocated((ROOT/'x-ui-latest.sh').read_text(),self.f.root)
         library=library.replace(str(self.f.root)+'/proc/','/proc/').replace('/run/3x-ui-auto-nginx',str(self.f.root)+'/run/3x-ui-auto-nginx')
         library=library.replace(' /usr ', ' '+str(self.f.root/'usr')+' ')
         script=self.f.root/'menu.sh';script.write_text(library)
+        return script
+
+    def test_restore_menu_preserves_independent_adguard(self):
+        f = self.f
+        archive = f.backup()
+        script = self.restore_menu_script()
+        f.write('/opt/AdGuardHome/data/operator-data', 'keep')
+        f.write('/etc/systemd/system/AdGuardHome.service', 'ExecStart=/opt/AdGuardHome/AdGuardHome')
+        services = f.root/'services.json'
+        services.write_text(json.dumps({**json.loads(services.read_text()),'AdGuardHome':'active'}))
+        self.check_unowned_target(archive, script, 'managed.json')
+
+    def test_restore_menu_preserves_overridden_adguard(self):
+        from test_adguard_backup import AdGuardBackup
+        host=AdGuardBackup('runTest')
+        host.setUp()
+        self.addCleanup(host.doCleanups)
+        self.f=host.fixture
+        archive=self.f.backup()
+        host.install_fixture()
+        host.install_override()
+        self.f.write('/opt/AdGuardHome/data/operator-data', 'keep')
+        self.check_unowned_target(archive, self.restore_menu_script(), 'ExecStart')
+
+    def check_unowned_target(self, archive, script, diagnostic):
+        f=self.f
+        services=f.root/'services.json'
+        protected = [services, f.root/'enabled.json', f.path('/etc/x-ui/x-ui.db'),
+                     f.path('/etc/nginx/nginx.conf'), f.path('/opt/AdGuardHome/data/operator-data'),
+                     f.path('/etc/systemd/system/AdGuardHome.service')]
+        before = [(p.stat().st_ino,p.read_bytes()) for p in protected]
+        (f.root/'commands').write_text('')
+        code, text = tty_run(script, b'1\n3\n3\n'+str(archive).encode()+b'\nn\nn\nYES\n0\n', timeout=90, env=f.env)
+        self.assertNotEqual(code, 0)
+        self.assertIn(diagnostic, text)
+        self.assertNotIn('/bin/sleep', text)
+        self.assertIn('Restore: FAILED', text)
+        self.assertFalse(any(c[:2] in (['systemctl','stop'],['systemctl','disable']) for c in f.commands()))
+        self.assertTrue(before == [(p.stat().st_ino,p.read_bytes()) for p in protected])
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+        code, text = tty_run(script, b'1\n3\n2\n0\n0\n',timeout=20,env=f.env)
+        self.assertEqual(code, 0)
+        self.assertIn(archive.name, text)
+
+    def test_restore_menu_failure_stops_session_and_preserves_recovery_contract(self):
+        archive=self.f.backup()
+        self.f.write('/etc/x-ui/target-marker','previous target')
+        before=json.loads((self.f.root/'services.json').read_text())
+        script=self.restore_menu_script()
         for scenario,flags in (('pre-mutation',{'FAIL_NGINX':'1'}),
                                ('verified',{'FAIL_HEALTH_SERVICE':'mtr-backend','FAIL_ONCE':'1'}),
                                ('unverified',{'FAIL_HEALTH_SERVICE':'mtr-backend'})):
@@ -1555,6 +1604,117 @@ manager_menu
         from test_personal_backup import function
         lock=function('acquire_stack_lock').replace('/run/3x-ui-auto-nginx',str(self.f.root)+'/run/3x-ui-auto-nginx')
         return lock+'\n'+tail
+
+    def test_pending_restore_never_calls_old_recovery_protocol(self):
+        import re
+        from test_personal_backup import relocated
+        f = self.f
+        store = f.path('/var/backups/x-ui')
+        store.mkdir(parents=True, mode=0o700)
+        pending = store/'.restore-pending'
+        pending.write_text('invalid\n')
+        pending.chmod(0o600)
+        manager = f.root/'menu.sh'
+        source = relocated((ROOT/'x-ui-latest.sh').read_text(), f.root)
+        manager.write_text(source.replace(str(f.root)+'/proc/', '/proc/').replace(
+            '/run/3x-ui-auto-nginx', str(f.root/'run/3x-ui-auto-nginx')).replace(' /usr ', ' '+str(f.root/'usr')+' '))
+        helper = '/usr/local/bin/x-ui-backup'
+        revision=(ROOT/'tests/fresh/legacy-update-ref').read_text().strip()
+        legacy=subprocess.check_output(['git','-c','safe.directory='+str(ROOT),'show',
+                                       revision+':assets/backup/x-ui-backup.sh'],cwd=ROOT,text=True)
+        for available in ('yes', 'no'):
+            for kind in ('old', 'v2', 'legacy', 'corrupt', 'current'):
+                with self.subTest(available=available, kind=kind):
+                    (f.root/'unsafe').unlink(missing_ok=True)
+                    script = f.script.read_text()
+                    if kind in ('old','v2','legacy'):
+                        script = legacy if kind=='legacy' else re.sub(r'restore-recovery:\d+', 'restore-recovery:2' if kind=='v2' else 'restore-recovery:1', script)
+                        script += '\nif [[ $1 == recover-restore ]]; then touch "$FIXTURE_ROOT/unsafe"; exit 1; fi\n'
+                        script = script.replace('if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi',
+                                                'if [[ $1 != recover-restore ]]; then main "$@"; fi')
+                    elif kind == 'corrupt':
+                        script = 'if then'
+                    f.write(helper, script, 0o755)
+                    result = subprocess.run(['bash', '-c', """
+source "$1"
+pin_project_source() { GITHUB_RAW=https://fixture.invalid; [[ $AVAILABLE == yes ]]; }
+curl() { command cp "$SAFE" "${@: -1}"; }
+acquire_stack_lock
+""", 'fixture', str(manager)],
+                        env={**f.env, 'SAFE': str(f.script), 'AVAILABLE': available}, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse((f.root/'unsafe').exists())
+                    self.assertIn('Invalid or unreadable Restore journal' if kind == 'current' or available == 'yes'
+                                  else 'helper unavailable', result.stderr)
+                    self.assertTrue(pending.exists())
+
+    def test_pending_client_paths_block_writes_before_helper_dispatch(self):
+        from test_personal_backup import relocated
+        f = self.f
+        marker = f.path('/var/lib/xui-client-paths-pending')
+        marker.mkdir(mode=0o700, parents=True)
+        manager = f.root/'menu.sh'
+        source = relocated((ROOT/'x-ui-latest.sh').read_text(), f.root)
+        manager.write_text(source.replace(str(f.root)+'/proc/', '/proc/').replace(
+            '/run/3x-ui-auto-nginx', str(f.root/'run/3x-ui-auto-nginx')))
+        shell = r"""
+source "$1"
+prepare_backup_helper() { echo MUTATED; return 1; }
+check_os() { echo MUTATED; return 1; }
+pin_project_source() { echo REACHED; return 1; }
+select_backup_archive() { archive=fixture; }
+case "$2" in
+    backup|restore|list) backup_action "$2" ;;
+    vpm) vpm_menu <<< $'1\n1' ;;
+    domains) change_domains_action ;;
+    install) run_installation -install y ;;
+    clients) restore_clients_action <<< y ;;
+esac
+"""
+        for action in ('backup','restore','vpm','domains','install','list','clients'):
+            with self.subTest(action=action):
+                result = subprocess.run(['bash','-c',shell,'fixture',manager,action],
+                                        env=f.env, text=True, capture_output=True,timeout=10)
+                self.assertNotIn('MUTATED', result.stdout)
+                if action == 'list':
+                    self.assertEqual(result.returncode,0,result.stderr)
+                elif action == 'clients':
+                    self.assertIn('REACHED',result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode,0)
+                    self.assertIn('[3]',result.stderr)
+                    self.assertNotIn('REACHED',result.stdout)
+                self.assertTrue(marker.exists())
+
+    def test_helper_target_preflight_checks_file_itself(self):
+        from test_personal_backup import function, relocated
+        target=self.f.path('/usr/local/bin/x-ui-backup')
+        target.parent.mkdir(parents=True,exist_ok=True)
+        body=relocated(function('backup_helper_path_safe'),self.f.root).replace(' /usr ', ' '+str(self.f.root/'usr')+' ')
+        for kind in ('absent','normal','mode','owner','directory','link','dangling'):
+            with self.subTest(kind=kind):
+                if target.is_symlink() or target.is_file(): target.unlink()
+                elif target.is_dir(): target.rmdir()
+                if kind == 'directory':
+                    target.mkdir()
+                elif kind in ('link','dangling'):
+                    target.symlink_to(self.f.script if kind=='link' else 'missing')
+                    # A stat through this symlink changes atime under relatime.
+                    os.utime(target,(1,2),follow_symlinks=False)
+                elif kind!='absent':
+                    target.write_text('old')
+                    target.chmod(0o750 if kind=='mode' else 0o755)
+                    if kind=='owner': os.chown(target,1,1)
+                before = target.lstat() if kind!='absent' else None
+                result=subprocess.run(['bash','-c','msg_err() { echo "$*" >&2; };\n'+body+'\nbackup_helper_path_safe'],
+                                      capture_output=True,text=True)
+                self.assertEqual(result.returncode==0,kind in ('absent','normal'),result.stderr)
+                if before:
+                    self.assertEqual(target.lstat(), before)
+                    self.assertEqual(target.lstat().st_atime_ns,before.st_atime_ns)
+                    target.rmdir() if kind=='directory' else target.unlink()
+                else:
+                    self.assertFalse(target.exists())
 
     def test_pending_restore_blocks_all_locked_manager_changes(self):
         store = self.f.path('/var/backups/x-ui')

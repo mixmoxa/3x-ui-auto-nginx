@@ -119,8 +119,11 @@ cp() { command cp "$@"; }
         # Only explicitly tested versions pass optional component preflights.
         for tag,allowed in (('v3.9.0',True),('v3.10.0',True),('v3.10.2',True),('v9.9.9',False)):
             for name in ('preflight_amneziawg','preflight_integrated_features'):
+                stage=tempfile.TemporaryDirectory()
+                self.addCleanup(stage.cleanup)
+                (Path(stage.name)/'managed-amneziawg.py').write_text('pass')
                 stubs='msg_err() { :; }; awg_port_available() { :; }; curl() { :; }; python3() { :; }; preflight_vision_artifacts() { :; };\n'
-                result=subprocess.run(['bash','-eu','-c',stubs+function(source,name)+'\n'+name],env={**os.environ,'PANEL_TAG':tag,'INSTALL_AWG':'y','CREATE_CLIENT':'y','INSTALL_SECURITY':'n','INSTALL_VISION':'n','PANEL_STAGE':'/fixture','GITHUB_RAW':'https://example.invalid'},capture_output=True,text=True)
+                result=subprocess.run(['bash','-eu','-c',stubs+function(source,name)+'\n'+name],env={**os.environ,'PANEL_TAG':tag,'INSTALL_AWG':'y','CREATE_CLIENT':'y','INSTALL_SECURITY':'n','INSTALL_VISION':'n','PANEL_STAGE':stage.name,'GITHUB_RAW':'https://example.invalid'},capture_output=True,text=True)
                 self.assertEqual(result.returncode==0,allowed,(name,tag,result.stderr))
 
     def test_optional_features_follow_verified_baseline_not_future_versions(self):
@@ -130,6 +133,8 @@ cp() { command cp "$@"; }
                 for name in ('preflight_amneziawg','preflight_integrated_features'):
                     with self.subTest(verified=verified,tag=tag,feature=name), tempfile.TemporaryDirectory() as directory:
                         root=Path(directory)
+                        for feature in ('amneziawg','client'):
+                            (root/('managed-'+feature+'.py')).write_text('pass')
                         stubs='''msg_err() { echo "$*" >&2; }; awg_port_available() { :; }; preflight_vision_artifacts() { :; }
 verified_panel_release() { printf '%s' "$MANIFEST"; }
 curl() { echo DOWNLOAD >> "$CALLS"; printf 'pass\n' > "${@: -1}"; }
@@ -141,8 +146,13 @@ curl() { echo DOWNLOAD >> "$CALLS"; printf 'pass\n' > "${@: -1}"; }
                             capture_output=True,text=True)
                         allowed=tag in ('v3.9.0','v3.10.0','v3.10.2',verified)
                         self.assertEqual(result.returncode==0,allowed,result.stderr)
-                        self.assertEqual((root/'calls').exists(),allowed)
+                        self.assertFalse((root/'calls').exists())
 
+
+    def test_release_preflight_does_not_publish_backup_helper(self):
+        source = (ROOT/'x-ui-latest.sh').read_text()
+        self.assertNotIn('prepare_backup_helper', function(source, 'preflight_panel_release'))
+        self.assertEqual(function(source, 'main').count('install_backup_tool'), 1)
 
     def test_preflight_failure_preserves_existing_managed_state(self):
         source = (ROOT/'x-ui-latest.sh').read_text()

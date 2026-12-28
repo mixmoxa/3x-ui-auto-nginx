@@ -6,6 +6,40 @@ import unittest
 from test_personal_xhttp import function, SOURCE
 
 class AmneziaWG(unittest.TestCase):
+    def test_failed_or_false_stop_preserves_all_reinstall_data(self):
+        import tempfile
+        from certificate_fixtures import relocate
+        for case in ('error','false-success','unknown','active','inactive','absent'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory)
+                for name in ('db','binary','cdn','agh','config'):
+                    (root/name).write_text('keep')
+                code=relocate(function('prepare_awg_reinstall'),root)+'''
+msg_err() { echo "$*" >&2; }
+msg_warn() { echo "$*" >&2; }
+systemctl() {
+    case "$1" in
+        is-active)
+            if [[ $CASE == unknown ]]; then return 1; fi
+            if [[ $CASE == inactive || $CASE == absent || -e $DIR/stopped ]]; then echo inactive; return 3; fi
+            echo active ;;
+        stop)
+            [[ $CASE != error ]] || return 1
+            [[ $CASE == false-success ]] || touch "$DIR/stopped" ;;
+        *) return 1 ;;
+    esac
+}
+AWG_REINSTALL=n
+prepare_awg_reinstall || exit 1
+for path in db binary cdn agh config; do echo removed > "$DIR/$path"; done
+'''
+                result=subprocess.run(['bash','-eu','-c',code],capture_output=True,env={**os.environ,'DIR':directory,'CASE':case})
+                success=case in ('active','inactive','absent')
+                self.assertEqual(result.returncode==0, success)
+                for name in ('db','binary','cdn','agh','config'):
+                    self.assertEqual((root/name).read_text().strip(), 'removed' if success else 'keep')
+                self.assertEqual((root/'stopped').exists(),case=='active')
+
     def test_adguard_cleanup_failure_recovers_only_early_stopped_xui(self):
         import tempfile
         names=('confirm_destructive_reinstall','validate_domains','select_security','select_vision','select_amneziawg',
@@ -23,6 +57,7 @@ awg_port_available() { echo port-free >> "$CALLS"; }
 systemctl() {
     echo "systemctl $*" >> "$CALLS"
     case "$*" in
+        'is-active x-ui') if [[ $(cat "$STATE") == active ]]; then echo active; else echo inactive; return 3; fi ;;
         'stop x-ui') echo stopped > "$STATE";;
         'start x-ui')
             [[ "$FAULT" != start-failed ]] || return 1
@@ -54,11 +89,12 @@ show_results() { echo INSTALLATION_SUCCESS; }
                 self.assertEqual(result.returncode,0 if fault=='success' else 1,result.stderr)
                 self.assertEqual('clean_previous_install' in actions,fault=='success')
                 self.assertEqual('INSTALLATION_SUCCESS' in result.stdout,fault=='success')
-                stopped=reinstall=='y'
+                stopped=True
                 self.assertEqual('systemctl stop x-ui' in actions,stopped)
                 self.assertEqual('systemctl start x-ui' in actions,stopped and fault!='success')
-                self.assertEqual('systemctl is-active --quiet x-ui' in actions,fault in ('restored','inactive'))
-                if stopped:
+                self.assertEqual('systemctl is-active --quiet x-ui' in actions,fault in ('restored','inactive','declined','not-stopped'))
+                actions=[action for action in actions if action!='systemctl is-active x-ui']
+                if reinstall=='y':
                     self.assertEqual(actions[:4],['owner','systemctl stop x-ui','port-free','cleanup_adguard'])
                 if fault=='restored':
                     self.assertEqual(state.read_text(),'active\n')
@@ -99,7 +135,9 @@ r=pathlib.Path(os.environ['REINSTALL_ROOT']); args=sys.argv[1:]
 with open(r/'commands','a') as out: out.write(' '.join(args)+'\\n')
 if args==['show','x-ui','-p','MainPID','--value']: print(os.environ['PANEL_PID'])
 elif args==['is-active','--quiet','x-ui']: pass
+elif args==['is-active','x-ui']: print('inactive' if (r/'stopped').exists() else 'active')
 elif args==['stop','x-ui']:
+    (r/'stopped').touch()
     os.killpg(int(os.environ['PANEL_PID']),signal.SIGTERM)
     deadline=time.monotonic()+3
     while time.monotonic()<deadline:
@@ -118,6 +156,7 @@ elif args==['start','x-ui']: sys.exit(1)
 else: sys.exit(1)
 '''); controller.chmod(0o755)
                     ss=bindir/'ss'; ss.write_text('#!'+sys.executable+'\nimport os,re,subprocess,sys\ns=subprocess.check_output('+repr([shutil.which('ss')])+'+sys.argv[1:],text=True)\nprint(re.sub(r"pid=\\d+","owner=unknown",s) if os.environ["FAULT"]=="unknown" else s)\n'); ss.chmod(0o755)
+                    (root/'managed-amneziawg.py').write_text('pass')
                     names=('awg_port_available','check_awg_reinstall_owner','prepare_awg_reinstall','preflight_amneziawg')
                     body='\n'.join(function(n) for n in names if n+'() {' in SOURCE).replace('/usr/local/x-ui',str(managed)).replace('/etc/systemd/system/x-ui.service',str(unit))
                     script='msg_err() { echo "$*" >&2; }; msg_warn() { echo "$*" >&2; }; curl() { :; };\n'+body+'\npreflight_amneziawg || exit 1; '+('prepare_awg_reinstall || exit 1; ' if fault in ('owned','stuck','stuck_ipv6') and 'prepare_awg_reinstall() {' in SOURCE else '')+'echo DESTRUCTIVE'
@@ -151,8 +190,8 @@ else: sys.exit(1)
             self.assertIn('RESULT='+expected,result.stdout)
     def test_preflight_precedes_cleanup_and_does_not_create_client(self):
         main=function('main')
-        self.assertLess(main.index('preflight_amneziawg'),main.index('prepare_awg_reinstall'))
-        self.assertLess(main.index('prepare_awg_reinstall'),main.index('cleanup_adguard'))
+        self.assertLess(main.index('preflight_amneziawg'),main.index('    prepare_awg_reinstall ||'))
+        self.assertLess(main.index('    prepare_awg_reinstall ||'),main.index('cleanup_adguard'))
         self.assertIn('select_amneziawg && select_xhttp_cdn',function('select_additional_connections'))
         self.assertLess(main.index('select_additional_connections ||'),main.index('select_adguard'))
         self.assertIn('3X-UI AUTO NGINX',SOURCE)
@@ -165,13 +204,16 @@ else: sys.exit(1)
         self.assertEqual(definition('panel.example',8443,settings=saved)['settings'], saved)
 
     def test_port_conflict_is_rejected_without_mutation(self):
+        import tempfile
         import socket
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as occupied:
             occupied.bind(('127.0.0.1',8443))
             result=subprocess.run(['bash','-eu','-c','\n'.join(function(n) for n in ('awg_port_available','check_awg_reinstall_owner','preflight_amneziawg'))+'; PANEL_TAG=v3.9.0; INSTALL_AWG=y; preflight_amneziawg; echo DESTRUCTIVE'],text=True,capture_output=True)
             self.assertNotEqual(result.returncode,0)
             self.assertNotIn('DESTRUCTIVE',result.stdout)
-        free=subprocess.run(['bash','-eu','-c','curl() { :; }; '+'\n'.join(function(n) for n in ('awg_port_available','check_awg_reinstall_owner','preflight_amneziawg'))+'; PANEL_STAGE=/unused-fixture; GITHUB_RAW=https://example.invalid/ref; PANEL_TAG=v3.9.0; INSTALL_AWG=y; preflight_amneziawg'],capture_output=True)
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory)/'managed-amneziawg.py').write_text('pass')
+            free=subprocess.run(['bash','-eu','-c','curl() { :; }; '+'\n'.join(function(n) for n in ('awg_port_available','check_awg_reinstall_owner','preflight_amneziawg'))+'; PANEL_STAGE='+directory+'; GITHUB_RAW=https://example.invalid/ref; PANEL_TAG=v3.9.0; INSTALL_AWG=y; preflight_amneziawg'],capture_output=True)
         self.assertEqual(free.returncode,0,free.stderr)
         result=subprocess.run(['bash','-eu','-c','\n'.join(function(n) for n in ('awg_port_available','check_awg_reinstall_owner','preflight_amneziawg'))+'; INSTALL_AWG=n; preflight_amneziawg'],capture_output=True)
         self.assertEqual(result.returncode,0)
@@ -190,11 +232,11 @@ else: sys.exit(1)
             body=request.call_args_list[0].args[1]
             self.assertEqual((body['port'],body['tag'],body['settings']),(8443,'inbound-8443-udp',{}))
         with patch.object(panel,'create',return_value={'id':42}), patch.object(panel,'request') as request, patch.object(module.subprocess,'run') as run:
-            run.side_effect=subprocess.CalledProcessError(1,['ufw'])
+            run.side_effect=[subprocess.CompletedProcess([],0,stdout=''),subprocess.CalledProcessError(1,['ufw'])]
             with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
             request.assert_called_once_with('panel/api/inbounds/del/42',{})
-            self.assertEqual(run.call_args.args[0],['ufw','allow','8443/udp'])
-            self.assertEqual(run.call_count,1)
+            self.assertEqual(run.call_args.args[0],['ufw','allow','8443/udp','comment','3x-ui-auto-nginx'])
+            self.assertEqual(run.call_count,2)
 
     def test_api_rejection_and_uncertain_create_are_distinct(self):
         from test_integrated_features import helper
@@ -247,15 +289,20 @@ else: sys.exit(1)
                 def command(argv, **kwargs):
                     if argv[1:]==['show','added']:
                         return subprocess.CompletedProcess(argv,0,stdout='\n'.join(rules))
-                    if argv[1:]==['allow','8443/udp']:
+                    if argv[1:]==['allow','8443/udp','comment','3x-ui-auto-nginx']:
                         raise subprocess.CalledProcessError(1,argv)
                     if 'delete' in argv:
                         rules.clear()
                         return subprocess.CompletedProcess(argv,0)
                     self.fail('Unexpected firewall command')
                 with patch.object(panel,'create',return_value={'id':42}), patch.object(panel,'request') as request, patch.object(module.subprocess,'run',side_effect=command) as run:
-                    with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
-                    request.assert_called_once_with('panel/api/inbounds/del/42',{})
+                    if existing:
+                        self.assertEqual(module.configure(panel,'panel.example.com')['id'],42)
+                        request.assert_not_called()
+                        self.assertEqual(run.call_count,1)
+                    else:
+                        with self.assertRaises(ValueError):module.configure(panel,'panel.example.com')
+                        request.assert_called_once_with('panel/api/inbounds/del/42',{})
                     self.assertEqual(rules,[existing] if existing else [])
                     self.assertFalse(any('delete' in call.args[0] for call in run.call_args_list))
 
@@ -302,7 +349,7 @@ else: sys.exit(1)
         directories=[]
         def fail(*args):
             directories.append(args[3]);raise ValueError('fixture login failed')
-        with patch.object(module,'Panel',side_effect=fail),patch.object(module.sys,'argv',['managed.py','panel.example.com','path','admin']),patch.object(module.sys,'stdin',io.StringIO('unique-private-password')):
+        with patch.object(module,'Panel',side_effect=fail),patch.object(module.sys,'argv',['managed.py','panel.example.com','path']),patch.object(module.sys,'stdin',io.StringIO('admin\0unique-private-password')):
             with self.assertRaises(ValueError):module.main()
         self.assertTrue(directories)
         self.assertFalse(Path(directories[0]).exists())
@@ -313,13 +360,16 @@ else: sys.exit(1)
         import upstream_canary
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            paths=('tests/test_fixture.py','x-ui-latest.sh','assets/clash/clash.yaml',
+            paths=('tests/test_fixture.py','tests/fresh/diagnostics.py','x-ui-latest.sh','assets/clash/clash.yaml',
                    'assets/diagnostics/mtr-backend.py','.github/workflows/upstream-canary.yml',
                    'assets/amneziawg/managed.py','assets/vision/managed.py','assets/client/managed.py','assets/xhttp-cdn/managed.py',
                    'assets/cascade/managed.py','assets/inbounds/managed.py')
             for name in paths:
                 path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('fixture')
             with patch.object(upstream_canary,'ROOT',root):
+                original=upstream_canary.fingerprint()
+                (root/'tests/fresh/diagnostics.py').write_text('changed AWG readiness')
+                self.assertNotEqual(original,upstream_canary.fingerprint())
                 original=upstream_canary.fingerprint()
                 (root/'assets/amneziawg/managed.py').write_text('changed AWG contract')
                 self.assertNotEqual(original,upstream_canary.fingerprint())
@@ -334,6 +384,9 @@ else: sys.exit(1)
             for failed in ('0','1'):
                 with self.subTest(download_failed=failed):
                     stage=Path(directory)/failed;stage.mkdir()
+                    if failed == '0':
+                        (stage/'managed-amneziawg.py').write_text('import sys\nassert sys.stdin.read().split("\\0")==["user","fixture-secret"]\nprint(42)\n')
+                    (Path(directory)/(failed+'.log')).touch()
                     result=subprocess.run(['bash','-eu','-c',script+'''
 trap release_panel_preflight EXIT
 curl() {
@@ -351,7 +404,7 @@ echo "$AWG_RESULT"
                         'PANEL_TAG':'v3.9.0','INSTALL_AWG':'y','FAILED':failed,'LOG':str(Path(directory)/(failed+'.log')),
                         'config_password':'fixture-secret','config_username':'user','domain':'panel.example.com','panel_path':'fixture'})
                     log=(Path(directory)/(failed+'.log')).read_text()
-                    self.assertIn('/'+'a'*40+'/assets/amneziawg/managed.py',log)
+                    self.assertNotIn('/assets/amneziawg/managed.py',log)
                     self.assertFalse(stage.exists())
                     if failed=='1':
                         self.assertNotEqual(result.returncode,0)
@@ -359,5 +412,5 @@ echo "$AWG_RESULT"
                     else:
                         self.assertEqual(result.returncode,0,result.stderr)
                         self.assertIn('configured',result.stdout)
-                        self.assertEqual(len(log.splitlines()),2)
+                        self.assertEqual(len(log.splitlines()),1)
                         self.assertEqual(log.splitlines()[-1],'CLEANUP')

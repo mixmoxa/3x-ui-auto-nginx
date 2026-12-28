@@ -18,7 +18,7 @@ from kvm import preflight
 
 from diagnostics import VISION_STAGES, domain_failure, vision_detail, api_restart_metrics, api_restart_nginx_errors
 from diagnostics import (
-    EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS,
+    BACKUP_FAILURES, EARLY_INSTALL_STAGES, EARLY_INSTALL_ERRORS,
     PANEL_RESTORE_EVENTS, agh_operation_failure, awg_transfer_failure, dot_restore_package_report,
     domain_failure_log, public_service_diagnostics, restore_failure, update_base_failure, update_recovery_evidence,
 )
@@ -202,6 +202,12 @@ def invoke(expression, result_name, timeout=180, tty=False):
                     if 'transport_error' in probe: assert type(probe['transport_error']) is bool
                 report[phase+'_dns_probes'] = probes
     if result.returncode:
+        if ready and phase == 'reinstall-prepare':
+            labels = [name for name in (*BACKUP_FAILURES, 'x-ui-start-limit', 'AdGuardHome-start-limit')
+                      if ('CI Backup failure: '+name).encode() in result.stdout.splitlines()]
+            if labels:
+                report['reinstall_backup_failure'] = labels
+                print('Pre-reinstall Backup failure: '+', '.join(labels), flush=True)
         if (ready and phase in ('restore-before-domains', 'native-agh-update')
                 and b'CI Pre-Change Domains Restore failed' in result.stdout.splitlines()):
             private = read_guest_diagnostics('restore-before-domains.private.log')
@@ -228,8 +234,8 @@ def invoke(expression, result_name, timeout=180, tty=False):
                     if historical is not None:
                         stage, reason = restore_failure(historical)
                         print(f'AGH historical Restore failure: {stage} / {reason}', flush=True)
-            for detail in public_service_diagnostics(result.stdout+result.stderr):
-                print(phase+' '+detail, flush=True)
+        for detail in public_service_diagnostics(result.stdout+b'\n'+result.stderr):
+            print(phase+' '+detail, flush=True)
         if b'CI AWG transfer failure:' in result.stdout:
             awg = awg_transfer_failure(result.stdout)
             if awg:
@@ -310,6 +316,8 @@ def install(scenario, ref, *, update_base=False):
         values = install_result(scenario)
         assert values['passed'] is True, 'Unexpected real-main result'
         main_exit, main_seconds = values['main_exit'], values['main_seconds']
+        if scenario == 'reinstall':
+            assert values['scenario'] == scenario and main_exit == 0, 'Full reinstall did not complete'
         installer = ROOT/'base-installer' if update_base else REPO/'x-ui-latest.sh'
         assert values['installer_sha256'] == hashlib.sha256(installer.read_bytes()).hexdigest()
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, AssertionError):
@@ -439,9 +447,17 @@ def debian_acceptance(ref):
     invoke('checks.debian_stack()', 'debian-installed', 600)
     phase = 'debian-backup'
     invoke('checks.restore_source(dot=True, debian=True)', 'debian-backup', 180)
+    phase = 'backup-service-policy'
+    invoke('checks.cold_backup()', 'backup-policy', 180)
+    poweroff()
+    boot()
+    invoke('checks.cold_backup(cold=True)', 'backup-policy-cold', 180)
+    phase = 'debian-interrupted'
+    invoke('checks.interrupted_stack()', 'debian-interrupted', 480)
     poweroff()
     phase = 'debian-source-cold-boot'
     boot()
+    invoke('checks.interrupted_stack(cold=True)', 'debian-recovery', 180)
     invoke('checks.debian_stack(cold=True)', 'debian-source-cold', 600)
     boot_restore_target('debian-restore')
     invoke('checks.restore_dot_target(debian=True)', 'debian-restore', 1800)
@@ -538,11 +554,27 @@ def fresh_acceptance(ref, group='all'):
         invoke('checks.change_domains()', 'change-domains', 1200, tty=True)
         phase = 'restore-before-domains'
         invoke('checks.restore_before_domains()', 'restore-before-domains', 600, tty=True)
-        # Give AGH its own start budget after earlier operations in the same guest.
-        reset = ssh('systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service')
-        assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
+        # Separate independent phases on this disk. Restore and Backup both
+        # restart the panel and can otherwise exhaust the same start budget.
+        def reset_active_panel_counter():
+            reset = ssh('systemctl is-active --quiet x-ui.service && systemctl reset-failed x-ui.service')
+            assert reset.returncode == 0, 'Cannot reset the start counter of the active x-ui service'
+        reset_active_panel_counter()
         phase = 'native-agh-update'
         invoke('checks.native_agh_update()', 'native-agh-update', 1200, tty=True)
+        started = time.monotonic()
+        phase = 'reinstall-prepare'
+        reset_active_panel_counter()
+        invoke('checks.prepare_reinstall()', 'reinstall-prepare')
+        phase = 'reinstall-main'
+        install('reinstall', ref)
+        phase = 'reinstall-verify'
+        assert ssh('true').returncode == 0, 'New SSH connection failed after reinstall'
+        invoke('checks.verify_reinstall()', 'reinstall-verify', 300)
+        assert all(report.get('reinstall-'+part)=='PASS' for part in ('prepare','main','verify'))
+        report['full_reinstall_seconds'] = round(time.monotonic()-started, 2)
+        report['full_reinstall'] = 'PASS'
+        print(f"Full reinstall: PASS ({report['full_reinstall_seconds']}s, same disk, new client and proxy traffic, old sites and Backup verified)", flush=True)
         poweroff()
         boot_restore_pair(ref, 'dot-restore-source', 'dot-clean-target')
         invoke('checks.restore_dot_target()', 'dot-restore-target', 1800)
@@ -611,6 +643,12 @@ def fresh_acceptance(ref, group='all'):
         invoke('__import__("update").restore_previous_release()', 'restore-previous-release', 920)
         phase = 'native-panel-upgrade'
         invoke('__import__("update").native_panel_upgrade()', 'native-panel-upgrade', 720, tty=True)
+        phase = 'restore-pair-interruption'
+        invoke('__import__("update").cold_restore_pair()', 'restore-pair', 480)
+        poweroff()
+        phase = 'restore-pair-cold'
+        boot()
+        invoke('__import__("update").cold_restore_pair(cold=True)', 'restore-pair-cold', 480)
         poweroff()
     if group in ('all','negative'):
         phase = 'mandatory-dependency-negative'
@@ -663,6 +701,8 @@ if __name__ == '__main__':
             group = os.environ.get('XUI_FRESH_GROUP', 'all')
             report['scenario_group'] = group
             fresh_acceptance(ref, group)
+            if group in ('positive', 'all'):
+                assert report.get('full_reinstall') == 'PASS'
         report['result'] = 'PASS'
     except Exception as error:
         record_failure(error)

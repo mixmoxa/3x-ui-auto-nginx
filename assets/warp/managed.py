@@ -5,6 +5,7 @@
 
 """Fresh-install WARP MASQUE through the official panel; never register twice."""
 import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -97,6 +98,16 @@ def failed(step):
     print('WARP configuration failed at step: '+step, file=sys.stderr)
 
 
+def additions(template):
+    outbound = [item for item in template['outbounds'] if item.get('tag') == 'warp-masque']
+    rules = [item for item in template['routing']['rules'] if item.get('comment') in COMMENTS]
+    return outbound, rules
+
+
+def fingerprint(items):
+    return hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()
+
+
 def apply(panel, directory):
     step = 'template'
     try:
@@ -121,7 +132,11 @@ def apply(panel, directory):
         if not probe_ok(result):
             raise ValueError('Outbound probe failed')
         step = 'save'
-        (directory/'save-attempted').touch(mode=0o600)
+        current = read_template(panel)
+        if current['xraySetting'] != template or current['outboundTestUrl'] != test_url:
+            return 'conflict'
+        # Bind the undo to just the registration and rules, never store its key.
+        private_json(directory/'save-attempted', fingerprint(additions(candidate)))
         save(panel, candidate, test_url)
         step = 'readback'
         current = read_template(panel)
@@ -141,12 +156,31 @@ def rollback(panel, directory):
     step = 'rollback_save'
     try:
         original = json.loads((directory/'original.json').read_text())
-        save(panel, original['xraySetting'], original['outboundTestUrl'])
+        current = read_template(panel)
+        if current['outboundTestUrl'] != original['outboundTestUrl']:
+            raise ValueError('Test URL changed independently')
+        expected = current['xraySetting']
+        outbound, rules = additions(expected)
+        if outbound or rules:
+            if fingerprint((outbound, rules)) != json.loads((directory/'save-attempted').read_text()):
+                raise ValueError('WARP entries changed independently')
+            expected['outbounds'].remove(outbound[0])
+            for rule in rules:
+                expected['routing']['rules'].remove(rule)
+            if any(rule.get('outboundTag') == 'warp-masque' for rule in expected['routing']['rules']):
+                raise ValueError('Independent rule depends on WARP')
+            try:
+                save(panel, expected, original['outboundTestUrl'])
+            except Exception:
+                # A lost response is ambiguous. Never retry the write blindly.
+                actual = read_template(panel)
+                if actual['xraySetting'] != expected or actual['outboundTestUrl'] != original['outboundTestUrl']:
+                    raise
         step = 'rollback_restart'
         panel.request('panel/api/server/restartXrayService', method='POST')
         step = 'rollback_readback'
         current = read_template(panel)
-        if any(current[k] != original[k] for k in ('xraySetting', 'outboundTestUrl')):
+        if current['xraySetting'] != expected or current['outboundTestUrl'] != original['outboundTestUrl']:
             raise ValueError('Rollback mismatch')
         return 'restored_pending_health'
     except Exception:

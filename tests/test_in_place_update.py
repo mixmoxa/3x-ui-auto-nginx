@@ -457,8 +457,9 @@ acquire_stack_lock() {
     esac
     return "$BUSY"
 }
-prepare_domains_tools() { echo domains; }
-domains_tool() { echo "$1"; }
+prepare_domains_tools() { echo domains; [[ $RACE != offline ]]; }
+domains_tool() { echo "$1"; [[ $RACE != conflict ]] || return 9; }
+server_details_action() { echo DETAILS; }
 select_backup_archive() { archive=fixture; }
 for fn in prepare_backup_helper prepare_cascade_tools check_os pin_project_source curl systemctl telegram_manager_action; do
     eval "$fn() { echo MUTATED; exit 99; }"
@@ -506,6 +507,29 @@ done
                     self.assertEqual(self.journal.read_text(), data)
                     self.assertEqual(self.db.read_bytes(), before)
                     self.assertEqual(archive.read_bytes(), b'foreign archive')
+
+    def test_offline_domain_recovery_keeps_information_and_blocks_mutations(self):
+        self.manager_fixture()
+        archive=self.root/'fixture.tar.gz'
+        archive.write_bytes(b'untouched')
+        for phase in ('prepared','switching','committed','future','corrupt'):
+            journal=json.dumps({'format':1,'phase':phase}) if phase!='corrupt' else '{'
+            self.journal.write_text(journal)
+            for fault in ('offline','conflict','busy'):
+                with self.subTest(phase=phase,fault=fault):
+                    options=dict(lock=75 if fault=='busy' else 0,race=fault)
+                    result=self.manager('6\n3\n2\n0\n7\n2\n0\n0\n0\n',**options)
+                    self.assertIn('DETAILS',result.stdout)
+                    self.assertIn(archive.name,result.stdout)
+                    self.assertIn('/premium/#demo',result.stdout)
+                    self.assertNotIn('[R]',result.stdout)
+                    self.assertNotEqual(result.returncode,0)
+                    self.assertNotEqual(self.manager('7\n1\n1\n',**options).returncode,0)
+                    self.assertEqual(self.journal.read_text(),journal)
+                    if phase not in ('corrupt','future'):
+                        retry=self.manager('0\n')
+                        self.assertEqual(retry.returncode,0)
+                        self.assertIn('domains\nrecover',retry.stdout)
 
     def test_manager_dispatches_only_local_recovery_under_lock(self):
         self.manager_fixture()

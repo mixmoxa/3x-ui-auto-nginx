@@ -343,12 +343,13 @@ def create(panel, identity=None, reserve=None):
 
 def main():
     import importlib.util
-    helper, domain, path, username = sys.argv[1:]
+    helper, domain, path = sys.argv[1:]
+    username, password = sys.stdin.read().split("\0")
     spec = importlib.util.spec_from_file_location('awg_session', helper)
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory(prefix='xui-client-') as directory:
         os.chmod(directory, 0o700)
-        panel = module.Panel(f'https://{domain}/{path}/', username, sys.stdin.read(), directory,
+        panel = module.Panel(f'https://{domain}/{path}/', username, password, directory,
                              ['--resolve', f'{domain}:443:127.0.0.1'])
         marker = Path('/etc/x-ui/initial-client.json')
         identity = None
