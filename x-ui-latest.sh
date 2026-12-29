@@ -3968,6 +3968,11 @@ acquire_stack_lock() {
         return 1
     fi
     local pending=/var/backups/x-ui/.restore-pending
+    if [[ ${1:-} == restore-clients && ( -e $paths || -L $paths ) && ( -e $pending || -L $pending ) ]]; then
+        printf '%s\n' 'Конфликт снимка путей подписок и журнала Backup/Restore. Сохраните оба.' \
+            'Subscription path snapshot conflicts with the Backup/Restore journal. Keep both.' >&2
+        return 1
+    fi
     [[ ${1:-} == lock-check || ( ! -e "$pending" && ! -L "$pending" ) ]] || recover_pending_restore "$pending" "${1:-}"
 }
 
@@ -4804,19 +4809,60 @@ recover_domain_operation() (
     exit "$status"
 )
 
+recover_client_paths() (
+    local snapshot=$1 helper="$1/restore.py" directory mode stage=''
+    for directory in /var /var/lib; do
+        if [[ -L $directory || ! -d $directory || $(stat -c %u "$directory") != 0 ]] ||
+           ! mode=$(stat -c %a "$directory") || (( 8#$mode & 0022 )); then
+            ui_text '  FAILED — Unsafe recovery directory %s.\n' '  FAILED — небезопасный каталог восстановления %s.\n' "$directory"
+            exit 1
+        fi
+    done
+    if [[ ! -d $snapshot || -L $snapshot || $(stat -c '%u:%g:%a' "$snapshot") != 0:0:700 ]]; then
+        ui_text '  FAILED — Unsafe snapshot %s. Expected a root:root 0700 directory.\n' \
+            '  FAILED — небезопасный снимок %s. Нужен каталог root:root 0700.\n' "$snapshot"
+        exit 1
+    fi
+    if [[ ! -e $helper && ! -L $helper ]]; then
+        # Snapshots made by older managers have no local recovery code.
+        trap '[[ -z "$stage" ]] || rm -rf -- "$stage"' EXIT
+        if ! { pin_project_source && stage=$(mktemp -d /run/xui-restore-clients.XXXXXXXX) &&
+               curl -q -fsSL --connect-timeout 10 --max-time 45 "$GITHUB_RAW/assets/client/restore.py" -o "$stage/restore.py"; }; then
+            ui_text '  FAILED — this older snapshot needs restore.py from the selected revision. Keep the snapshot and retry [3] → [4] with GitHub access.\n' \
+                '  FAILED — для прежнего снимка нужен restore.py выбранной ревизии. Сохраните снимок и повторите [3] → [4] при доступном GitHub.\n'
+            exit 1
+        fi
+        helper=$stage/restore.py
+    fi
+    if [[ ! -f $helper || -L $helper || ! -s $helper || $(stat -c '%u:%g:%a:%h' "$helper") != 0:0:600:1 ]]; then
+        ui_text '  FAILED — Unsafe %s. Expected one nonempty regular root:root 0600 file without links.\n' \
+            '  FAILED — небезопасный %s. Нужен непустой обычный файл root:root 0600 без ссылок.\n' "$helper"
+        exit 1
+    fi
+    if ! /usr/bin/python3 -IB "$helper" --recover-paths "$UI_LANG" || [[ -e $snapshot || -L $snapshot ]]; then
+        ui_text '  FAILED — restore.py could not confirm recovery. Keep the snapshot and retry [3] → [4] after correcting the error.\n' \
+            '  FAILED — restore.py не подтвердил восстановление. Сохраните снимок, устраните ошибку и повторите [3] → [4].\n'
+        exit 1
+    fi
+    ui_text '  Subscription paths restored. No clients imported. Select [3] → [4] again for a new import.\n' \
+        '  Пути подписок восстановлены. Импорт клиентов не выполнялся. Для нового переноса снова выберите [3] → [4].\n'
+)
+
 restore_clients_action() (
-    local archive answer status=0 stage='' asset report
-    select_backup_archive || status=$?
-    case $status in 2) exit 0 ;; 1) exit 1 ;; esac
-    local title
-    title=$(ui_text 'RESTORE CLIENTS AND SUBSCRIPTIONS' 'ВОССТАНОВЛЕНИЕ КЛИЕНТОВ И ПОДПИСОК')
-    ui_header "$title"
-    ui_wrap '38;5;208' "$(ui_text \
-        '  Clients, their identifiers and previous subscription paths will be restored. A server without clients is recommended.\n  Clients will use this server’s active local connections. Available protocols may change.\n  Shared subscription paths will change. Links previously issued by this server with different paths may stop working.\n  To keep previous URLs, use the previous panel domain. If the IP has changed, update DNS yourself.\n  Refresh subscriptions in the client apps after restore. Until then, apps may keep using the old connections.\n  Existing clients will be preserved. Avoid editing clients in the web panel during recovery.' \
-        '  Будут восстановлены клиенты, их идентификаторы и прежние пути подписок. Рекомендуется выполнять операцию на сервере без клиентов.\n  Клиенты получат активные локальные подключения этого сервера. Доступные протоколы могут измениться.\n  Общие пути подписок изменятся. Ссылки, ранее выданные этим сервером с другими путями, могут перестать работать.\n  Чтобы сохранить прежние URL, используйте прежний домен панели. Если IP изменился, настройте DNS самостоятельно.\n  После восстановления обновите подписки в приложениях. До обновления приложения могут использовать старые подключения.\n  Существующие клиенты будут сохранены. Во время восстановления не редактируйте клиентов в веб-панели.')"
-    ui_text '  Continue? [Y/n] ' '  Продолжить? [Y/n] '
-    IFS= read -r answer || exit 0
-    case "$answer" in ''|Y|y) ;; *) exit 0 ;; esac
+    local archive='' answer status=0 stage='' asset report pending=/var/lib/xui-client-paths-pending
+    if [[ ! -e $pending && ! -L $pending ]]; then
+        select_backup_archive || status=$?
+        case $status in 2) exit 0 ;; 1) exit 1 ;; esac
+        local title
+        title=$(ui_text 'RESTORE CLIENTS AND SUBSCRIPTIONS' 'ВОССТАНОВЛЕНИЕ КЛИЕНТОВ И ПОДПИСОК')
+        ui_header "$title"
+        ui_wrap '38;5;208' "$(ui_text \
+            '  Clients, their identifiers and previous subscription paths will be restored. A server without clients is recommended.\n  Clients will use this server’s active local connections. Available protocols may change.\n  Shared subscription paths will change. Links previously issued by this server with different paths may stop working.\n  To keep previous URLs, use the previous panel domain. If the IP has changed, update DNS yourself.\n  Refresh subscriptions in the client apps after restore. Until then, apps may keep using the old connections.\n  Existing clients will be preserved. Avoid editing clients in the web panel during recovery.' \
+            '  Будут восстановлены клиенты, их идентификаторы и прежние пути подписок. Рекомендуется выполнять операцию на сервере без клиентов.\n  Клиенты получат активные локальные подключения этого сервера. Доступные протоколы могут измениться.\n  Общие пути подписок изменятся. Ссылки, ранее выданные этим сервером с другими путями, могут перестать работать.\n  Чтобы сохранить прежние URL, используйте прежний домен панели. Если IP изменился, настройте DNS самостоятельно.\n  После восстановления обновите подписки в приложениях. До обновления приложения могут использовать старые подключения.\n  Существующие клиенты будут сохранены. Во время восстановления не редактируйте клиентов в веб-панели.')"
+        ui_text '  Continue? [Y/n] ' '  Продолжить? [Y/n] '
+        IFS= read -r answer || exit 0
+        case "$answer" in ''|Y|y) ;; *) exit 0 ;; esac
+    fi
 
     acquire_stack_lock restore-clients || exit $?
     if ! no_pending_domain_operation; then
@@ -4824,6 +4870,15 @@ restore_clients_action() (
         exit 1
     fi
     umask 077
+    if [[ -e $pending || -L $pending ]]; then
+        recover_client_paths "$pending"
+        exit $?
+    fi
+    if [[ -z $archive ]]; then
+        ui_text '  No pending subscription paths. Select [3] → [4] again for a new import.\n' \
+            '  Нет незавершённого переноса. Для нового переноса снова выберите [3] → [4].\n'
+        exit 0
+    fi
     trap '[[ -z "$stage" ]] || rm -rf -- "$stage"' EXIT
     if ! {
         pin_project_source &&

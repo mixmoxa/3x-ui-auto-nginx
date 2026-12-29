@@ -221,6 +221,35 @@ def decode_subscription(raw):
     return links
 
 
+def json_endpoints(raw):
+    """3x-ui emits one profile as an object or several profiles as an array."""
+    configs = json.loads(raw)
+    if isinstance(configs, dict):
+        configs = [configs]
+    if not isinstance(configs, list) or not configs:
+        raise ValueError('Empty or invalid JSON subscription')
+    endpoints = set()
+    for config in configs:
+        outbounds = config.get('outbounds') if isinstance(config, dict) else None
+        if not isinstance(outbounds, list):
+            raise ValueError('Invalid JSON subscription outbounds')
+        profile = set()
+        for outgoing in outbounds:
+            protocol = outgoing['protocol']
+            if protocol not in ('vless', 'trojan', 'hysteria'):
+                continue
+            settings = outgoing['settings']
+            for server in settings.get('vnext') or settings.get('servers') or [settings]:
+                address, port = server['address'], server['port']
+                if not isinstance(address, str) or not address or type(port) is not int or not 1 <= port <= 65535:
+                    raise ValueError('Invalid JSON subscription endpoint')
+                profile.add((protocol, address, port))
+        if not profile:
+            raise ValueError('Missing JSON subscription endpoint')
+        endpoints.update(profile)
+    return endpoints
+
+
 def fetch(panel, url, *, user_agent=None, with_status=False):
     # No cookies required by the official subscription endpoint. Never follow redirects.
     options = ['--write-out', '%{http_code}'] if with_status else ['--fail']
@@ -284,9 +313,7 @@ def subscription(panel, sub_id, rows, email):
         if (parsed.scheme != 'https' or parsed.netloc != origin.netloc or not parsed.path.endswith('/')
                 or parsed.query or parsed.fragment):
             raise ValueError('Unexpected JSON subscription URI')
-        configs = json.loads(fetch(panel, json_uri + sub_id))
-        if not isinstance(configs, list) or not configs:
-            raise ValueError('Empty JSON subscription')
+        json_endpoints(fetch(panel, json_uri + sub_id))
     return url
 
 

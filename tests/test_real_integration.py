@@ -1618,14 +1618,7 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
                     stop(nginx)
                     self.release_subscription_socket()
 
-    def test_restore_clients_official_import_and_subscriptions(self):
-        import hmac
-        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-        from test_client_restore import restore, reader, session, archive_client
-        origin = f'https://deploy.example:{self.public}'
-        previous = {'subPath': '/subscription/', 'subJsonPath': '/jsonsub/',
-                    'subURI': origin + '/subscription/', 'subJsonURI': origin + '/jsonsub/'}
-        archived = {'subPath': '/restored/raw/', 'subJsonPath': '/restored/json/'}
+    def start_restore_proxy(self):
         clash = self.root / 'clash.yaml.tpl'
         clash.write_text((ROOT / 'assets/clash/clash.yaml').read_text()
                          .replace('${DOMAIN}', f'deploy.example:{self.public}').replace('${SUB_PATH}', 'subscription'))
@@ -1635,6 +1628,67 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
         daemon = self.launch([sys.executable, str(backend), '--port', str(self.backends['api'])], 'restore-mihomo')
         self.ready(daemon, ('127.0.0.1', self.backends['api']))
         self.nginx_config()
+
+    def test_single_reality_client_import_and_initial_subscription(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import mock_open
+        from test_client_restore import restore, reader, session, archive_client
+        origin = f'https://deploy.example:{self.public}'
+        paths = {'subPath': '/subscription/', 'subJsonPath': '/jsonsub/'}
+        self.start_restore_proxy()
+        with sqlite3.connect(self.root/'db/x-ui.db') as db:
+            db.execute("UPDATE inbounds SET enable=0 WHERE json_extract(stream_settings,'$.security') IS NOT 'reality'")
+            for key, value in paths.items():
+                db.execute('UPDATE settings SET value=? WHERE key=?', (origin + value, key.replace('Path', 'URI')))
+        env = {**os.environ, 'XUI_DB_FOLDER': str(self.root/'db'), 'XUI_BIN_FOLDER': str(self.root/'bin'),
+               'XUI_LOG_FOLDER': str(self.root/'logs')}
+        server = self.launch([self.xui], 'single-reality', env)
+        self.ready(server, ('127.0.0.1', self.backends['sub']))
+        panel = session.Panel(origin+'/panel/', 'integration', self.auth, self.root,
+                              ['--cacert', str(self.cert), '--resolve', f'deploy.example:{self.public}:127.0.0.1'])
+        rows = reader.active_inbounds(panel)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(reader.object_value(rows[0]['streamSettings'])['security'], 'reality')
+        before = panel.request('panel/api/clients/list')['obj']
+        client = archive_client('single', 'single-fixture', id=str(uuid.uuid4()), flow='xtls-rprx-vision')
+        with patch.object(panel, 'request', wraps=panel.request) as requests, \
+                patch.object(reader, 'read_backup_clients', return_value={**paths, 'clients': [client]}), \
+                patch.object(restore, 'open', mock_open(), create=True), \
+                patch.object(restore.getpass, 'getpass', return_value='fixture'), \
+                patch.object(session, 'Panel', return_value=panel), \
+                patch.multiple(restore, DB=Path('db/x-ui.db'), INCLUDES=Path('shared.conf'),
+                               CLASH=Path('clash.yaml.tpl')), \
+                patch.object(restore, 'managed_origin', return_value=origin), redirect_stdout(StringIO()) as out:
+            result = restore.restore(self.root, reader, session, None, None, self.root, False)
+            self.assertEqual(sum(c.args[0].endswith('/clients/import') for c in requests.call_args_list), 1)
+            raw = reader.decode_subscription(reader.fetch(panel, origin + paths['subPath'] + client['client']['subId']))
+            self.assertEqual(len(raw), 1)
+            link = urlsplit(raw[0])
+            self.assertTrue(link.username == client['client']['id'])
+            config = json.loads(reader.fetch(panel, origin + paths['subJsonPath'] + client['client']['subId']))
+            self.assertTrue(isinstance(config, dict))
+            self.validate(config, 'single-reality-json')
+            with self.subTest(operation='import'):
+                self.assertEqual(out.getvalue().splitlines()[0].strip(), 'SUCCESS')
+                self.assertEqual(result, 0)
+            with self.subTest(operation='first client'):
+                reader.create(panel)
+            self.assertEqual(sum(c.args[0].endswith('/clients/add') for c in requests.call_args_list), 1)
+            after = panel.request('panel/api/clients/list')['obj']
+            self.assertEqual(len(after), len(before) + 2)
+            self.assertEqual(len({c['subId'] for c in after}), len(after))
+            self.assertEqual(len({c['email'] for c in after}), len(after))
+
+    def test_restore_clients_official_import_and_subscriptions(self):
+        import hmac
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+        from test_client_restore import restore, reader, session, archive_client
+        origin = f'https://deploy.example:{self.public}'
+        previous = {'subPath': '/subscription/', 'subJsonPath': '/jsonsub/',
+                    'subURI': origin + '/subscription/', 'subJsonURI': origin + '/jsonsub/'}
+        archived = {'subPath': '/restored/raw/', 'subJsonPath': '/restored/json/'}
+        self.start_restore_proxy()
         db_path = self.root / 'db/x-ui.db'
         otp_secret = os.urandom(20)
         with sqlite3.connect(db_path) as db:
@@ -1663,6 +1717,7 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
             elif args == ('systemctl', 'start', 'x-ui'):
                 panel_process = self.launch([self.xui], 'restore-panel-after-paths', env)
                 self.ready(panel_process, ('127.0.0.1', self.backends['panel']))
+                self.ready(panel_process, ('127.0.0.1', self.backends['sub']))
             else:
                 self.assertEqual(args, ('systemctl', 'reload', 'nginx'))
                 subprocess.run([self.nginx, '-s', 'reload', '-p', str(self.root)+'/',
@@ -1702,6 +1757,7 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
             self.assertEqual(skipped, [('ORPHAN', 'email already present')])
             settings = restore.panel_settings(panel)
             self.assertEqual(reader.fetch(panel, origin+'/subscription/missing', with_status=True)[0], 404)
+            self.assertEqual(reader.fetch(panel, previous['subURI'] + 'fixture', with_status=True)[0], 200)
             (self.root/'var/lib').mkdir(parents=True)
             with patch.multiple(restore, DB=Path('db/x-ui.db'), INCLUDES=Path('shared.conf'),
                                 CLASH=Path('clash.yaml.tpl')), \
@@ -1709,14 +1765,40 @@ curl() { echo 'Unexpected fallback probe' >&2; return 35; }
                     patch.object(restore, 'run', side_effect=command), \
                     patch.object(restore, 'service_active',
                                  side_effect=lambda name: name == 'nginx' or panel_process.poll() is None):
-                # The abrupt exit itself is exercised with SIGKILL in ClientRestore.
-                # Here keep the real panel stopped after the SQLite commit.
+                # The manager tests inject SIGKILL. Here stop the actual panel
+                # at both boundaries and probe public subscriptions before login.
                 class AbruptExit(BaseException):
                     pass
-                with patch.object(restore, 'atomic_write', side_effect=AbruptExit), self.assertRaises(AbruptExit):
-                    restore.apply_paths(self.root, reader, panel, origin, archived, previous, settings, before)
-                self.assertIsNotNone(panel_process.poll())
-                self.assertEqual(restore.recover_paths(self.root), [])
+                def files():
+                    return [(p.read_bytes(), p.stat().st_mode) for p in (self.root/restore.INCLUDES,
+                                                                         self.root/restore.CLASH)]
+                original = files()
+                write = restore.atomic_write
+                expected = Counter(map(reader.link_identity, reader.decode_subscription(self.raw)))
+                for cut in ('database', 'file'):
+                    def interrupt(*args):
+                        if cut == 'file':
+                            write(*args)
+                        raise AbruptExit
+                    with patch.object(restore, 'atomic_write', interrupt), self.assertRaises(AbruptExit):
+                        restore.apply_paths(self.root, reader, panel, origin, archived, previous, settings, before)
+                    self.assertIsNotNone(panel_process.poll())
+                    self.assertEqual(restore.recover_paths(self.root), [])
+                    self.assertIsNone(panel_process.poll())
+                    self.assertTrue(files() == original)
+                    self.assertTrue(restore.stored_paths(restore.local_settings(self.root)) == previous)
+                    with sqlite3.connect(db_path) as db:
+                        self.assertEqual(db.execute('PRAGMA quick_check').fetchall(), [('ok',)])
+                        self.assertEqual(db.execute('SELECT count(*) FROM clients').fetchone()[0], len(before))
+                    raw = previous['subURI'] + 'fixture'
+                    provider = raw + '?provider=1'
+                    self.assertTrue(restore.has_provider(reader.fetch(panel, raw, user_agent='mihomo'), provider))
+                    for status, body in (reader.fetch(panel, raw, with_status=True),
+                                         reader.fetch(panel, provider, user_agent='mihomo', with_status=True)):
+                        self.assertEqual(status, 200, cut)
+                        self.assertTrue(Counter(map(reader.link_identity, reader.decode_subscription(body))) == expected)
+                    configs = reader.fetch(panel, previous['subJsonURI'] + 'fixture')
+                    self.assertTrue(reader.json_endpoints(configs) == reader.json_endpoints(json.dumps(self.json_subscription)))
                 panel = session.Panel(origin+'/panel/', 'integration', self.auth, credentials,
                                       ['--cacert', str(self.cert), '--resolve', f'deploy.example:{self.public}:127.0.0.1'],
                                       two_factor=two_factor)

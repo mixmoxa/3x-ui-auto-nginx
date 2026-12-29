@@ -227,6 +227,11 @@ def apply_paths(root, reader, panel, origin, archived, current, settings, existi
             (snapshot / path.name).write_bytes(data)
             previous['files'][str(path)] = dict(zip(('mode', 'uid', 'gid'), attributes))
         (snapshot / 'previous.json').write_text(json.dumps(previous))
+        # Publish the selected helper with its rollback data before pausing x-ui.
+        try:
+            shutil.copyfile(__file__, snapshot / 'restore.py')
+        except OSError:
+            return 'cannot save restore.py in the private snapshot', [], None
         candidate = snapshot / 'candidate'
         candidate.write_bytes(files[INCLUDES][1])
         try:
@@ -317,6 +322,11 @@ def recover_paths(root):
     info = snapshot.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
         return ['previous.json']
+    for name in ('previous.json', INCLUDES.name, CLASH.name):
+        info = (snapshot / name).lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            return [name]
     previous = json.loads((snapshot / 'previous.json').read_text())
     old, target = previous['settings'], previous['target']
     files = {}
@@ -347,12 +357,13 @@ def recover_paths(root):
                 data = edited = current
         attributes = (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid)
         files[path] = data, edited, attributes
-    candidate = snapshot / 'candidate'
-    try:
-        candidate.write_bytes(files[INCLUDES][0])
-        candidate_nginx(candidate, root / INCLUDES)
-    finally:
-        candidate.unlink(missing_ok=True)
+    with tempfile.NamedTemporaryFile(dir=snapshot) as candidate:
+        candidate.write(files[INCLUDES][0])
+        candidate.flush()
+        try:
+            candidate_nginx(Path(candidate.name), root / INCLUDES)
+        except (OSError, subprocess.SubprocessError):
+            return ['candidate nginx -t failed']
     failed = rollback_paths(root, None, old, target, files, True, list(files), True)
     if not failed:
         retire_paths(snapshot)
@@ -583,14 +594,6 @@ def usable(record):
             and (limit <= 0 or traffic.get('up', 0) + traffic.get('down', 0) < limit))
 
 
-def json_endpoints(configs):
-    return {(protocol, server['address'], server['port'])
-            for config in configs for outgoing in config['outbounds']
-            if (protocol := outgoing['protocol']) in ('vless', 'trojan', 'hysteria')
-            for server in (outgoing['settings'].get('vnext') or outgoing['settings'].get('servers')
-                           or [outgoing['settings']])}
-
-
 def verify_subscriptions(reader, panel, origin, paths, settings, full):
     if not settings['subEnable']:
         return 'subscription service disabled'
@@ -625,8 +628,7 @@ def verify_subscriptions(reader, panel, origin, paths, settings, full):
             if actual != expected:
                 return 'Mihomo provider endpoints or credentials differ'
         if settings['subJsonEnable'] and endpoints:
-            configs = json.loads(reader.fetch(panel, origin + paths['subJsonPath'] + sub_id))
-            if json_endpoints(configs) != endpoints:
+            if reader.json_endpoints(reader.fetch(panel, origin + paths['subJsonPath'] + sub_id)) != endpoints:
                 return 'JSON endpoints differ'
     return 'verified'
 
@@ -651,6 +653,7 @@ MESSAGES = {
     'import plan': 'получение клиентов, активных локальных подключений и плана',
     'subscription paths or candidate nginx test': 'подготовка путей или проверка кандидата nginx -t',
     'candidate nginx -t failed': 'nginx -t отклонил конфигурацию кандидата',
+    'cannot save restore.py in the private snapshot': 'не удалось сохранить restore.py в приватном снимке',
     'stop x-ui': 'остановка x-ui',
     'write SQLite settings': 'запись настроек SQLite',
     'replace includes.conf': 'замена includes.conf',
@@ -717,12 +720,6 @@ def report(ru, status, paths, subscription='not checked', *, full=(), skipped=()
 
 
 def restore(root, reader, session, archive, backup, directory, ru):
-    try:
-        failed = recover_paths(root)
-    except Exception:
-        failed = ['interrupted subscription path recovery']
-    if failed:
-        return report(ru, 'STATE_UNVERIFIED', 'rollback unverified', issues=failed, recovery=root / PENDING)
     stage = 'archive read'
     try:
         archived = reader.read_backup_clients(archive, backup)
@@ -758,7 +755,7 @@ def restore(root, reader, session, archive, backup, directory, ru):
     if paths == 'applied' and rollback:
         return report(ru, 'STATE_UNVERIFIED', paths, issues=rollback, recovery=recovery)
     if paths not in ('applied', 'already applied'):
-        if paths == 'candidate nginx -t failed':
+        if paths in ('candidate nginx -t failed', 'cannot save restore.py in the private snapshot'):
             return report(ru, 'FAILED', 'not applied', issues=(paths,))
         if rollback:
             return report(ru, 'STATE_UNVERIFIED', 'rollback unverified',
@@ -782,13 +779,27 @@ def interrupted(signum, frame):
 
 def main():
     archive, language = sys.argv[1:]
-    stage = Path(__file__).resolve().parent
-    reader = load_module(stage / 'client/managed.py')
-    session = load_module(stage / 'amneziawg/managed.py')
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupted)
     os.umask(0o077)
-    return restore(Path('/'), reader, session, archive, stage / 'x-ui-backup.sh', stage, language == 'ru')
+    root = Path('/')
+    ru = language == 'ru'
+    if archive == '--recover-paths' or os.path.lexists(root / PENDING):
+        try:
+            failed = recover_paths(root)
+        except sqlite3.Error:
+            failed = ['SQLite settings']
+        except OSError as exc:
+            failed = [Path(exc.filename).name if exc.filename else 'interrupted subscription path recovery']
+        except (ValueError, KeyError, TypeError):
+            failed = ['previous.json']
+        if failed:
+            return report(ru, 'STATE_UNVERIFIED', 'rollback unverified', issues=failed, recovery=root / PENDING)
+        return 0
+    stage = Path(__file__).resolve().parent
+    reader = load_module(stage / 'client/managed.py')
+    session = load_module(stage / 'amneziawg/managed.py')
+    return restore(root, reader, session, archive, stage / 'x-ui-backup.sh', stage, ru)
 
 
 if __name__ == '__main__':

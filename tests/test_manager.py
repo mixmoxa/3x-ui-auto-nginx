@@ -1668,23 +1668,222 @@ case "$2" in
     vpm) vpm_menu <<< $'1\n1' ;;
     domains) change_domains_action ;;
     install) run_installation -install y ;;
-    clients) restore_clients_action <<< y ;;
 esac
 """
-        for action in ('backup','restore','vpm','domains','install','list','clients'):
+        for action in ('backup','restore','vpm','domains','install','list'):
             with self.subTest(action=action):
                 result = subprocess.run(['bash','-c',shell,'fixture',manager,action],
                                         env=f.env, text=True, capture_output=True,timeout=10)
                 self.assertNotIn('MUTATED', result.stdout)
                 if action == 'list':
                     self.assertEqual(result.returncode,0,result.stderr)
-                elif action == 'clients':
-                    self.assertIn('REACHED',result.stdout)
                 else:
                     self.assertNotEqual(result.returncode,0)
                     self.assertIn('[3]',result.stderr)
                     self.assertNotIn('REACHED',result.stdout)
                 self.assertTrue(marker.exists())
+
+    def client_recovery_fixture(self):
+        from test_client_restore import restore
+        f = self.f
+        self.manager = self.restore_menu_script()
+        self.snapshot = f.root/restore.PENDING
+        self.snapshot.parent.mkdir(exist_ok=True)
+        source = f.root/'restore.py'
+        # Relocate the helper's filesystem root. Flag any import or login path.
+        body = Path(restore.__file__).read_text().replace("Path('/')", f"Path({str(f.root)!r})")
+        for name in ('load_module', 'restore', 'import_clients'):
+            body = re.sub(rf'(^def {name}\(.*\):$)', r"\1\n    Path(os.environ['FIXTURE_ROOT'], 'imported').touch()",
+                          body, flags=re.M)
+        source.write_text(body)
+        self.client = restore.load_module(source)
+        f.env['XUI_AUTO_REF'] = 'a'*40
+        (f.bin/'curl').write_text('''#!/bin/bash
+echo request >> "$FIXTURE_ROOT/network"
+[[ ${ONLINE:-} == yes ]] || exit 69
+case "$*" in
+    *"/$XUI_AUTO_REF/x-ui-latest.sh "*) cp "$FIXTURE_ROOT/menu.sh" "${!#}" ;;
+    *"/$XUI_AUTO_REF/assets/client/restore.py "*) cp "$FIXTURE_ROOT/restore.py" "${!#}" ;;
+    *) exit 98 ;;
+esac
+''')
+        controller = f.bin/'systemctl'
+        controller.write_text(controller.read_text().replace("if command == 'enable':", """
+    if args[:3] == ['show', '--property=ActiveState', '--value']:
+        print(services[service]); sys.exit(0)
+    if command == 'enable':"""))
+        # The mount namespace is covered separately. Substitute the private
+        # include in this fixture and run the real nginx -t on the candidate.
+        unshare = f.bin/'unshare'
+        unshare.write_text('''#!/bin/bash
+set -eu
+config="$FIXTURE_ROOT/candidate.conf"
+sed "s|${!#}|${@: -2:1}|g" "$FIXTURE_ROOT/etc/nginx/nginx.conf" > "$config"
+exec "$NGINX_BIN" -t -c "$config"
+''')
+        unshare.chmod(0o755)
+        f.write('/var/www/subpage/clash.yaml.tpl', (ROOT/'assets/clash/clash.yaml').read_text()
+                .replace('${DOMAIN}', 'example.com').replace('${SUB_PATH}', 'subscription'), 0o640)
+        with sqlite3.connect(f.root/restore.DB) as db:
+            db.execute("INSERT INTO settings VALUES ('subURI','https://example.com/subscription/')")
+            db.execute('ALTER TABLE settings ADD COLUMN id INTEGER')
+            db.execute('UPDATE settings SET id=rowid')
+        self.original = restore.local_settings(f.root)
+
+    def interrupt_client_paths(self, cut='database'):
+        from test_client_restore import reader, ARCHIVED, FORMATS
+        from unittest.mock import patch
+        f, client = self.f, self.client
+        pid = os.fork()
+        if not pid:
+            try:
+                def interrupt(*args):
+                    if cut == 'file':
+                        write(*args)
+                    os.kill(os.getpid(), signal.SIGKILL)
+                write = client.atomic_write
+                with patch.dict(os.environ, f.env), patch.object(client, 'atomic_write', interrupt):
+                    client.apply_paths(f.root, reader, None, 'https://example.com', ARCHIVED, self.original, FORMATS, [])
+            finally:
+                os._exit(3)
+        self.assertEqual(os.waitpid(pid, 0)[1], signal.SIGKILL)
+        self.assertEqual(json.loads((f.root/'services.json').read_text())['x-ui'], 'inactive')
+        self.assertTrue(client.local_settings(f.root)['subPath'] == ARCHIVED['subPath'])
+
+    def client_reentry(self, language=b'1', **env):
+        code, text = tty_run(self.manager, language+b'\n3\n4\n0\n0\n', env={**self.f.env, **env})
+        self.assertFalse((self.f.root/'imported').exists())
+        self.assertNotIn('Archive number', text)
+        self.assertNotIn('Номер архива', text)
+        self.assertNotIn('Continue?', text)
+        self.assertNotIn('Продолжить?', text)
+        return code, text
+
+    def test_client_reentry_offline_after_sigkill(self):
+        self.client_recovery_fixture()
+        f, client = self.f, self.client
+        archive = f.backup()
+        original = archive.read_bytes()
+        files = (f.root/client.INCLUDES, f.root/client.CLASH)
+        for cut, language in (('database', b'1'), ('file', b'2')):
+            with self.subTest(cut=cut):
+                before = [(p.read_bytes(), p.stat().st_mode) for p in files]
+                self.interrupt_client_paths(cut)
+                self.assertEqual(files[0].read_bytes() != before[0][0], cut == 'file')
+                self.assertEqual(f.run_tool('inspect', archive).returncode, 0)
+                self.assertNotEqual(f.run_tool('backup').returncode, 0)
+                self.assertNotEqual(f.run_tool('restore', archive).returncode, 0)
+                saved = archive.rename(f.root/'away')
+                with files[0].open('ab') as out:
+                    out.write(b'# independent edit\n')
+                with sqlite3.connect(f.root/client.DB) as db:
+                    db.execute('INSERT INTO clients VALUES (?)', (cut,))
+                    clients = db.execute('SELECT * FROM clients').fetchall()
+                code, text = self.client_reentry(language)
+                self.assertEqual(code, 0)
+                self.assertIn('Subscription paths restored' if language == b'1' else 'Пути подписок восстановлены', text)
+                self.assertFalse(self.snapshot.exists())
+                self.assertFalse((f.root/'network').exists())
+                self.assertTrue(client.local_settings(f.root) == self.original)
+                self.assertEqual(json.loads((f.root/'services.json').read_text())['x-ui'], 'active')
+                with sqlite3.connect(f.root/client.DB) as db:
+                    self.assertEqual(db.execute('PRAGMA quick_check').fetchall(), [('ok',)])
+                    self.assertTrue(db.execute('SELECT * FROM clients').fetchall() == clients)
+                self.assertTrue(saved.rename(archive).read_bytes() == original)
+                for path, (data, mode) in zip(files, before):
+                    self.assertTrue(path.read_bytes() == data + (b'# independent edit\n' if path == files[0] else b''))
+                    self.assertEqual(path.stat().st_mode, mode)
+
+    def test_legacy_client_snapshot_requires_selected_source(self):
+        self.client_recovery_fixture()
+        self.interrupt_client_paths()
+        (self.snapshot/'restore.py').unlink(missing_ok=True)
+        code, text = self.client_reentry()
+        self.assertNotEqual(code, 0)
+        self.assertIn('restore.py', text)
+        self.assertTrue(self.snapshot.is_dir())
+        code, text = self.client_reentry(ONLINE='yes')
+        self.assertEqual(code, 0)
+        self.assertIn('Subscription paths restored', text)
+        self.assertFalse(self.snapshot.exists())
+        self.assertEqual(len((self.f.root/'network').read_text().splitlines()), 3)
+
+    def test_client_recovery_rechecks_pending_under_lock(self):
+        self.client_recovery_fixture()
+        self.interrupt_client_paths()
+        f = self.f
+        for name in ('/var/backups/x-ui/.restore-pending', '/var/lib/3x-ui-auto-nginx/change-domains/journal.json'):
+            f.write(name, 'conflict', 0o600)
+            result = subprocess.run(['bash', '-c', 'source "$1"; restore_clients_action', 'fixture', self.manager],
+                                    capture_output=True, env=f.env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(self.snapshot.exists())
+            self.assertEqual(f.path(name).read_text(), 'conflict')
+            f.path(name).unlink()
+        # A concurrent switch published its pending snapshot during archive selection.
+        waiting = self.snapshot.rename(f.root/'waiting')
+        result = subprocess.run(['bash', '-c', '''
+source "$1"
+select_backup_archive() { archive=fixture; mv "$WAITING" "$PENDING"; }
+restore_clients_action <<< y
+''', 'fixture', self.manager],
+                                env={**f.env, 'WAITING': str(waiting), 'PENDING': str(self.snapshot)},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('Subscription paths restored', result.stdout)
+        self.assertFalse(self.snapshot.exists())
+        self.assertFalse((f.root/'imported').exists())
+        self.assertFalse((f.root/'network').exists())
+
+    def test_client_recovery_rejects_unsafe_helper_and_retries(self):
+        self.client_recovery_fixture()
+        self.interrupt_client_paths('file')
+        helper = self.snapshot/'restore.py'
+        original = helper.read_bytes()
+        marker = self.f.root/'executed'
+        for case in ('mode', 'owner', 'hardlink', 'symlink', 'dangling', 'directory', 'directory-link'):
+            with self.subTest(case=case):
+                helper.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()")
+                other = self.f.root/'other'
+                if case == 'mode': helper.chmod(0o644)
+                if case == 'owner': os.chown(helper, 1, 1)
+                if case == 'hardlink': os.link(helper, other)
+                if case in ('symlink', 'dangling'):
+                    helper.rename(other)
+                    helper.symlink_to(other if case == 'symlink' else 'missing')
+                if case == 'directory': self.snapshot.chmod(0o755)
+                if case == 'directory-link':
+                    self.snapshot.rename(other)
+                    self.snapshot.symlink_to(other)
+                code, text = self.client_reentry()
+                self.assertNotEqual(code, 0)
+                self.assertIn('Unsafe', text)
+                self.assertFalse(marker.exists())
+                if self.snapshot.is_symlink():
+                    self.snapshot.unlink()
+                    other.rename(self.snapshot)
+                self.snapshot.chmod(0o700)
+                helper.unlink()
+                other.unlink(missing_ok=True)
+                helper.write_bytes(original)
+                helper.chmod(0o600)
+        snippet = self.f.root/self.client.INCLUDES
+        edited = snippet.read_bytes()
+        snippet.write_bytes(edited + b'invalid_directive;\n')
+        code, text = self.client_reentry()
+        self.assertNotEqual(code, 0)
+        self.assertIn('candidate nginx -t failed', text)
+        self.assertTrue(snippet.read_bytes() == edited + b'invalid_directive;\n')
+        snippet.write_bytes(edited)
+        code, text = self.client_reentry(FAIL_XUI_START='1')
+        self.assertNotEqual(code, 0)
+        self.assertIn('STATE_UNVERIFIED', text)
+        self.assertIn('x-ui', text)
+        self.assertTrue(helper.is_file())
+        self.assertNotEqual(self.f.run_tool('backup').returncode, 0)
+        self.assertEqual(self.client_reentry()[0], 0)
+        self.assertFalse(self.snapshot.exists())
+        self.assertFalse((self.f.root/'network').exists())
 
     def test_helper_target_preflight_checks_file_itself(self):
         from test_personal_backup import function, relocated

@@ -224,13 +224,17 @@ if sys.argv[1]=='cert':
         self.assertEqual(function('check_xray_runtime'), function('check_xray_runtime', BACKUP))
         self.assertEqual(function('render_certificate_hook'), function('render_certificate_hook', BACKUP))
         self.assertIn('check_xray_runtime', function('check_installation', INSTALLER))
-        for name in ('check_health','cmd_backup','cleanup','finish_pending_restore','recover_restore_target'):
+        for name in ('check_health','cmd_backup','cleanup','finish_pending_restore',
+                     'resume_backup_services','recover_restore_target'):
             body = function(name, BACKUP)
             self.assertNotIn('check_xray_runtime', body)
             if name == 'cleanup':
                 self.assertIn('finish_pending_restore', body)
+            elif name == 'finish_pending_restore':
+                self.assertIn('resume_backup_services', body)
             else:
                 self.assertIn('systemctl is-active', body)
+        self.assertIn('resume_backup_services runtime', function('cmd_backup', BACKUP))
         # Historical renderings retain exact bytes; the deployed current hook does not.
         from certificate_fixtures import certificates
         with tempfile.TemporaryDirectory() as directory:

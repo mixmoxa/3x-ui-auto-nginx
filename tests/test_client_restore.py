@@ -115,7 +115,9 @@ class ClientRestore(unittest.TestCase):
                     finally:
                         os._exit(2)
                 self.assertEqual(os.waitpid(pid, 0)[1], signal.SIGKILL)
-                self.assertTrue((self.root/restore.PENDING/'previous.json').is_file())
+                snapshot = self.root / restore.PENDING
+                self.assertTrue((snapshot/'previous.json').is_file())
+                self.assertTrue((snapshot/'restore.py').read_bytes() == Path(restore.__file__).read_bytes())
                 self.services['x-ui'] = cut in ('start', 'reload')
                 with closing(sqlite3.connect(self.root / restore.DB)) as db, db:
                     db.execute('CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY)')
@@ -128,6 +130,13 @@ class ClientRestore(unittest.TestCase):
                 with closing(sqlite3.connect(self.root / restore.DB)) as db:
                     self.assertTrue(db.execute('SELECT 1 FROM clients WHERE id=?', (cut,)).fetchone())
                 self.assertEqual(list((self.root / 'var/lib').iterdir()), [])
+
+    def test_missing_recovery_source_prevents_pause(self):
+        with patch.object(restore, '__file__', str(self.root/'missing.py')):
+            self.assertEqual(self.apply()[0], ('cannot save restore.py in the private snapshot', [], None))
+        self.assert_original()
+        self.assertFalse(self.calls)
+        self.assertFalse(list((self.root/'var/lib').iterdir()))
 
     def test_retire_failure_reports_applied_paths(self):
         with patch.object(restore,'retire_paths',side_effect=OSError):
@@ -224,7 +233,10 @@ class ClientRestore(unittest.TestCase):
         self.assertEqual(stage, 'start x-ui and verify settings')
         self.assertEqual(components, ['x-ui'])
         self.assertEqual(recovery.stat().st_mode & 0o777, 0o700)
-        self.assertEqual({p.name for p in recovery.iterdir()}, {'includes.conf', 'clash.yaml.tpl', 'previous.json'})
+        self.assertEqual({p.name for p in recovery.iterdir()},
+                         {'includes.conf', 'clash.yaml.tpl', 'previous.json', 'restore.py'})
+        for path in recovery.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         previous = json.loads((recovery / 'previous.json').read_text())
         self.assertEqual(previous['settings'], SETTINGS)
         self.assertEqual((recovery / 'includes.conf').read_bytes(), self.before[restore.INCLUDES])
@@ -300,6 +312,52 @@ class ClientRestore(unittest.TestCase):
             self.assertEqual(restore.verify_subscriptions(reader, self.panel, ORIGIN, TARGET, settings, []),
                              'subscription service disabled')
         fetch.assert_not_called()
+
+    def test_json_subscription_profiles_and_endpoints(self):
+        record = dict(email='one', subId='fixture', enable=True, expiryTime=0, totalGB=0)
+        row = dict(protocol='vless', settings={'clients': [{'email': 'one', 'id': 'synthetic'}]})
+        full = [(record, {1: (row, [])})]
+        self.panel.base = ORIGIN + '/panel/'
+        settings = {**FORMATS, **TARGET}
+        links = ['vless://synthetic@deploy.example:443']
+        self.panel.request.side_effect = lambda path, *args: {
+            'obj': settings if path.endswith('defaultSettings') else links}
+        def profile(address='deploy.example', port=443, protocol='vless'):
+            return {'outbounds': [{'protocol': protocol, 'settings': {'vnext': [
+                {'address': address, 'port': port}]}}]}
+        def fetch(panel, url, *, user_agent=None):
+            if url.startswith(TARGET['subJsonURI']):
+                return data
+            if user_agent and not url.endswith('?provider=1'):
+                return ('url: ' + url + '?provider=1').encode()
+            return '\n'.join(links).encode()
+        def verify():
+            return restore.verify_subscriptions(reader, self.panel, ORIGIN, TARGET, settings, full)
+        with patch.object(reader, 'fetch', side_effect=fetch) as requests:
+            for value in (profile(), [profile()]):
+                data = json.dumps(value).encode()
+                with self.subTest(shape=type(value).__name__, operation='restore'):
+                    self.assertEqual(verify(), 'verified')
+                with self.subTest(shape=type(value).__name__, operation='initial'):
+                    reader.subscription(self.panel, 'fixture', [row], 'one')
+            for data in (b'{}', b'[]', b'[{}]', b'null', b'42', b'{', b'{"outbounds":[]}',
+                         b'{"outbounds":[{"protocol":"freedom"}]}'):
+                with self.subTest(invalid=data):
+                    with self.assertRaises(ValueError):
+                        reader.subscription(self.panel, 'fixture', [row], 'one')
+                    with self.assertRaises(ValueError):
+                        verify()
+            for wrong in (profile('other.example'), profile(port=8443), profile(protocol='trojan')):
+                data = json.dumps(wrong).encode()
+                self.assertEqual(verify(), 'JSON endpoints differ')
+            settings['subJsonEnable'] = False
+            data = b'{'
+            self.assertEqual(verify(), 'verified')
+            reader.subscription(self.panel, 'fixture', [row], 'one')
+            record['limitHwid'] = 1
+            requests.reset_mock()
+            self.assertEqual(verify(), 'HTTP probe would occupy a device slot')
+            requests.assert_not_called()
 
     def test_partial_warns_only_when_raw_or_json_path_changed(self):
         for archive, paths, warns in (

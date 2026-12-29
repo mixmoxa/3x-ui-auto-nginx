@@ -769,6 +769,85 @@ enable_agh_updates
         self.assertFalse(f.path('/var/backups/x-ui/.restore-pending').exists())
         self.assertFalse(list(f.path('/var/backups/x-ui').glob('*.tar.gz')))
 
+    def test_xui_policy_before_agh_pause(self):
+        self.fixture.check_xui_copy_matrix(with_agh=True)
+
+    def test_xui_journal_failure_resumes_certbot_timer(self):
+        for command, arguments, xui_pending in (
+            ('mktemp', '$BACKUP_STORE/.restore-pending.XXXXXX', '1'),
+            ('sync', '-f -- $BACKUP_STORE', '0'),
+        ):
+            with self.subTest(command=command):
+                host = self.fixture.backup_with_agh()
+                f = host.fixture
+                old = f.backup()
+                store = old.parent
+                pending = store/'.restore-pending'
+                db = f.path('/etc/x-ui/x-ui.db')
+                with sqlite3.connect(db) as conn:
+                    self.assertGreater(conn.execute('SELECT count(*) FROM clients').fetchone()[0], 0)
+                original = old.read_bytes(), db.read_bytes()
+                before = host.service_policy()
+                for unit in ('x-ui', 'AdGuardHome', 'certbot.timer'):
+                    self.assertEqual(before[0][unit], 'active')
+                (f.root/'commands').write_text('')
+                # Fail once at the journal write following the verified panel start.
+                f.script.write_text(f.script.read_text() + f"""
+{command}() {{
+    if [[ $* == "{arguments}" && ! -e "$ROOT/fault" ]] &&
+       grep -Fxq '["systemctl", "start", "x-ui"]' "$ROOT/commands"; then
+        cat "$BACKUP_STORE/.restore-pending" > "$ROOT/fault"
+        echo '["fault", "{command}"]' >> "$ROOT/commands"
+        return 1
+    fi
+    command {command} "$@"
+}}
+""")
+                result = f.run_tool('backup')
+                calls = f.commands()
+                fault = ['fault', command]
+                self.assertEqual(calls.count(fault), 1)
+                index = calls.index(fault)
+                start = ['systemctl', 'start', 'x-ui']
+                self.assertEqual(calls[index-2:index], [start, ['systemctl', 'is-active', '--quiet', 'x-ui']])
+                self.assertEqual(calls.count(start), 1)
+                self.assertTrue((f.root/'fault').read_text().startswith(f'backup {xui_pending} 0 1 '))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Cannot record Backup service recovery for x-ui', result.stderr)
+                self.assertNotIn('Backup completed', result.stdout)
+                self.assertEqual(list(store.glob('*.tar.gz')), [old])
+                self.assertFalse(list(store.glob('*.partial')))
+                self.assertTrue((old.read_bytes(), db.read_bytes()) == original)
+                self.assertEqual(host.agh_actions(), [])
+                self.assertEqual(host.service_policy()[0]['x-ui'], 'active')
+                self.assertEqual(host.service_policy()[0]['certbot.timer'], 'active')
+                self.assertEqual(calls.count(['systemctl', 'start', 'certbot.timer']), 1)
+                self.assertEqual(host.service_policy(), before)
+                self.assertFalse(pending.exists())
+                self.assertEqual(f.run_tool('backup').returncode, 0)
+                new, = set(store.glob('*.tar.gz')) - {old}
+                self.assertEqual(new.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(f.run_tool('inspect', new).returncode, 0)
+                self.assertTrue(old.read_bytes() == original[0])
+
+    def test_failed_xui_start_retains_only_xui_pause(self):
+        self.install_fixture()
+        f = self.fixture
+        store = f.path('/var/backups/x-ui')
+        pending = store/'.restore-pending'
+        result = f.run_tool('backup', FAIL_XUI_START='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Cannot restore x-ui', result.stderr)
+        self.assertNotIn('Backup completed', result.stdout)
+        self.assertFalse(list(store.glob('*.tar.gz')) or list(store.glob('*.partial')))
+        self.assertEqual(f.commands().count(['systemctl', 'start', 'x-ui']), 1)
+        self.assertTrue(pending.read_text().startswith('backup 1 0 0 '))
+        self.assertEqual(self.agh_actions(), [])
+        self.assertEqual(self.service_policy()[0]['certbot.timer'], 'active')
+        self.assertEqual(f.run_tool('recover-restore').returncode, 0)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.service_policy()[0]['x-ui'], 'active')
+
     def test_backup_observes_admin_disable_while_copying(self):
         f=self.fixture
         self.install_fixture()

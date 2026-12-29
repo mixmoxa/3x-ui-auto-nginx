@@ -177,6 +177,9 @@ if name == 'systemctl':
         print('54321')
     if command == 'disable':
         enabled[service] = False; enabled_path.write_text(json.dumps(enabled))
+        if '--now' in args:
+            services[service] = 'inactive'
+            path.write_text(json.dumps(services))
     if command == 'cat':
         if service == 'AdGuardHome' and (root / 'etc/systemd/system/AdGuardHome.service').exists():
             print((root / 'etc/systemd/system/AdGuardHome.service').read_text())
@@ -2168,6 +2171,88 @@ systemctl() {
         self.assertIn('Start skipped',result.stderr)
         self.assertFalse(pending.exists())
         self.assertEqual(host.agh_actions(),[])
+
+    def check_xui_copy_policy(self, active, enabled, change, interrupt):
+        states, flags = self.root/'services.json', self.root/'enabled.json'
+        initial = {**json.loads(states.read_text()), 'x-ui': active}
+        policy = {**json.loads(flags.read_text()), 'x-ui': enabled}
+        states.write_text(json.dumps(initial))
+        flags.write_text(json.dumps(policy))
+        self.script.write_text(self.script.read_text().replace('collect_path() {', '''collect_path() {
+    if [[ $1 == "$FIXTURE_ROOT/usr/local/x-ui" ]]; then
+        case "$CHANGE" in
+            disable) systemctl disable x-ui ;;
+            now) systemctl disable --now x-ui ;;
+        esac
+        if [[ -n "$INTERRUPT" ]]; then kill -s "$INTERRUPT" "$BASHPID"; fi
+    fi'''))
+        (self.root/'commands').write_text('')
+        store = self.path('/var/backups/x-ui')
+        pending = store/'.restore-pending'
+        result = self.run_tool('backup', CHANGE=change, INTERRUPT=interrupt)
+        if interrupt:
+            self.assertEqual(result.returncode, -signal.SIGKILL if interrupt == 'KILL' else 143)
+            self.assertNotIn('Backup completed', result.stdout)
+            self.assertFalse(list(store.glob('*.tar.gz')) or list(store.glob('*.partial')))
+            if interrupt == 'KILL':
+                self.assertTrue(pending.read_text().startswith('backup '))
+                result = self.run_tool('recover-restore')
+                self.assertEqual(result.returncode, 0, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            archive, = store.glob('*.tar.gz')
+            self.assertEqual(stat.S_IMODE(archive.stat().st_mode), 0o600)
+            self.assertEqual(self.run_tool('inspect', archive).returncode, 0)
+        self.assertFalse(pending.exists())
+        calls = self.commands()
+        start = ['systemctl', 'start', 'x-ui']
+        stop = ['systemctl', 'stop', 'x-ui']
+        timer = ['systemctl', 'start', 'certbot.timer']
+        self.assertEqual(calls.count(stop), int(active == 'active'))
+        self.assertEqual(calls.count(start), int(active == 'active' and not change))
+        self.assertEqual(calls.count(timer), 1)
+        if change:
+            command = ['systemctl', 'disable', *(['--now'] if change == 'now' else []), 'x-ui']
+            self.assertLess(calls.index(stop), calls.index(command))
+            self.assertIn('x-ui (disabled)', result.stderr)
+            self.assertIn('Start skipped', result.stderr)
+            initial['x-ui'], policy['x-ui'] = 'inactive', False
+        self.assertEqual(json.loads(states.read_text()), initial)
+        self.assertEqual(json.loads(flags.read_text()), policy)
+        if not interrupt:
+            def copied(path):
+                return next(i for i,c in enumerate(calls) if c[0] == 'cp' and str(self.path(path)) in c)
+            if start in calls:
+                self.assertLess(copied('/usr/bin/x-ui'), calls.index(start))
+                self.assertLess(calls.index(start), copied('/etc/nginx'))
+            if 'AdGuardHome' in initial:
+                paused = calls.index(['systemctl', 'stop', 'AdGuardHome'])
+                if start in calls:
+                    self.assertLess(calls.index(start), paused)
+                self.assertLess(paused, copied('/opt/AdGuardHome'))
+                resumed = calls.index(['systemctl', 'start', 'AdGuardHome'])
+                self.assertLess(copied('/opt/AdGuardHome'), resumed)
+                self.assertLess(resumed, calls.index(timer))
+            self.assertLess(calls.index(timer), next(i for i,c in enumerate(calls) if c[:2] == ['tar','-czf']))
+        elif 'AdGuardHome' in initial:
+            self.assertNotIn(['systemctl', 'stop', 'AdGuardHome'], calls)
+
+    def test_xui_policy_during_runtime_copy(self):
+        self.check_xui_copy_matrix(with_agh=False)
+
+    def check_xui_copy_matrix(self, with_agh):
+        for active, enabled, change in (('active', True, 'disable'), ('active', True, 'now'),
+                                        ('active', True, ''), ('active', False, ''),
+                                        ('inactive', True, ''), ('inactive', False, '')):
+            for interrupt in ('', 'TERM', 'KILL'):
+                with self.subTest(active=active, enabled=enabled, change=change, interrupt=interrupt):
+                    if with_agh:
+                        f = self.backup_with_agh().fixture
+                    else:
+                        f = PersonalBackup('runTest')
+                        f.setUp()
+                        self.addCleanup(f.doCleanups)
+                    f.check_xui_copy_policy(active, enabled, change, interrupt)
 
     def test_crashed_backup_observes_changed_enablement(self):
         for service in ('certbot.timer','x-ui','AdGuardHome'):
