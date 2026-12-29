@@ -186,6 +186,76 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:74rem }
   .md-typeset .guide-cards > ul > li { padding: .8rem .85rem; }
 }
 
+/* VPS provider tabs share one frame. Without JS both offers remain readable. */
+.vps-picker {
+  margin:1rem 0; border:1px solid var(--rule); border-radius:.9rem;
+  background:var(--surface); box-shadow:var(--shadow);
+}
+.vps-bar {
+  padding:.35rem; border-radius:.9rem .9rem 0 0;
+  background:var(--wash); border-bottom:1px solid var(--rule);
+}
+.vps-bar vps-tabs {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem;
+}
+.md-typeset vps-tabs a {
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.12rem .65rem;
+  padding:.64rem .85rem; border-radius:.6rem; text-decoration:none; line-height:1.3;
+  color:var(--copy); scroll-margin-top:6rem;
+}
+vps-tabs a > span { grid-row:span 2; font-size:1.1rem; color:var(--accent) }
+vps-tabs strong, vps-tabs small { grid-column:2 }
+vps-tabs strong { font-size:.94rem; letter-spacing:-.02em }
+vps-tabs small { font-size:.69rem; color:var(--muted) }
+.md-typeset vps-tabs a:hover { background:var(--tint); color:var(--hover) }
+.md-typeset vps-tabs a:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.md-typeset vps-tabs a[aria-selected="true"] { background:var(--action); color:var(--on-action) }
+vps-tabs a[aria-selected="true"] :is(span,strong,small) { color:inherit }
+vps-tabs a[aria-selected="true"]::after {
+  content:""; grid-area:1 / 3 / 3; width:.55rem; height:.3rem; margin-right:.18rem;
+  border:solid currentColor; border-width:0 0 .11rem .11rem; transform:translateY(-.08rem) rotate(-45deg);
+}
+.vps-offer { padding:clamp(1rem,2.4vw,1.55rem); overflow-wrap:anywhere }
+.vps-offer:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+.md-typeset .vps-offer > :last-child { margin-bottom:0 }
+.md-typeset .vps-offer .md-typeset__table { width:100% }
+.md-typeset .vps-offer table:not([class]) {
+  display:table; width:100%; table-layout:fixed; overflow-wrap:anywhere;
+}
+.md-typeset .vps-offer table:not([class]) th:first-child { width:34% }
+@media print {
+  .vps-bar { display:none }
+  .vps-offer[hidden] { display:block !important }
+}
+.md-typeset .vps-offer h2 {
+  color:var(--ink); font-size:clamp(1.18rem,2.2vw,1.48rem); font-weight:680; letter-spacing:-.032em;
+  margin:1.55rem 0 .6rem; line-height:1.2; text-wrap:balance; scroll-margin-top:6rem;
+}
+.md-typeset .vps-offer h2:first-child { margin-top:0 }
+.md-typeset .vps-offer p:has(> .md-button) { margin-bottom:.38rem }
+.md-typeset .vps-offer small { display:block; font-size:.69rem; line-height:1.5; color:var(--muted) }
+.md-typeset .vps-offer p:has(> small) { margin-top:0 }
+.vps-bonus {
+  margin:1.1rem 0; padding:1rem 1.15rem; border:1px solid var(--rule); border-radius:.8rem;
+  background:linear-gradient(115deg,var(--tint),var(--surface) 85%);
+}
+.md-typeset .vps-bonus > p:first-child { margin:0; color:var(--accent); font-size:1.06rem }
+.md-typeset .vps-bonus > p:nth-child(2) { margin-top:.35rem }
+.md-typeset .vps-bonus > :last-child { margin-bottom:0 }
+@media (max-width:40em) {
+  .vps-bar { padding:.25rem }
+  .vps-bar vps-tabs { gap:.25rem }
+  .md-typeset vps-tabs a { grid-template-columns:1fr; text-align:center; padding:.65rem .12rem }
+  vps-tabs a > span, vps-tabs a[aria-selected="true"]::after { display:none }
+  vps-tabs strong, vps-tabs small { grid-column:1 }
+  vps-tabs small { font-size:.65rem }
+  .vps-offer { padding:.82rem }
+  .md-typeset .vps-offer table:not([class]) th:first-child { width:43% }
+  .md-typeset .vps-offer table:not([class]) :is(th,td) { padding:.6em; min-width:0 }
+  .md-typeset .vps-offer .md-button { display:block; text-align:center; padding:.65em .45em }
+  .vps-bonus { padding:.75rem }
+}
+
 /* Home page */
 .md-typeset .landing-hero {
   container-type:inline-size;

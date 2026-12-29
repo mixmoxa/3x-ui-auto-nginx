@@ -1,6 +1,56 @@
 {% extends "base.html" %}
 {% block extrahead %}
 <script>
+// Keep the provider switch in place, including after instant navigation.
+customElements.define('vps-tabs', class extends HTMLElement {
+  connectedCallback() {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => this.setup(), {once:true})
+    } else this.setup()
+  }
+  disconnectedCallback() {
+    window.removeEventListener('hashchange', this.sync)
+  }
+  setup() {
+    if (!this.isConnected) return
+    const tabs = [...this.querySelectorAll('a')]
+    const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')))
+    this.setAttribute('role', 'tablist')
+    this.sync = () => {
+      const target = document.getElementById(location.hash.slice(1))
+      const selected = tabs.findIndex((tab, i) => tab === target || panels[i].contains(target))
+      tabs.forEach((tab, i) => {
+        const active = i === Math.max(0, selected)
+        tab.setAttribute('aria-selected', String(active))
+        tab.tabIndex = active ? 0 : -1
+        panels[i].hidden = !active
+      })
+    }
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('role', 'tab')
+      panels[i].setAttribute('role', 'tabpanel')
+      panels[i].setAttribute('aria-labelledby', tab.id)
+      panels[i].tabIndex = 0
+      tab.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        if (tab.getAttribute('aria-selected') === 'true') return
+        history.pushState(history.state, '', tab.hash)
+        this.sync()
+      }
+      tab.onkeydown = event => {
+        const next = {ArrowLeft:1-i, ArrowRight:1-i, Home:0, End:1, ' ':i}[event.key]
+        if (next === undefined) return
+        event.preventDefault()
+        tabs[next].focus({preventScroll:true})
+        tabs[next].click()
+      }
+    })
+    this.sync()
+    window.addEventListener('hashchange', this.sync)
+  }
+})
+
 // Initialize only the Premium page, including after instant navigation.
 customElements.define('vpm-init', class extends HTMLElement {
   connectedCallback() {

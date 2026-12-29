@@ -42,7 +42,7 @@ hide:
     </a>
     <a class="landing-hub-card" href="beget/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
-      <span class="landing-hub-copy"><strong>Качественный VPS в России</strong><small>AMD EPYC · до 1 Гбит/с</small></span>
+      <span class="landing-hub-copy"><strong>VPS в России</strong><small>Beget на AMD EPYC · HSVDS от 205,92 ₽/мес.</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">

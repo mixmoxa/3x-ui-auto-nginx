@@ -42,7 +42,7 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
     </a>
     <a class="landing-hub-card" href="beget/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
-      <span class="landing-hub-copy"><strong>High-quality VPS in Russia</strong><small>AMD EPYC · up to 1 Gbps</small></span>
+      <span class="landing-hub-copy"><strong>VPS in Russia</strong><small>Beget with AMD EPYC · HSVDS from ₽205.92/mo</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
