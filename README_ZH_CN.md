@@ -16,7 +16,7 @@
 <p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![安装](https://img.shields.io/badge/%E5%AE%89%E8%A3%85-F57833?style=for-the-badge)](#installation)
-[![更新](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0-356FA8?style=for-the-badge)](#installation-vs-update)
+[![维护](https://img.shields.io/badge/%E7%BB%B4%E6%8A%A4-356FA8?style=for-the-badge)](#installation-vs-update)
 [![文档](https://img.shields.io/badge/%E6%96%87%E6%A1%A3-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
 [![支持项目](https://img.shields.io/badge/%E6%94%AF%E6%8C%81%E9%A1%B9%E7%9B%AE-EA4AAA?style=for-the-badge)](#support-development)
 
@@ -27,24 +27,23 @@
 
 [📣 Telegram 频道](https://t.me/promsdev) · [📚 项目与 3x-ui 的全部指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
-    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
-    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="了解 VPS PREMIUM MANAGER">
+    <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="在浏览器中体验 VPS PREMIUM MANAGER 演示">
   </picture>
 </a>
 
 </div>
 
-**3X-UI AUTO NGINX** 是一款免费的安装工具，可在自己的 VPS 上部署 [3x-ui](https://github.com/MHSanaei/3x-ui) 和 Xray。只需填写两个域名并运行一条命令。脚本会配置 Nginx、HTTPS 证书、REALITY、XHTTP、Hysteria2、订阅链接及伪装网站。通过菜单还可更换域名、管理备份、配置两台 VPS 的级联，以及部署个人 DNS 服务器。 现在，兼容的安装可以直接就地更新，无需重装服务器。
+**3X-UI AUTO NGINX** 是一款免费的安装工具，可在自己的 VPS 上部署 [3x-ui](https://github.com/MHSanaei/3x-ui) 和 Xray。只需填写两个域名并运行一条命令。脚本会配置 Nginx、HTTPS 证书、REALITY、XHTTP、Hysteria2、订阅链接及伪装网站。通过菜单还可更换域名、管理备份、配置两台 VPS 的级联，以及部署个人 DNS 服务器。
 
 > [!IMPORTANT]
 > **每次维护前请下载[当前稳定版管理器](#download-manager)。** 单独运行 `bash x-ui-latest.sh` 只会启动已保存的脚本，不会下载新版本。
 >
-> - 更新已运行的服务器时，请选择 **7 — Update**，不要选择 Installation。确认后，Installation 会替换原有的受管理数据。
-> - 请通过项目管理器更新 3x-ui。不需要的预配置入站请禁用，不要删除或重建，并保留关联的受管理 Host 记录。
+> **现有服务器运行正常就无需重装。** 在 v3.3.0 中，选项 7 可将兼容的安装更新到该版本。在 v3.4.0 中，选项 7 打开 VPS PREMIUM MANAGER。[维护现有服务器](#installation-vs-update)。
 >
-> [可以手动修改的内容](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes) · [更新指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/)
+> 不需要的预配置入站可以禁用。请保留这些入站及其关联的 Host 记录。
 
 <a id="-why-this-project"></a>
 <a id="why-this-project"></a>
@@ -59,7 +58,7 @@
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><img src="docs-site/assets/readme/cascade-en.png" alt="级联" width="400"></a>
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><img src="docs-site/assets/readme/security-en.png" alt="VPS 安全指南" width="400"></a>
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/"><img src="docs-site/assets/readme/backup-en.png" alt="备份、恢复与客户端" width="400"></a>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><img src="docs-site/assets/readme/backup-en.png" alt="备份、恢复与客户端" width="400"></a>
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><img src="docs-site/assets/readme/dns-en.png" alt="AdGuard Home 与个人 DNS" width="400"></a>
 
 </div>
@@ -67,7 +66,6 @@
 ### 你将获得什么
 
 - **无需手动配置的可用服务器。** 自动配置 REALITY、XHTTP 和 Hysteria2，提供面板地址，创建首个客户端后获得订阅链接。无需 Docker 或额外 Web 服务器。
-- **[就地更新项目](#installation-vs-update)。** 兼容的 v3.0.0 及以上安装无需重装，修改前创建备份并保留客户端、订阅、密钥和设置。
 - **完整的伪装网站。** 带导航和插图的多页面网站，至少 2592 种设计与文本组合，支持 Hysteria2 HTTP/3 伪装。
 - **通过一个菜单管理。** 更换域名、备份、级联和查看服务地址；Let's Encrypt 证书自动续期，无需停止 nginx。
 - **级联、灵活路由与故障切换。** 连接多台 VPS，按网站和客户端选择路由，并添加负载均衡器。
@@ -86,7 +84,7 @@
 | 目标 | 指南 |
 | --- | --- |
 | 首次安装项目 | [入门指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) |
-| 更新或迁移到新版本 | [更新指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/) |
+| 维护现有服务器 | [组件更新与迁移](#installation-vs-update) |
 | 备份或迁移数据 | [备份、恢复与客户端](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/) |
 | 配置个人 DNS 和 Happ DoH | [AdGuard Home 与个人 DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) |
 | 连接两台 VPS | [级联](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
@@ -109,7 +107,7 @@
 如果这是你的第一台服务器，请先阅读分步安装指南，包括域名准备和首次连接测试。 [入门指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
 
 > [!CAUTION]
-> 在运行中的 VPS 上，**1 - Installation** 仅用于有意重装：确认后会删除旧的受管理配置。兼容的 v3.0.0 及以上安装请使用 Update；否则先将 Backup 保存到 VPS 之外，再按全新安装与客户端迁移指南操作。 [全新安装与客户端恢复](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall).
+> **1 - Installation** 会在确认后删除原有的受管理配置和 3X-UI 数据库。仅在决定完全重装时才在现有 VPS 上使用此选项。[如何迁移客户端](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients)。
 >
 > 如果发现已有安装，脚本会警告将删除所管理的数据，并要求准确输入 **YES**。重装将替换 3X-UI 数据库及 nginx 配置。此外：
 > - 如果之前安装了 XTLS Vision，但本次不再选择，或改用其他域名，安装器会删除此前由它创建的旧 Vision 域名证书，并在要求输入 YES 之前警告；
@@ -133,7 +131,9 @@ curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x
   <img src="docs-site/assets/readme/menu-en.png" alt="3X-UI AUTO NGINX 英文主菜单" width="512">
 </p>
 
-通过菜单可安装和更新项目、更换域名、创建或恢复备份、设置级联及 Telegram 代理。**6 - My server details** 显示服务地址和用户名，不显示密码。**7 - Update** 适用于 v3.0.0 及以上兼容安装。不带参数运行会打开管理器，需要交互式 SSH 终端。
+*图中为 `main` 分支中的 v3.4.0 菜单。v3.3.0 的选项 7 是 Update。*
+
+在交互式 SSH 终端中不带参数运行管理器，可更换域名、创建或恢复备份、配置级联以及管理 Telegram Web Proxy Manager。选项 6 显示服务地址和用户名，密码不会显示。
 
 <details>
 <summary><strong>备用下载 — GitHub Releases 不可用时</strong></summary>
@@ -315,7 +315,7 @@ DoT 主要用于 Android 的“私人 DNS”，该设置仅接收主机名。若
 安装报告会显示 **面板地址、用户名和密码、诊断地址及订阅链接**（如果选择自动创建客户端）。启用 AdGuard Home 时，还会显示其管理地址、密码和 DoH 端点。 报告中还会显示 WARP 的配置结果。
 
 > [!IMPORTANT]
-> 如果 Installation 报告 `PARTIAL` 或警告，请检查最终报告中的 **Core stack**（核心服务状态）和 **Project Update**（更新可用性）。可选功能（例如系统 DoT）安全回滚后，核心服务仍可能正常运行，Update 仍可能可用。不要盲目重装；若核心服务状态或回滚尚未确认，请先排查报告中的错误。
+> 如出现 `PARTIAL` 或警告，请检查最终报告中的 **Core stack**。可选功能回滚后，核心服务可能仍然正常。在重新安装前请先排查错误。
 
 如果操作系统更新后需要重启，安装程序会给出提示。**首次重启需手动执行** `sudo reboot`。
 
@@ -323,7 +323,11 @@ DoT 主要用于 Android 的“私人 DNS”，该设置仅接收主机名。若
 
 ## 🔄 更新或迁移到新版本
 
-当前管理器保留 **7. Update**。计划中的 v3.3.0 将是最后一个提供 Project Update 的版本。使用 3x-ui 官方更新程序或在面板中切换 Xray 版本前，请将 Backup v3 备份保存到 VPS 之外。兼容性验证仅涵盖使用 SQLite 和标准路径的特定版本。
+**运行正常的服务器无需重新安装。** 下载管理器只会替换脚本文件。从 v3.4.0 开始，管理器不再提供项目就地更新。更换域名、备份和恢复仍可免费使用。
+
+更新前请将 Backup v3 归档下载到 VPS 以外的位置。使用 3x-ui 自带的更新功能更新面板，在面板中选择 Xray 内核版本。兼容性测试仅覆盖特定版本、标准路径和 SQLite。完成后请登录面板，并测试客户端连接。
+
+若要在全新安装时保留客户端，请提前下载 Backup v3 归档，安装时跳过创建首个客户端的步骤，然后选择 **[3] Backups → [4] Restore clients and subscriptions**。沿用原面板域名和订阅类型即可保留订阅链接。[迁移指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients)。
 
 <a id="更新项目"></a>
 <a id="update-in-place"></a>
@@ -331,32 +335,16 @@ DoT 主要用于 Android 的“私人 DNS”，该设置仅接收主机名。若
 
 ### 无需重装的更新
 
-**兼容的 v3.0.0 及更高版本：** 即使 VPS 已有脚本，也请下载当前稳定版管理器。管理器会检查兼容性，在修改前创建并验证 Backup v3，更新受管理的配置及需要升级的旧组件。客户端、订阅、密钥、面板设置、级联和路由规则均会保留。
+**仅适用于升级到 [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0)。** 这是最后一个提供选项 7 (Update) 的版本。对于 v3.0.0 起的兼容安装，请按该版本发布说明中的命令和步骤操作。管理器会先检查兼容性并创建备份。此选项无法升级到 v3.4.0。[v3.3.0 兼容性要求](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes)。
 
 > [!CAUTION]
-> **保持与 Update 的兼容性。** 不需要的预配置入站请禁用，不要删除或重新创建，也不要删除其受管理的 Host 记录。可以添加自己的入站。建议通过项目更新 3x-ui；如果面板版本高于已下载管理器验证的版本，Update 会拒绝更新。如果当前稳定版管理器已支持安装的面板版本，则会保留该面板，无需降级。支持手动更新 Xray：Update 会保留相同或更新的内核，并升级较旧的内核。建议使用已验证面板自带的内核，其他版本可能影响面板功能或连接。手动修改前请先备份。[详情](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes)。
-
-**[就地更新分步指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#why-no-update)**
-
-在运行中的 VPS 上以 root 身份执行（如有需要，先运行 `sudo -i`）：
-
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
-
-选择 **1 — English → 7 — Update**，阅读警告并输入 `y` 确认。
-
-`SUCCESS` 表示更新完成，`UP TO DATE` 表示无需更新。之后检查面板和客户端连接，如创建了新备份，请在 VPS 之外保存。连接可能短暂中断；受管理的伪装网站可能重新生成，手动修改的受管理 Nginx 或传输配置可能被替换。必要时刷新客户端配置。
-
-Update 需要兼容的安装（`update_contract=1`），不会补装此前未选择的安装选项。更新失败时请查看错误及回滚结果。如果出现 `ROLLBACK UNVERIFIED`，请停止操作，保留备份和恢复文件，不要重装。
-
-[更新错误处理指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)
+> 请提前将备份保存在 VPS 之外。手动修改的受管理配置可能会被覆盖。如果出现 `ROLLBACK UNVERIFIED`，请保留备份和恢复文件，不要重装。如果看到 **[R] Recover interrupted Update**，请先阅读提示再确认。恢复时服务可能停止，数据也可能回滚。[v3.3.0 恢复指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)。
 
 <a id="update-from-2x"></a>
 
 ### 从 2.x 迁移
 
-**从 2.x 迁移、从尚未确认 Update 兼容性的安装迁移，或主动重新建立干净的配置：**
+迁移需要来自自己安装的兼容 Backup v3 归档（从 v2.4.0 起提供）。
 
 1. 创建 Backup v3 并下载到 VPS 之外，另外保存自定义出站、路由规则及其他设置。
 2. 在当前或新的 VPS 上安装新版本。保留原面板域名以保留订阅 URL，并跳过自动创建客户端。
@@ -369,7 +357,7 @@ Update 需要兼容的安装（`update_contract=1`），不会补装此前未选
 
 [完整恢复](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore)
 
-请通过项目的 Update 获取经过验证的组件版本。较新的面板可能阻止 Update，但相同或更新的 Xray 内核会保留。nginx、Linux 内核及其他系统软件包请使用操作系统工具单独更新。
+nginx、Linux 内核及其他系统软件包请使用操作系统工具单独更新。
 
 <a id="cover-sites"></a>
 
@@ -377,7 +365,7 @@ Update 需要兼容的安装（`update_contract=1`），不会补装此前未选
 
 **告别简单的占位页，使用完整网站。**全新安装会自动为面板和 REALITY 创建不同的多页面网站。项目提供至少 2592 种现成的设计与文案组合，网站包含可用的导航、插图和适配手机的布局。启用可选的 XTLS Vision 后，它也会获得独立的网站。
 
-**每次安装都有自己的风格。**网站名称、配色、图片、图标和文案会自动个性化配置。附加页面包含不同内容和发布日期。执行 Backup/Restore 或更换域名时，已选定的网站会保留。 Update 可能重新生成受项目管理的伪装网站。
+**每次安装都有自己的风格。**网站名称、配色、图片、图标和文案会自动个性化配置。附加页面包含不同内容和发布日期。执行 Backup/Restore 或更换域名时，已选定的网站会保留。
 
 **Hysteria2 的 HTTP/3 伪装。**在 REALITY 域名下，普通 TCP HTTPS 请求和未经认证的 UDP HTTP/3 请求都会获得同一个完整网站。面板和订阅接口与公开的 HTTP/3 伪装服务保持隔离。
 
@@ -420,7 +408,7 @@ REALITY、XHTTP 和 Hysteria2 安装后即可使用。其他连接只有在第 4
 
 节点是由主面板管理的另一台 3x-ui 面板。你可以集中管理多台服务器的客户端和入站，并将不同服务器的连接配置合并到同一订阅中。例如，将级联入口 VPS 添加到现有出口面板，为部分客户端仅保留入口连接，或提供两台 VPS 的 XHTTP 连接，无需更换订阅 URL。
 
-**移除旧连接前：** 检查主面板的订阅更新间隔，以及客户端应用是否启用了自动更新。先添加新连接，确认客户端已下载且可正常使用，再解除旧入站的绑定。节点管理与级联路由是不同功能。请通过项目管理器更新各台面板，不要在 Nodes 页面更新。
+**移除旧连接前：** 检查主面板的订阅更新间隔，以及客户端应用是否启用了自动更新。先添加新连接，确认客户端已下载且可正常使用，再解除旧入站的绑定。节点管理与级联路由是不同功能。更新各台面板前，请在对应 VPS 上创建备份并下载。
 
 [分步指南](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) · [3x-ui 多节点文档（英语）](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
 
@@ -444,7 +432,7 @@ REALITY、XHTTP 和 Hysteria2 安装后即可使用。其他连接只有在第 4
 
 在主菜单中打开 **3 — Backups**，即可创建备份、查看备份文件或执行 Restore。重装操作系统后，或者迁移到另一台 VPS 时，都可以使用备份。恢复时，操作系统、其版本和处理器架构必须与备份一致。
 
-完整 Backup v3 恢复归档中的受管理服务，而 **Restore clients and subscriptions** 仅将用户数据迁移到全新安装。兼容安装请使用 [Update](#installation-vs-update)。当前管理器支持 Backup v3（从项目 v2.4.0 起创建），不支持更早的归档格式。备份格式版本与项目版本不同。TWPM 数据单独管理，目标 VPS 已安装 TWPM 时将阻止完整 Restore。
+完整 Backup v3 恢复归档中的受管理服务，而 **Restore clients and subscriptions** 仅将用户数据迁移到全新安装。当前管理器支持 Backup v3（从项目 v2.4.0 起创建），不支持更早的归档格式。备份格式版本与项目版本不同。TWPM 数据单独管理，目标 VPS 已安装 TWPM 时将阻止完整 Restore。
 
 在全新 VPS 上通过菜单执行 Restore 时，安装器会等待自动系统更新结束（最长 60 分钟）；此期间不要重启服务器。
 
@@ -605,7 +593,7 @@ x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
 
 ### 备份
 
-Backup v3 会保存级联设置。在入口服务器恢复备份后，级联配置会与其他 3X-UI 数据一起保留。 就地 Update 也会保留级联；全新安装后若仅导入客户端，则需重新配置级联。
+完整备份会保存级联设置。如果仅迁移客户端，请重新配置级联。恢复后请检查服务器之间的连接。
 
 </details>
 
@@ -667,7 +655,7 @@ TWPM 使用 Telemt、真实 HTTPS、独立域名及同一 Nginx 实例。也可�
 - **UFW：**允许 80/tcp、443/tcp 和 443/udp（选择 AmneziaWG 时开放 8443/udp，选择 DoT 时开放 853/tcp）。Installation 期间，只有确认 SSH 访问安全后才会启用 UFW；否则保持关闭并显示警告。通过菜单执行 Restore 后，**只有明确选择启用**且通过安全检查时，管理器才会启用 UFW。独立命令 `x-ui-backup restore` 不会启用 UFW。
 - **证书：** 通过 Let's Encrypt webroot 和系统 `certbot.timer` 自动续期，无需停止 nginx。
 
-- **3x-ui 版本：**默认安装针对本项目配置验证过的最新版本，不一定是上游最新发行版。兼容安装请通过 Update 获取已验证的 3x-ui 和 Xray 版本。高于已下载管理器验证版本的面板可能阻止 Update；相同或更新的 Xray 内核会保留。安装器也接受通过 `-version <tag>` 指定其他稳定版（最低 v3.8.0），尚未验证兼容性时会显示警告。
+- **3x-ui 版本。** 安装器默认采用已测试的面板与 Xray 版本。可通过 `-version <tag>` 选择其他稳定版面板（最低 v3.8.0）。如果尚未验证兼容性，安装器会给出警告。
 
 <a id="-credits--origins"></a>
 <a id="credits--origins"></a>
@@ -695,16 +683,11 @@ xPROMSx 贡献者原创的开发内容和修改部分以 [GNU GPL-3.0-only](LICE
 
 ## 💎 VPS PREMIUM MANAGER
 
-通过一个菜单管理 VPS。VPS PREMIUM MANAGER 集成了 3X-UI AUTO NGINX、XRAY AUTO LITE 和 Telegram Web Proxy Manager。
+可以选择带网页面板的 3X-UI 或独立运行的 Xray，按需添加 Telegram Proxy 和 AdGuard Home。在同一菜单中即可管理客户端、单独更新各个应用，并将所有应用的配置备份到一个归档文件中。
 
-- Premium 专属功能
-- 抢先体验重大更新
-- 私享社区和技术支持
-- 参与决定优先开发哪些功能
+VPM 采用订阅制。3X-UI AUTO NGINX 仍可免费使用，无需订阅。
 
-各项目的独立版本仍可免费使用，无需订阅。
-
-[**了解 VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
+[**体验演示**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [对比功能](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [从 AUTO NGINX 迁移客户端](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
 
 <a id="support-development"></a>
 
@@ -734,6 +717,6 @@ Tribute 支持 Visa 和 Mastercard；CloudTips 是俄罗斯银行用户的备选
 
 **两个域名，几分钟，搭建自己的 3x-ui / Xray 服务器。**
 
-[安装](#installation) · [更新](#installation-vs-update) · [文档](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [发布版本](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [问题反馈](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+[安装](#installation) · [维护](#installation-vs-update) · [文档](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [发布版本](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [问题反馈](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
 
 </div>

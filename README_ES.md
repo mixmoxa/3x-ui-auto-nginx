@@ -16,7 +16,7 @@
 <p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
 
 [![Instalar](https://img.shields.io/badge/Instalar-F57833?style=for-the-badge)](#installation)
-[![Actualizar](https://img.shields.io/badge/Actualizar-356FA8?style=for-the-badge)](#installation-vs-update)
+[![Mantenimiento](https://img.shields.io/badge/Mantenimiento-356FA8?style=for-the-badge)](#installation-vs-update)
 [![Documentación](https://img.shields.io/badge/Documentaci%C3%B3n-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
 [![Apoyar el proyecto](https://img.shields.io/badge/Apoyar%20el%20proyecto-EA4AAA?style=for-the-badge)](#support-development)
 
@@ -27,24 +27,23 @@
 
 [📣 Canal de Telegram](https://t.me/promsdev) · [📚 Todas las guías del proyecto y de 3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
-    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/premium-en-mobile.svg">
-    <img src="docs-site/assets/readme/premium-en.svg" width="900" alt="Descubre VPS PREMIUM MANAGER">
+    <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="Abrir la demo de VPS PREMIUM MANAGER en el navegador">
   </picture>
 </a>
 
 </div>
 
-**3X-UI AUTO NGINX** es un instalador gratuito de [3x-ui](https://github.com/MHSanaei/3x-ui) y Xray para tu VPS. Solo necesitas indicar dos dominios y ejecutar un comando. El script configura Nginx, los certificados HTTPS, las conexiones REALITY, XHTTP y Hysteria2, un enlace de suscripción y un sitio de camuflaje. El menú permite cambiar dominios, administrar copias, conectar dos servidores en cascada y configurar un DNS privado. Las instalaciones compatibles ya pueden actualizarse sin reinstalar el servidor.
+**3X-UI AUTO NGINX** es un instalador gratuito de [3x-ui](https://github.com/MHSanaei/3x-ui) y Xray para tu VPS. Solo necesitas indicar dos dominios y ejecutar un comando. El script configura Nginx, los certificados HTTPS, las conexiones REALITY, XHTTP y Hysteria2, un enlace de suscripción y un sitio de camuflaje. El menú permite cambiar dominios, administrar copias, conectar dos servidores en cascada y configurar un DNS privado.
 
 > [!IMPORTANT]
-> **Descarga siempre el [gestor estable actual](#download-manager) antes de realizar tareas de mantenimiento.** Ejecutar solo `bash x-ui-latest.sh` abre el script guardado; no descarga una nueva versión.
+> **Descarga siempre el [gestor estable actual](#download-manager) antes de realizar tareas de mantenimiento.** Ejecutar solo `bash x-ui-latest.sh` abre el script guardado. No descarga una nueva versión.
 >
-> - Para actualizar un servidor en funcionamiento, elige **7 — Update**, no Installation. La instalación sustituye los datos administrados tras confirmarla.
-> - Actualiza 3x-ui a través del gestor del proyecto. Desactiva las entradas preconfiguradas que no uses en vez de eliminarlas o recrearlas, y conserva sus registros Host administrados.
+> **Si el servidor funciona, puedes seguir usándolo sin reinstalar.** En v3.3.0 la opción 7 actualiza las instalaciones compatibles a esa versión. En v3.4.0 abre VPS PREMIUM MANAGER. [Mantenimiento de un servidor en uso](#installation-vs-update).
 >
-> [Qué puedes cambiar manualmente](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes) · [Guía de actualización](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/)
+> Desactiva las entradas preconfiguradas que no uses. Conserva esas entradas y los registros Host asociados.
 
 <a id="-why-this-project"></a>
 <a id="why-this-project"></a>
@@ -59,7 +58,7 @@
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><img src="docs-site/assets/readme/cascade-en.png" alt="Cascada" width="400"></a>
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><img src="docs-site/assets/readme/security-en.png" alt="Guía de seguridad del VPS" width="400"></a>
 
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/"><img src="docs-site/assets/readme/backup-en.png" alt="Copias, restauración y clientes" width="400"></a>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><img src="docs-site/assets/readme/backup-en.png" alt="Copias, restauración y clientes" width="400"></a>
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><img src="docs-site/assets/readme/dns-en.png" alt="AdGuard Home y DNS personal" width="400"></a>
 
 </div>
@@ -67,7 +66,6 @@
 ### Qué obtienes
 
 - **Un servidor listo sin configuración manual.** REALITY, XHTTP y Hysteria2 quedan configurados; recibes la dirección del panel y, si creas el primer cliente, un enlace de suscripción. No necesitas Docker ni otro servidor web.
-- **[Actualizaciones sin reinstalar](#installation-vs-update).** Para instalaciones compatibles desde v3.0.0, con copia previa y conservación de clientes, suscripciones, claves y ajustes.
 - **Sitios de camuflaje completos.** Sitios multipágina con navegación e ilustraciones, al menos 2592 combinaciones y camuflaje HTTP/3 de Hysteria2.
 - **Un menú para administrar el servidor.** Cambia dominios, gestiona copias, configura la cascada y consulta direcciones. Los certificados de Let's Encrypt se renuevan sin detener nginx.
 - **Cascada, rutas flexibles y salida de reserva.** Conecta VPS, elige rutas para sitios y clientes y añade un balanceador.
@@ -86,7 +84,7 @@
 | Tu objetivo | Guía |
 | --- | --- |
 | Instalar el proyecto por primera vez | [Primeros pasos](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) |
-| Actualizar o migrar a una versión nueva | [Guía de actualización](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/) |
+| Mantener un servidor en uso | [Actualización de componentes y migración](#installation-vs-update) |
 | Hacer copias o transferir datos | [Copias, restauración y clientes](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/) |
 | Configurar DNS personal y DoH en Happ | [AdGuard Home y DNS personal](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) |
 | Conectar dos VPS en cadena | [Cascada](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
@@ -109,7 +107,7 @@
 Si es tu primer servidor, sigue la guía de instalación paso a paso, incluida la preparación de dominios y la primera conexión. [Primeros pasos](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
 
 > [!CAUTION]
-> En un VPS en funcionamiento, elige **1 - Installation** solo para una reinstalación deliberada: tras confirmar, se eliminan los datos administrados anteriores. Usa Update en instalaciones compatibles desde v3.0.0; en caso contrario, guarda un Backup fuera del VPS y sigue la guía de instalación nueva y transferencia de clientes. [Instalación nueva y recuperación de clientes](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall).
+> **1 - Installation** elimina la configuración administrada anterior y la base de datos de 3X-UI tras la confirmación. Úsala en un VPS en funcionamiento solo para una reinstalación completa. [Cómo transferir clientes](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
 >
 > Si detecta una instalación existente, el script advierte de que eliminará los datos gestionados y solicita escribir **YES** exactamente. La reinstalación sustituye la base de datos de 3X-UI y la configuración de nginx. Además:
 > - si antes tenías XTLS Vision y ahora no lo seleccionas (o eliges otro dominio), elimina el certificado del antiguo dominio Vision creado por el instalador. Avisará de ello antes de pedir YES;
@@ -133,7 +131,9 @@ Elige **1 — English**. Se abrirá el menú principal. En un VPS limpio, selecc
   <img src="docs-site/assets/readme/menu-en.png" alt="Menú principal de 3X-UI AUTO NGINX en inglés" width="512">
 </p>
 
-El menú permite instalar y actualizar el proyecto, cambiar dominios, crear y restaurar copias, configurar la cascada y el proxy de Telegram. **6 - My server details** muestra las direcciones de los servicios y los usuarios, no las contraseñas. **7 - Update** sirve para instalaciones compatibles desde v3.0.0. Ejecutar sin parámetros abre el gestor y requiere una terminal SSH interactiva.
+*La captura muestra el menú de v3.4.0 en `main`. En v3.3.0 la opción 7 es Update.*
+
+Ejecuta el gestor sin parámetros en una sesión SSH interactiva para cambiar dominios, crear o restaurar copias y configurar la cascada y Telegram Web Proxy Manager. La opción 6 muestra las direcciones de los servicios y los usuarios. Las contraseñas permanecen ocultas.
 
 <details>
 <summary><strong>Descarga alternativa — si GitHub Releases no está disponible</strong></summary>
@@ -315,7 +315,7 @@ Elige Y para crear el primer cliente o N si vas a restaurarlos desde un Backup. 
 Al terminar se mostrarán **la URL del panel, el usuario y la contraseña, la URL de diagnóstico y el enlace de suscripción** (si elegiste crear un cliente). Si instalaste AdGuard Home, también verás la dirección de administración, la contraseña y el endpoint DoH. También se muestra el resultado de la configuración de WARP.
 
 > [!IMPORTANT]
-> Si Installation muestra `PARTIAL` o una advertencia, comprueba **Core stack** (servicios principales) y **Project Update** (disponibilidad de Update) en el informe final. Una reversión segura de una función opcional, por ejemplo DoT del sistema, puede mantener los servicios operativos y Update disponible. No reinstales sin diagnosticar; investiga el error si no se ha confirmado el funcionamiento de los servicios principales o la reversión.
+> Si aparece `PARTIAL` o una advertencia, revisa **Core stack** en el informe final. Si se ha revertido un cambio opcional, los servicios principales pueden seguir activos. Investiga cualquier fallo antes de reinstalar.
 
 Si una actualización del sistema operativo requiere reiniciar, el instalador lo indicará. **El primer reinicio es manual**: ejecuta `sudo reboot`.
 
@@ -323,7 +323,11 @@ Si una actualización del sistema operativo requiere reiniciar, el instalador lo
 
 ## 🔄 Actualizar o migrar a una versión nueva
 
-El gestor actual conserva **7. Update**. La próxima versión v3.3.0 será la última con Project Update. Guarda un Backup v3 fuera del VPS antes de usar el actualizador oficial de 3x-ui o de cambiar la versión de Xray en el panel. La compatibilidad se comprueba para versiones concretas con SQLite y las rutas estándar.
+**No hace falta reinstalar un servidor que funciona.** La descarga solo sustituye el script. Desde v3.4.0 el gestor ya no actualiza el proyecto en el mismo servidor. Los cambios de dominio, las copias y la recuperación siguen disponibles sin suscripción.
+
+Antes de actualizar, guarda un Backup v3 fuera del VPS. Usa el actualizador integrado de 3x-ui y selecciona la versión del núcleo Xray en el panel. La compatibilidad se verifica para versiones concretas con SQLite y las rutas estándar. Comprueba el acceso al panel y la conexión de un cliente.
+
+Para conservar los clientes en una instalación nueva, descarga primero un Backup v3 y omite la creación del primer cliente. Selecciona **[3] Backups → [4] Restore clients and subscriptions**. Conserva el dominio del panel y los tipos de suscripción para mantener los enlaces. [Guía de migración](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
 
 <a id="actualizar-el-proyecto"></a>
 <a id="update-in-place"></a>
@@ -331,32 +335,16 @@ El gestor actual conserva **7. Update**. La próxima versión v3.3.0 será la ú
 
 ### Actualizar sin reinstalar
 
-**Instalaciones compatibles desde v3.0.0:** descarga el gestor estable actual aunque ya tengas una copia en el VPS. Comprueba la compatibilidad, crea y verifica un Backup v3 antes de realizar cambios y actualiza la configuración administrada y los componentes antiguos cuando sea necesario. Se conservan clientes, suscripciones, claves, ajustes del panel, cascada y reglas de enrutamiento.
+**Solo para pasar a [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0).** Es la última versión con la opción 7 (Update). Para instalaciones compatibles desde v3.0.0, usa las instrucciones y el comando de esas notas de versión. El gestor comprueba la compatibilidad y crea una copia de seguridad antes de aplicar cambios. Esta opción no permite pasar a v3.4.0. [Compatibilidad con v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
 
 > [!CAUTION]
-> **Mantén la compatibilidad con Update.** Desactiva las conexiones de entrada preconfiguradas que no uses en vez de eliminarlas o crearlas de nuevo; no elimines sus registros Host administrados. Puedes añadir tus propias entradas. Actualiza 3x-ui a través del proyecto: Update rechaza un panel más reciente que la versión verificada del gestor descargado. Si el gestor estable actual ya admite la versión instalada, la conserva; no hace falta volver a una versión anterior. Se admite actualizar Xray manualmente: Update conserva un núcleo de versión igual o posterior y actualiza uno anterior. Es preferible usar el núcleo incluido con el panel verificado; otra versión puede afectar al funcionamiento del panel o de las conexiones. Crea una copia antes de hacer cambios manuales. [Detalles](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
-
-**[Guía paso a paso de Update](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#why-no-update)**
-
-En el VPS en funcionamiento, como root (usa `sudo -i` si es necesario), ejecuta:
-
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
-
-Elige **1 — English → 7 — Update**, lee la advertencia y confirma con `y`.
-
-`SUCCESS` indica que la actualización ha terminado; `UP TO DATE` indica que no hacía falta actualizar. Comprueba el panel y la conexión de un cliente, y guarda la nueva copia fuera del VPS si se creó. Las conexiones pueden interrumpirse brevemente, los sitios de camuflaje administrados pueden regenerarse y las modificaciones manuales de Nginx o del transporte administrados pueden sustituirse. Actualiza los perfiles de cliente si es necesario.
-
-Update requiere una instalación compatible (`update_contract=1`) y no añade opciones de instalación que no seleccionaste. Si falla, revisa el error y el resultado de la reversión. Si aparece `ROLLBACK UNVERIFIED`, detente y conserva la copia y los archivos de recuperación; no reinstales.
-
-[Guía de recuperación ante errores](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)
+> Guarda una copia fuera del VPS. Se pueden sobrescribir cambios manuales en archivos administrados. Si aparece `ROLLBACK UNVERIFIED`, conserva la copia y los archivos de recuperación y no reinstales. Si ves **[R] Recover interrupted Update**, lee el aviso antes de confirmar. La recuperación puede detener servicios y revertir datos. [Recuperación en v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error).
 
 <a id="update-from-2x"></a>
 
 ### Migrar desde 2.x
 
-**Migración desde 2.x, desde una instalación sin compatibilidad confirmada con Update o reinstalación deliberada con una configuración limpia:**
+Para migrar necesitas un archivo Backup v3 compatible de tu propia instalación (a partir de v2.4.0).
 
 1. Crea un Backup v3 y descárgalo fuera del VPS. Guarda por separado las conexiones de salida personalizadas, reglas de enrutamiento y otros ajustes.
 2. Instala la nueva versión en el VPS actual o en uno nuevo. Usa el dominio anterior del panel para conservar las URL de suscripción y omite la creación automática del cliente.
@@ -369,7 +357,7 @@ Restore completo recupera la configuración archivada; no actualiza el proyecto.
 
 [Restauración completa](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore)
 
-Usa Update para obtener las versiones de componentes verificadas por el proyecto. Un panel más reciente puede bloquear Update, pero se conserva un núcleo Xray de versión igual o posterior. Actualiza nginx, el núcleo de Linux y los demás paquetes por separado con las herramientas del sistema operativo.
+Actualiza nginx, el núcleo de Linux y los demás paquetes por separado con las herramientas del sistema operativo.
 
 <a id="cover-sites"></a>
 
@@ -377,7 +365,7 @@ Usa Update para obtener las versiones de componentes verificadas por el proyecto
 
 **Sitios web completos en lugar de páginas de relleno.** Cada instalación nueva crea automáticamente sitios multipágina distintos para el panel y REALITY. Hay al menos 2592 combinaciones preparadas de diseño y textos, con navegación funcional, ilustraciones y diseño adaptable a móviles. XTLS Vision, si se activa, recibe su propio sitio.
 
-**Cada instalación tiene su propia apariencia.** Los nombres, colores, imágenes, iconos y textos se personalizan automáticamente. Las páginas adicionales contienen distintos artículos y fechas de publicación. El diseño elegido se conserva al realizar Backup/Restore y al cambiar dominios. Durante Update, los sitios de camuflaje administrados pueden regenerarse.
+**Cada instalación tiene su propia apariencia.** Los nombres, colores, imágenes, iconos y textos se personalizan automáticamente. Las páginas adicionales contienen distintos artículos y fechas de publicación. El diseño elegido se conserva al realizar Backup/Restore y al cambiar dominios.
 
 **Hysteria2 con camuflaje HTTP/3.** Las solicitudes HTTPS normales por TCP y las solicitudes HTTP/3 no autenticadas por UDP en el dominio de REALITY muestran el mismo sitio completo. El panel y las suscripciones permanecen aislados del camuflaje HTTP/3 público.
 
@@ -420,7 +408,7 @@ Las suscripciones estándar, JSON y **Mihomo / Clash** se sirven mediante nginx 
 
 Un nodo es otro panel 3x-ui administrado desde el panel principal. Puedes gestionar clientes y entradas de varios servidores y combinar sus perfiles de conexión en una misma suscripción. Por ejemplo, añade un servidor de entrada de la cascada al panel de salida existente y ofrece a determinados clientes solo las conexiones de entrada o XHTTP en ambos VPS, sin cambiar sus URL de suscripción.
 
-**Antes de retirar las conexiones antiguas:** comprueba el intervalo de actualización de suscripciones del panel principal y si la actualización automática está activa en la aplicación. Añade primero las conexiones nuevas, confirma que se han descargado y funcionan y, después, desvincula las antiguas. Los nodos y el enrutamiento en cascada son funciones distintas. Actualiza cada panel mediante el gestor del proyecto, no desde Nodes.
+**Antes de retirar las conexiones antiguas:** comprueba el intervalo de actualización de suscripciones del panel principal y si la actualización automática está activa en la aplicación. Añade primero las conexiones nuevas, confirma que se han descargado y funcionan y, después, desvincula las antiguas. Los nodos y el enrutamiento en cascada son funciones distintas. Antes de actualizar cada panel, crea y descarga una copia de seguridad de su VPS.
 
 [Guía paso a paso](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) · [Documentación de nodos de 3x-ui (en inglés)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
 
@@ -444,7 +432,7 @@ Solo se admiten instalaciones del proyecto que puedan reconocerse, incluidas las
 
 En el menú principal, abre **3 — Backups** para crear copias, consultar los archivos disponibles o restaurarlos. Puedes utilizar una copia después de reinstalar el sistema operativo o al cambiar de VPS. Para restaurarla, deben coincidir el sistema operativo, su versión y la arquitectura del procesador.
 
-Backup v3 completo recupera el entorno administrado archivado, mientras que **Restore clients and subscriptions** transfiere únicamente los datos de usuarios a una instalación nueva. Utiliza [Update](#installation-vs-update) para las instalaciones compatibles. El gestor actual admite Backup v3 (creado desde la versión v2.4.0 del proyecto); no admite formatos de archivo anteriores. La versión del formato de copia es distinta de la versión del proyecto. Los datos de TWPM se administran por separado y Restore completo se bloquea si TWPM está instalado en el VPS de destino.
+Backup v3 completo recupera el entorno administrado archivado, mientras que **Restore clients and subscriptions** transfiere únicamente los datos de usuarios a una instalación nueva. El gestor actual admite Backup v3 (creado desde la versión v2.4.0 del proyecto); no admite formatos de archivo anteriores. La versión del formato de copia es distinta de la versión del proyecto. Los datos de TWPM se administran por separado y Restore completo se bloquea si TWPM está instalado en el VPS de destino.
 
 En un VPS nuevo, Restore desde el menú espera a que termine la actualización automática del sistema (hasta 60 minutos). No reinicies el servidor durante ese tiempo.
 
@@ -605,7 +593,7 @@ Cada eliminación requiere una confirmación independiente. Al aplicar los cambi
 
 ### Copias de seguridad
 
-Backup v3 guarda la configuración de la cascada. Al restaurar una copia en el servidor de entrada, se conservan sus ajustes junto con los demás datos de 3X-UI. Update también conserva la cascada; tras una instalación nueva con importación solo de clientes, vuelve a configurarla.
+Una copia completa conserva la configuración de la cascada. Si solo transfieres clientes, configura la cascada de nuevo. Tras restaurar, comprueba la conexión entre los servidores.
 
 </details>
 
@@ -667,7 +655,7 @@ TWPM utiliza Telemt con HTTPS real, su propio dominio y la misma instancia de Ng
 - **UFW:** permite 80/tcp, 443/tcp y 443/udp (8443/udp al seleccionar AmneziaWG y 853/tcp al seleccionar DoT). Durante Installation, UFW solo se activa después de comprobar el acceso SSH; si no es seguro hacerlo, permanece desactivado y se muestra una advertencia. Después de Restore, el gestor puede activarlo **solo si se solicita expresamente** y se superan las comprobaciones de seguridad. El comando `x-ui-backup restore` no activa UFW.
 - **Certificados:** Let's Encrypt con webroot y `certbot.timer` renuevan los certificados automáticamente sin detener nginx.
 
-- **Versión de 3x-ui:** el instalador usa la versión más reciente verificada para la configuración del proyecto, que puede no coincidir con la última del proyecto original. En instalaciones compatibles, usa Update para obtener las versiones verificadas de 3x-ui y Xray. Un panel más reciente que la versión verificada del gestor descargado puede bloquear Update; se conserva un núcleo Xray de versión igual o posterior. También puedes elegir otra versión estable con `-version <tag>` (mínimo v3.8.0); se mostrará una advertencia si no se ha verificado la compatibilidad.
+- **Versión de 3x-ui.** El instalador usa versiones verificadas del panel y de Xray. Puedes elegir otra versión estable del panel con `-version <tag>` (mínimo v3.8.0). Verás un aviso si no se ha comprobado la compatibilidad.
 
 <a id="-credits--origins"></a>
 <a id="credits--origins"></a>
@@ -695,16 +683,11 @@ Si al abrir el panel de **3x-ui** en **Chrome, Edge o Brave** con Windows 11 apa
 
 ## 💎 VPS PREMIUM MANAGER
 
-Gestiona tu VPS desde un solo menú. VPS PREMIUM MANAGER reúne 3X-UI AUTO NGINX, XRAY AUTO LITE y Telegram Web Proxy Manager.
+Elige 3X-UI con panel web o Xray sin panel. Puedes añadir Telegram Proxy y AdGuard Home. Desde un mismo menú puedes gestionar clientes, actualizar cada aplicación por separado y guardar la configuración de todas en una sola copia de seguridad.
 
-- Funciones exclusivas de Premium
-- Acceso anticipado a las actualizaciones principales
-- Comunidad privada y soporte técnico
-- Participación en la elección de las próximas funciones
+VPM funciona por suscripción. Puedes seguir usando 3X-UI AUTO NGINX gratis.
 
-Puedes seguir usando las versiones independientes gratis y sin suscripción.
-
-[**Descubre VPS PREMIUM MANAGER**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/)
+[**Abrir la demo**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [Comparar funciones](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [Transferir clientes desde AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
 
 <a id="support-development"></a>
 
@@ -734,6 +717,6 @@ Tribute admite tarjetas Visa y Mastercard. CloudTips es una alternativa para usu
 
 **Dos dominios. Unos minutos. Tu propio servidor 3x-ui / Xray.**
 
-[Instalar](#installation) · [Actualizar](#installation-vs-update) · [Documentación](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [Versiones](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [Incidencias](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+[Instalar](#installation) · [Mantenimiento](#installation-vs-update) · [Documentación](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [Versiones](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [Incidencias](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
 
 </div>
