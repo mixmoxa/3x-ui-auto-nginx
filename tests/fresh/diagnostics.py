@@ -162,14 +162,18 @@ BACKUP_FAILURES = {
     'space': 'Insufficient space|No space left',
     'sqlite': 'quick_check',
     'panel-stop': 'Cannot stop x-ui|x-ui is in a transitional',
-    'panel-start': 'Cannot return x-ui',
+    'panel-start': r'Cannot return x-ui|Cannot restore x-ui after Backup\.',
     'agh-stop': 'Cannot stop AdGuard|AdGuard Home service state is transitional',
-    'agh-start': 'Cannot recover AdGuard',
+    'agh-start': r'Cannot recover AdGuard|Cannot restore AdGuardHome after Backup\.',
     'snapshot': 'Collecting consistent runtime snapshot',
     'collect': 'Collecting managed configuration',
     'compress': 'Compressing and verifying',
     'preflight': 'Backup preflight',
 }
+
+
+def backup_failure_labels(error):
+    return [label for label, pattern in BACKUP_FAILURES.items() if re.search(pattern, error)]
 
 
 def restore_failure(text):

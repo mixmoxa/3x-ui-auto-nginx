@@ -1821,6 +1821,60 @@ esac
                 self.assertTrue(lineages(f, panel))
                 self.assertTrue(lineages(f, reality))
 
+    def test_missing_agh_workdir_blocks_domains_before_acme(self):
+        from test_adguard_backup import AdGuardBackup
+        agh = AdGuardBackup('runTest')
+        agh.setUp()
+        self.addCleanup(agh.doCleanups)
+        agh.install_fixture()
+        f = self.fixture(optional=True)
+        before = f.state(), f.operation.guards(f.operation.discover()), f.services.copy()
+        import io
+        from contextlib import redirect_stderr
+
+        run = f.operation.run
+        def real_backup(*args, **kwargs):
+            if args[:3] == ('bash', 'fixture-backup', 'backup'):
+                result = agh.fixture.run_tool(*args[2:], SHOW_WORKDIR=str(agh.root/'deleted'))
+                self.assertNotEqual(result.returncode, 0, "Unsafe Backup succeeded")
+                stderr = result.stderr.encode()
+                if case == 'other':
+                    stderr = b'[FAIL] Other Backup error.\n'
+                if case == 'changed':
+                    f.services['x-ui'] = 'inactive'
+                raise subprocess.CalledProcessError(result.returncode, args, stderr=b'private-detail\n'+stderr)
+            return run(*args, **kwargs)
+
+        script = str(agh.fixture.script)
+        argv = ['managed.py','--checks',script,'--backup',script,'--source',SOURCE,
+                'change','new-panel.example','new-cover.example',f.panel,f.reality]
+        for case, lang, reason in (
+            ('missing','ru','Отсутствует рабочий каталог AdGuard Home. Резервная копия не создана. Службы не останавливались. Домены не изменены.'),
+            ('missing','en','AdGuard Home working directory is missing. No backup was created. Services were not stopped. Domains were not changed.'),
+            ('other','en','command failed (exit 1)'),
+            ('changed','en','ROLLBACK_UNVERIFIED'),
+        ):
+            with self.subTest(case=case, lang=lang), ExitStack() as stack:
+                stack.enter_context(patch.object(f.operation, 'run', side_effect=real_backup))
+                stack.enter_context(patch.object(f.module, 'Operation', return_value=f.operation))
+                stack.enter_context(patch.object(f.module, 'lock_required'))
+                stack.enter_context(patch.object(signal, 'signal'))
+                stack.enter_context(patch('sys.argv', argv))
+                stack.enter_context(patch.dict(os.environ, UI_LANG=lang))
+                error = stack.enter_context(redirect_stderr(io.StringIO()))
+                self.assertEqual(f.module.main(), 1)
+                self.assertIn(reason, error.getvalue())
+                self.assertNotIn('private-detail', error.getvalue())
+                self.assertNotIn(str(agh.root), error.getvalue())
+                if case != 'missing':
+                    self.assertNotIn('AdGuard Home', error.getvalue())
+                if case == 'changed':
+                    f.services['x-ui'] = 'active'
+        self.assertEqual(before, (f.state(), f.operation.guards(f.operation.discover()), f.services))
+        self.assertFalse(any(args[0]=='certbot' for _,args in f.calls))
+        self.assertFalse(any(c[:2]==['systemctl','stop'] for c in agh.fixture.commands()))
+        self.assertFalse(f.p(f.module.STATE+'/journal.json').exists())
+
     def test_failures_backup_second_acme_nginx_sqlite_and_start_preserve_original(self):
         for failure in ('backup','issue-new-cover.example','validating complete candidate nginx','switching:nginx:-t',
                         'switching:systemctl:start:x-ui','sqlite'):

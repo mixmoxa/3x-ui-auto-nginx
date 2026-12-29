@@ -1098,14 +1098,27 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
     def test_reinstall_backup_failure_publishes_only_known_labels(self):
         def ssh(command,*args,**kwargs):
             if command.startswith('python3 -c'):
-                output=b'CI Fresh evidence reset\nCI Backup failure: panel-start\nCI Backup failure: sqlite private\n'
-                return subprocess.CompletedProcess([],1,output,b'private')
+                output = 'CI Fresh evidence reset\n'
+                for label in env['backup_failure_labels'](error):
+                    output += 'CI Backup failure: '+label+'\n'
+                output += 'CI Backup failure: sqlite private\n'
+                return subprocess.CompletedProcess([],1,output.encode(),b'private')
             return subprocess.CompletedProcess([],1,b'',b'')
-        env=self.acceptance('reinstall-prepare',ssh)
-        with self.assertRaises(AssertionError):
-            env['invoke']('checks.prepare_reinstall()','reinstall-prepare')
-        self.assertEqual(env['report']['reinstall_backup_failure'],['panel-start'])
-        self.assertNotIn('private',json.dumps(env['report']))
+        for message, expected in (
+            ('Cannot return x-ui', ['panel-start']),
+            ('Cannot recover AdGuard Home', ['agh-start']),
+            ('==> Collecting consistent runtime snapshot\n[WARN] Cannot restore x-ui after Backup.',
+             ['panel-start','snapshot']),
+            ('==> Collecting managed configuration and web content\n[WARN] Cannot restore AdGuardHome after Backup.',
+             ['agh-start','collect']),
+        ):
+            with self.subTest(message=message):
+                error = '==> Backup preflight\nprivate\n'+message
+                env=self.acceptance('reinstall-prepare',ssh)
+                with self.assertRaises(AssertionError):
+                    env['invoke']('checks.prepare_reinstall()','reinstall-prepare')
+                self.assertEqual(env['report']['reinstall_backup_failure'],[*expected,'preflight'])
+                self.assertNotIn('private',json.dumps(env['report']))
 
     def test_reinstall_rejects_stale_or_failed_main(self):
         import hashlib

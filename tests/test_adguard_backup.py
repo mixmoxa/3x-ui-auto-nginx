@@ -8,6 +8,7 @@ import shutil
 import signal
 import sqlite3
 import tarfile
+import tempfile
 import unittest
 from certificate_fixtures import relocate
 from test_adguard import BINARY, HELPER, OFFICIAL_AMD64_SHA, LEGACY_FIXTURE_BINARY_SHA
@@ -734,6 +735,97 @@ enable_agh_updates
             self.assertEqual(f.path('/opt/AdGuardHome/data/querylog.json').read_text(),'persistent query state')
             self.assertTrue(f.path('/etc/systemd/system/AdGuardHome.service').is_file())
             self.assertEqual(archive.read_bytes(),original)
+
+    def check_restore_workdir(self, legacy):
+        f = self.fixture
+        self.install_fixture(legacy=legacy)
+        if legacy:
+            # Freeze the old install behaviour independently of today's helper.
+            with f.path('/usr/local/lib/3x-ui-pro/managed-adguard.sh').open('a') as helper:
+                helper.write("""
+agh_install_service() {
+    "$AGH_DIR/AdGuardHome" -c "$AGH_DIR/AdGuardHome.yaml" -w "$AGH_DIR" --no-check-update -s install &&
+        systemctl daemon-reload && agh_unit && systemctl enable --now AdGuardHome
+}
+""")
+        self.set_agh_state('enabled.json', False)
+        archive = f.backup()
+        with tempfile.TemporaryDirectory(dir=self.root) as launch:
+            result = f.run_tool('restore', archive, cwd=launch)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        result = f.run_tool('backup', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unit = f.path('/etc/systemd/system/AdGuardHome.service').read_text()
+        self.assertIn(f'WorkingDirectory={self.root}/opt/AdGuardHome', unit.splitlines())
+        self.assertNotEqual(json.loads(result.stdout)['archive'], str(archive))
+        self.assertEqual([s['AdGuardHome'] for s in self.service_policy()], ['active', False])
+        self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_restore_workdir_survives_launch_directory_removal(self):
+        self.check_restore_workdir(False)
+
+    def test_legacy_restore_workdir_survives_launch_directory_removal(self):
+        self.check_restore_workdir(True)
+
+    def test_backup_missing_workdir_refuses_before_pauses(self):
+        self.install_fixture()
+        f = self.fixture
+        before = self.service_policy()
+        missing = str(self.root/'private launch')
+        result = f.run_tool('backup', '--json', SHOW_WORKDIR=missing)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('AdGuard Home working directory is missing', result.stderr)
+        self.assertIn('Рабочий каталог AdGuard Home отсутствует', result.stderr)
+        self.assertNotIn(missing, result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(self.service_policy(), before)
+        self.assertFalse(any(c[:2] == ['systemctl','stop'] for c in f.commands()))
+        self.assertFalse(f.path('/var/backups/x-ui').exists())
+
+    def test_backup_allows_optional_or_uncertain_workdir(self):
+        f = self.fixture
+        missing = str(self.root/'missing')
+        f.backup(SHOW_WORKDIR=missing)
+        self.install_fixture(active=False)
+        f.backup(SHOW_WORKDIR=missing)
+        self.assertFalse(any('WorkingDirectory' in c for c in f.commands()))
+        self.set_agh_state('services.json', 'active')
+        loop = self.root/'loop'
+        loop.symlink_to(loop)
+        for value, status in ((str(self.root),0), ('!'+missing,0), ('-'+missing,0), ('',0),
+                              (missing,1), (missing+'\n/other',0), ('~',0), (str(loop),0)):
+            with self.subTest(value=value, status=status):
+                f.backup(SHOW_WORKDIR=value, SHOW_WORKDIR_STATUS=str(status))
+
+    def test_agh_start_failure_retains_only_agh_pause(self):
+        self.install_fixture()
+        f = self.fixture
+        store = f.path('/var/backups/x-ui')
+        pending = store/'.restore-pending'
+        unit = f.path('/etc/systemd/system/AdGuardHome.service')
+        original = unit.read_text()
+        unit.write_text(original+f'WorkingDirectory={self.root}/missing\n')
+        # Property read failed. The actual start still has to honour the unit.
+        result = f.run_tool('backup', SHOW_WORKDIR_STATUS='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Cannot restore AdGuardHome after Backup.', result.stderr)
+        self.assertEqual(pending.read_text().strip(), 'backup 0 1 0 111')
+        self.assertFalse(list(store.glob('*.tar.gz')) or list(store.glob('*.partial')))
+        self.assertEqual(self.agh_actions(), ['stop','start'])
+        states = self.service_policy()[0]
+        self.assertEqual((states['x-ui'],states['certbot.timer'],states['AdGuardHome']),
+                         ('active','active','inactive'))
+        retry = f.run_tool('recover-restore')
+        self.assertNotEqual(retry.returncode, 0)
+        for error in (result.stderr, retry.stderr):
+            self.assertIn('Service recovery after Backup', error)
+            self.assertIn('Возврат служб после Backup', error)
+            self.assertNotIn('rollback', error.lower())
+            self.assertNotIn('keep the snapshot', error.lower())
+        unit.write_text(original)
+        self.assertEqual(f.run_tool('recover-restore').returncode, 0)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.service_policy()[0]['AdGuardHome'], 'active')
 
     def test_present_snapshot_order_state_and_workdir(self):
         f=self.fixture

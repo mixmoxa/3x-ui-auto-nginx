@@ -889,12 +889,12 @@ class ManagerBackup(unittest.TestCase):
         from test_personal_backup import PersonalBackup
         self.f=PersonalBackup('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
 
-    def test_vpm_backup_uses_one_verified_archive(self):
+    def backup_manager(self, fixture):
         from test_personal_backup import relocated
-        root = self.f.root
-        helper = self.f.path('/usr/local/bin/x-ui-backup')
+        root = fixture.root
+        helper = fixture.path('/usr/local/bin/x-ui-backup')
         helper.parent.mkdir(parents=True, exist_ok=True)
-        helper.write_bytes(self.f.script.read_bytes())
+        helper.write_bytes(fixture.script.read_bytes())
         helper.chmod(0o755)
         library = relocated((ROOT/'x-ui-latest.sh').read_text(), root)
         library = library.replace(str(root)+'/proc/','/proc/').replace('/run/3x-ui-auto-nginx',str(root)+'/run/3x-ui-auto-nginx')
@@ -904,6 +904,37 @@ class ManagerBackup(unittest.TestCase):
 pin_project_source() { return 69; }
 entrypoint
 ''')
+        return manager
+
+    def test_backup_and_vpm_after_restore_directory_removal(self):
+        from test_adguard_backup import AdGuardBackup
+        agh = AdGuardBackup('runTest')
+        agh.setUp()
+        self.addCleanup(agh.doCleanups)
+        agh.install_fixture()
+        f = agh.fixture
+        archive = f.backup()
+        with tempfile.TemporaryDirectory(dir=f.root) as launch:
+            result = f.run_tool('restore', archive, cwd=launch)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        manager = self.backup_manager(f)
+        for route in (b'3\n1\n0\n0\n', b'7\n2\n1\n1\n0\n0\n0\n'):
+            before = {p:p.read_bytes() for p in archive.parent.glob('*.tar.gz')}
+            code, text = tty_run(manager, b'1\n'+route, env=f.env, timeout=30)
+            self.assertEqual(code, 0)
+            self.assertIn('Archive created and verified', text)
+            created, = set(archive.parent.glob('*.tar.gz')) - before.keys()
+            self.assertIn('File: '+created.name, text)
+            meta = json.loads(f.run_tool('inspect',created).stdout)
+            self.assertEqual(meta['format_version'], 3)
+            self.assertTrue(meta['adguard_home'])
+            self.assertEqual(created.stat().st_mode & 0o777, 0o600)
+            self.assertTrue(all(p.read_bytes()==data for p,data in before.items()))
+            self.assertEqual(agh.service_policy()[0]['AdGuardHome'], 'active')
+            self.assertFalse((archive.parent/'.restore-pending').exists())
+
+    def test_vpm_backup_uses_one_verified_archive(self):
+        manager = self.backup_manager(self.f)
         store = self.f.path('/var/backups/x-ui')
         store.mkdir(parents=True,exist_ok=True,mode=0o700)
         other = store/'other.tar.gz'

@@ -165,9 +165,17 @@ if name == 'systemctl':
     loaded = root/'loaded-override'
     if command == 'start' and service == 'AdGuardHome' and loaded.exists():
         (root/'overridden-command-started').touch()
-    if command == 'show' and service == 'AdGuardHome':
+    if service == 'AdGuardHome' and command in ('start', 'show'):
         unit = root / 'etc/systemd/system/AdGuardHome.service'
-        if 'ExecStart' in args:
+        workdir = next((line.partition('=')[2] for line in unit.read_text().splitlines()
+                        if line.startswith('WorkingDirectory=')), '') if unit.exists() else ''
+        if command == 'start':
+            if workdir.startswith('/') and not pathlib.Path(workdir).is_dir():
+                sys.exit(1)
+        elif 'WorkingDirectory' in args:
+            print(os.environ.get('SHOW_WORKDIR', workdir))
+            sys.exit(int(os.environ.get('SHOW_WORKDIR_STATUS', '0')))
+        elif 'ExecStart' in args:
             argv = (loaded.read_text() if loaded.exists() else unit.read_text().split('ExecStart=')[-1]).strip().splitlines()[0]
             print('ExecStart={ path='+argv.split()[0]+' ; argv[]='+argv+' ; ignore_errors=no ; status=0 }')
             print('NeedDaemonReload=no')
@@ -517,11 +525,11 @@ class PersonalBackup(unittest.TestCase):
         path.write_text(contents)
         path.chmod(mode)
 
-    def run_tool(self, *args, merge_output=False, **env):
+    def run_tool(self, *args, merge_output=False, cwd=None, **env):
         # Sourcing allows a root-check stub for unprivileged fixture execution.
         result = subprocess.run(['bash', '-c', 'source "$1"; shift; require_root() { :; }; '+('acquire_stack_lock() { :; }; ' if os.geteuid()!=0 else '')+'main "$@"',
                                  'fixture', str(self.script), *map(str, args)],
-                                env={**self.env, **env}, text=True, stdout=subprocess.PIPE,
+                                cwd=cwd, env={**self.env, **env}, text=True, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT if merge_output else subprocess.PIPE)
         self.assertNotIn('fixture-secret-not-for-output', result.stdout + (result.stderr or ''))
         return result

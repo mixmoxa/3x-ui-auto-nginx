@@ -202,6 +202,7 @@ elif [[ "$*" == *'-s install'* ]]; then
     [[ "${FAIL:-}" != service ]] || exit 1
     mkdir -p "$ROOT/etc/systemd/system"
     printf 'ExecStart=%s/opt/AdGuardHome/AdGuardHome -c %s/opt/AdGuardHome/AdGuardHome.yaml -w %s/opt/AdGuardHome -s run --no-check-update\\n' "$ROOT" "$ROOT" "$ROOT" > "$ROOT/etc/systemd/system/AdGuardHome.service"
+    printf 'WorkingDirectory=%s\\n' "$(pwd -P)" >> "$ROOT/etc/systemd/system/AdGuardHome.service"
     touch "$ROOT/active"
 else exit 1; fi
 '''
@@ -269,8 +270,12 @@ class AdGuardInstaller(unittest.TestCase):
         self.assertNotIn('AdGuardHome', function('setup_certificate_renewal'))
 
     def test_success_config_service_routes_and_password(self):
-        r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'), 'install_adguard; echo "path=$AGH_PATH"')
+        with tempfile.TemporaryDirectory(dir=self.root) as launch:
+            r = self.run_shell(('cleanup_adguard','adguard_stage','install_adguard'),
+                               'cd "$LAUNCH"; install_adguard; [[ $PWD == "$LAUNCH" ]]', LAUNCH=launch)
         self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+        unit = (self.root/'etc/systemd/system/AdGuardHome.service').read_text()
+        self.assertIn(f'WorkingDirectory={self.root}/opt/AdGuardHome', unit.splitlines())
         config = (self.root/'opt/AdGuardHome/AdGuardHome.yaml').read_text()
         self.assertIn('schema_version: 34',config)
         self.assertIn('insecure_enabled: true',config)
@@ -471,7 +476,7 @@ install_adguard''')
         unit = self.root/'etc/systemd/system/AdGuardHome.service'
         override = unit.parent/(unit.name+'.d')/'local.conf'
         override.parent.mkdir()
-        original = unit.read_text().partition('=')[2].strip()
+        original = unit.read_text().splitlines()[0].partition('=')[2].strip()
         for whitespace in ('', ' ', '\t'):
             with self.subTest(whitespace=whitespace):
                 key = whitespace+'ExecStart'+whitespace+'='+whitespace

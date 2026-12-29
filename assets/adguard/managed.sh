@@ -240,7 +240,8 @@ agh_install_service() {
     local -a update_flags=()
     agh_config || return 1
     [[ "$AGH_UPDATES_ENABLED" == yes ]] || update_flags+=(--no-check-update)
-    "$AGH_DIR/AdGuardHome" -c "$AGH_DIR/AdGuardHome.yaml" -w "$AGH_DIR" "${update_flags[@]}" -s install &&
+    # The upstream installer records its cwd as the unit's WorkingDirectory.
+    (cd "$AGH_DIR" && "$AGH_DIR/AdGuardHome" -c "$AGH_DIR/AdGuardHome.yaml" -w "$AGH_DIR" "${update_flags[@]}" -s install) &&
         systemctl daemon-reload && agh_unit && systemctl enable --now AdGuardHome &&
         systemctl is-active --quiet AdGuardHome || return 1
     # systemd start may return before the application has bound its sockets.

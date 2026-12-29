@@ -179,7 +179,7 @@ finish_backup_pauses() {
     # attempt from the EXIT handler of this same Backup.
     BACKUP_TRACKING=0
     if [[ -e $pending ]] || (( RESUME_XUI || RESUME_AGH || RESUME_CERTBOT_TIMER )); then
-        finish_pending_restore "$pending" || { warn_restore_blocked "$pending"; return 1; }
+        finish_pending_restore "$pending" || { warn_restore_blocked "$pending" Backup; return 1; }
     fi
 }
 
@@ -657,6 +657,23 @@ save_backup_services() {
         [[ "$service" != AdGuardHome || "$ADGUARD_HOME" == true ]] || continue
         state=$(systemctl is-active "$service") || :
         case "$state" in active|inactive|failed) ;; *) die "Unknown initial $service state." ;; esac
+        # Only ENOENT for a single mandatory absolute path proves a restart
+        # would fail. systemd reports optional directories with a leading '!'.
+        if [[ $service == AdGuardHome && $state == active ]] &&
+            systemctl show -p WorkingDirectory --value AdGuardHome 2>/dev/null | python3 -c '
+import os, sys
+lines = sys.stdin.buffer.read().splitlines()
+if len(lines) == 1 and lines[0].startswith(b"/"):
+    try:
+        os.stat(lines[0])
+    except FileNotFoundError:
+        sys.exit(0)
+    except (OSError, ValueError):
+        pass
+sys.exit(1)
+'; then
+            die 'Рабочий каталог AdGuard Home отсутствует. Нельзя безопасно создать Backup. Службы не остановлены. / AdGuard Home working directory is missing. Cannot safely create a Backup. Services were left running.'
+        fi
         if systemctl is-enabled --quiet "$service"; then enabled=true;
         else
             status=$?
@@ -868,7 +885,7 @@ cmd_backup() {
             # write after returning x-ui still needs the normal EXIT cleanup.
             if (( RESUME_XUI )); then
                 BACKUP_TRACKING=0
-                warn_restore_blocked "$BACKUP_STORE/.restore-pending"
+                warn_restore_blocked "$BACKUP_STORE/.restore-pending" Backup
             fi
             return 1
         }
@@ -3186,7 +3203,11 @@ finish_pending_restore() {
 }
 
 warn_restore_blocked() {
-    warn "Automatic rollback could not be verified. Changes are blocked. Keep $1 and the snapshot under $BACKUP_STORE."
+    if [[ ${2:-Restore} == Backup ]]; then
+        warn 'Возврат служб после Backup не завершён. Изменения заблокированы. Сохраните журнал. / Service recovery after Backup is incomplete. Changes are blocked. Keep the journal.'
+    else
+        warn "Не удалось подтвердить откат Restore. Сохраните журнал и снимок отката. / Automatic rollback could not be verified. Changes are blocked. Keep $1 and the snapshot under $BACKUP_STORE."
+    fi
     warn 'Diagnose the reported failure from SSH, correct it, then retry recovery with the current x-ui-backup recover-restore.'
 }
 
@@ -3200,7 +3221,7 @@ recover_pending_restore() {
         fi
         warn "Interrupted $operation recovery completed and verified. Run the requested command again."
     else
-        warn_restore_blocked "$1"
+        warn_restore_blocked "$1" "$operation"
     fi
     # Stop the original operation even when recovery succeeded.
     return 1
@@ -3428,6 +3449,8 @@ cmd_restore() {
             . /usr/local/lib/3x-ui-pro/managed-adguard.sh || exit 1
             agh_config && [[ "$AGH_ARCH" == "$ARCH" ]] || die 'Cannot validate restored AdGuard Home state.'
             if [[ "${RESTORED_ACTIVE[AdGuardHome]}" == active ]]; then
+                # Older archived helpers install from the caller's cwd.
+                cd "$AGH_DIR" || die 'Cannot enter the restored AdGuard Home directory.'
                 agh_install_service || die 'Cannot recreate/start restored AdGuard Home service.'
             else
                 prepare_stopped_adguard_service || die 'Cannot recreate stopped AdGuard Home service.'

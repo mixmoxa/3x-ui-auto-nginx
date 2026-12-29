@@ -1332,12 +1332,20 @@ class Operation:
         self.stage = 'creating full Backup v3'
         try:
             result = json.loads(self.run('bash', self.backup, 'backup', '--json', timeout=1800, inherit_lock=True))
-        except BaseException:
+        except BaseException as error:
             try:
                 self.healthy(context)
                 require(self.service_states(context) == services, 'Original service states changed during Backup.')
             except BaseException:
                 raise Refusal('ROLLBACK_UNVERIFIED: full Backup failed and original service health could not be verified; retain /var/backups/x-ui recovery materials.') from None
+            # Only recognize the Backup preflight refusal. Keep command output private.
+            if (isinstance(error, subprocess.CalledProcessError) and error.returncode == 1 and
+                    (error.stderr or b'').endswith(
+                        b' / AdGuard Home working directory is missing. Cannot safely create a Backup. Services were left running.\n')):
+                raise Refusal('Отсутствует рабочий каталог AdGuard Home. Резервная копия не создана. '
+                              'Службы не останавливались. Домены не изменены.' if os.environ.get('UI_LANG') == 'ru' else
+                              'AdGuard Home working directory is missing. No backup was created. '
+                              'Services were not stopped. Domains were not changed.') from None
             raise
         require(result.get('status') == 'success' and isinstance(result.get('archive'), str), 'Full Backup v3 did not return verified success.')
         archive = Path(result['archive'])

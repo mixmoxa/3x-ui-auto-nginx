@@ -24,7 +24,7 @@ import uuid
 import ssl
 
 from diagnostics import (
-    BACKUP_FAILURES, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns, wait_awg_client,
+    backup_failure_labels, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns, wait_awg_client,
 )
 
 ROOT = Path('/root/pilot')
@@ -1494,7 +1494,14 @@ def reinstall_files(root):
 def prepare_reinstall():
     # native_agh_update just exercised the restored stack with real consumers.
     previous=reinstall_identity()
-    assert adguard_state()['rewrites']
+    agh=adguard_state()
+    assert agh['rewrites']
+    def service_state():
+        return {unit:run('systemctl','show','-p','ActiveState','-p','UnitFileState',unit)
+                for unit in ('x-ui','AdGuardHome','certbot.timer','nginx','mtr-backend')}
+    services=service_state()
+    invocation=run('systemctl','show','-p','InvocationID','--value','AdGuardHome').strip()
+    assert invocation
     web=Path('/var/www/html')
     selection=Path('/etc/x-ui/cover-sites.json')
     data=json.loads(selection.read_text())
@@ -1506,12 +1513,11 @@ def prepare_reinstall():
     run('ufw','allow','from','192.0.2.43','to','any','port','65432','proto','tcp','comment','pilot-operator')
     rule,=[line for line in run('ufw','show','added').splitlines() if 'pilot-operator' in line]
     result=subprocess.run(['bash','/usr/local/bin/x-ui-backup','backup','--json'],
-                          capture_output=True,timeout=150)
+                          cwd='/',capture_output=True,timeout=150)
     if result.returncode:
         error=result.stderr.decode(errors='replace')
-        for label, pattern in BACKUP_FAILURES.items():
-            if re.search(pattern,error):
-                print('CI Backup failure: '+label,flush=True)
+        for label in backup_failure_labels(error):
+            print('CI Backup failure: '+label,flush=True)
         for unit in ('x-ui','AdGuardHome'):
             if run('systemctl','show',unit,'-p','Result','--value').strip()=='start-limit-hit':
                 print('CI Backup failure: '+unit+'-start-limit',flush=True)
@@ -1520,11 +1526,17 @@ def prepare_reinstall():
     assert archive.parent==Path('/var/backups/x-ui') and stat.S_IMODE(archive.stat().st_mode)==0o600
     meta=json.loads(run('bash','/usr/local/bin/x-ui-backup','inspect',str(archive)))
     assert meta['format_version']==3 and meta['adguard_home'] is True
+    assert archive.stat().st_uid==0 and not (archive.parent/'.restore-pending').exists()
+    assert not list(archive.parent.glob('*.partial'))
+    assert service_state()==services and reinstall_identity()==previous
+    assert run('systemctl','show','-p','InvocationID','--value','AdGuardHome').strip()!=invocation
+    assert adguard_state()==agh
     previous.update(archive=str(archive),digest=hashlib.sha256(archive.read_bytes()).hexdigest(),
                     sites=reinstall_files(web),selection=hashlib.sha256(selection.read_bytes()).hexdigest(),
                     saved=[p.name for p in web.parent.glob('.xui-cover-saved-*')],rule=rule)
     (ROOT/'pre-reinstall.private.json').write_text(json.dumps(previous))
-    return dict(live_stack=True,legacy_sites=True,backup_v3=True,operator_rule=True)
+    return dict(live_stack=True,legacy_sites=True,backup_v3=True,operator_rule=True,
+                agh_api_after_restore_directory_removal_and_backup=True)
 
 
 def verify_reinstall():
@@ -1590,11 +1602,12 @@ def restore_before_domains(awg_restore='before-domains'):
     env={**os.environ,**json.loads((ROOT/'environment.json').read_text())}
     log=ROOT/'restore-before-domains.private.log'
     run('sysctl', '-q', '-w', 'net.netfilter.nf_conntrack_max=7680')
+    launch=Path(tempfile.mkdtemp(prefix='restore-launch-',dir=ROOT))
     started = int(time.time())
     with log.open('wb',buffering=0) as output:
         result=subprocess.run(['bash','-c','source "$1"; backup_action restore','fixture',str(ROOT/'x-ui-latest.sh')],
                               input=(str(archive)+'\nn\nn\nYES\n').encode(),stdout=output,stderr=subprocess.STDOUT,
-                              env=env,timeout=480)
+                              cwd=launch,env=env,timeout=480)
         os.fsync(output.fileno())
     if result.returncode:
         print('CI Pre-Change Domains Restore failed', flush=True)
@@ -1608,6 +1621,9 @@ def restore_before_domains(awg_restore='before-domains'):
                 print(f'CI Restore service event: {event} {milliseconds}', flush=True)
     assert result.returncode==0,'Pre-Change Domains Restore failed; private log retained'
     assert 'Restore: SUCCESS' in log.read_text() and 'Overall: SUCCESS' in log.read_text()
+    launch.rmdir()
+    assert run('systemctl','show','-p','WorkingDirectory','--value','AdGuardHome').strip()=='/opt/AdGuardHome'
+    assert not (archive.parent/'.restore-pending').exists()
     assert int(run('sysctl', '-n', 'net.netfilter.nf_conntrack_max')) >= 131072
     actual,restored_triggers=database('/etc/x-ui/x-ui.db')
     assert restored_triggers==triggers
