@@ -17,7 +17,7 @@ hide:
 The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your connections and share a subscription link with each user.
 
 [Install](start.md){ .md-button .md-button--primary }
-[Update](guides/update.md){ .md-button }
+[Maintenance](guides/update.md){ .md-button }
 [Guides](guides/index.md){ .md-button }
 
 <p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough.</p>
@@ -31,9 +31,9 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
     <strong>Community and useful links</strong>
   </div>
   <div class="landing-hub-items" markdown="span">
-    <a class="landing-hub-card landing-hub-card--premium" href="premium/">
+    <a class="landing-hub-card landing-hub-card--premium" href="premium/index.md#demo">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Move clients to Premium and keep subscription links with the same panel domain.</small><small>Compare and try the demo →</small></span>
+      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Proxies, Telegram, and private DNS in one menu. Manage access, update apps, and back everything up together.</small><small>Try the interactive demo →</small></span>
     </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
@@ -89,11 +89,11 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
 
     [Set up a Telegram web proxy](guides/telegram-web-proxy.md)
 
--   :material-update:{ .lg .middle } **Update without reinstalling**
+-   :material-update:{ .lg .middle } **Server maintenance**
 
-    Update the project directly on a running VPS while keeping clients, subscriptions and your settings. Available for compatible installations from v3.0.0 onward.
+    Change domains and create backups without reinstalling. Update the 3x-ui panel and Xray core separately.
 
-    [How to update](#project-update)
+    [How updates work](#project-update)
 
 </div>
 
@@ -124,13 +124,13 @@ Both projects are free. [Compare their features and choose the right one for you
 <section class="vpm-feature" id="premium-manager">
   <div>
     <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
-    <h2>Move to Premium with your clients</h2>
-    <p>Use your AUTO NGINX backup when installing 3X-UI in VPM. Keep the panel domain and point it to the new VPS. Users just refresh their subscriptions.</p>
-    <p>Run XRAY on the exit server without a second panel. Update components separately and back up all your VPM apps together.</p>
-    <a href="premium/" class="vpm-action">Explore Premium →</a>
+    <h2>One manager for proxies, Telegram, and DNS</h2>
+    <p>Choose the 3X-UI web panel or manage XRAY in the terminal. Share personal links, switch the exit server for every device, and update apps from one menu.</p>
+    <p>Already using AUTO NGINX? Bring your clients over from a backup. Keep the panel domain and point it to the new VPS. Users just refresh their subscriptions.</p>
+    <a href="premium/index.md#demo" class="vpm-action">Try the VPM demo →</a>
     <a href="premium/guide/transfer.md" class="vpm-move">Transfer guide →</a>
     <a class="vpm-test-mini" href="https://t.me/VPManagerApp">
-      <span><strong>Check a new VPS for connection blocks</strong><small>Test your proxy connection for free before installation.</small></span>
+      <span><strong>Test a new VPS</strong><small>Check your proxy connection for free before installing VPM.</small></span>
       <b>Test VPS ↗</b>
     </a>
   </div>
@@ -141,8 +141,8 @@ Both projects are free. [Compare their features and choose the right one for you
       <p>Change exit servers for everyone without changing individual device settings.</p>
     </details>
     <details name="vpm-tour" open>
-      <summary>Apps</summary>
-      <p>Choose 3X-UI or XRAY. Telegram Proxy and AdGuard Home can also run on their own.</p>
+      <summary>XRAY clients</summary>
+      <p>Find a client by name and choose REALITY, XHTTP, or both. If a link leaks, replace just that client's keys. <a href="premium/index.md#xray">Explore client cards →</a></p>
     </details>
     <details name="vpm-tour">
       <summary>Telegram Proxy</summary>
@@ -150,7 +150,7 @@ Both projects are free. [Compare their features and choose the right one for you
     </details>
     <details name="vpm-tour">
       <summary>Update center</summary>
-      <p>Refresh components, Nginx rules, and even websites without reinstalling. Apps stay up when VPM itself updates.</p>
+      <p>Update apps, Nginx rules, and websites without reinstalling. Updating VPM itself keeps your apps running.</p>
     </details>
     <details name="vpm-tour">
       <summary>Backup</summary>
@@ -220,15 +220,15 @@ For [a move to Premium](premium/guide/transfer.md), select the archive during 3X
 [Transfer clients and subscriptions](guides/backup.md#import-clients){ .md-button }
 [Migrate from 2.x to a new version](guides/update.md#client-reinstall){ .md-button }
 
-## Update the project without reinstalling {#project-update}
+## Maintaining a running VPS {#project-update}
 
-Compatible installations starting with version 3.0.0 can receive new project features directly on an already configured VPS. Download the latest manager and choose **7. Update**. It checks compatibility, creates a backup before making changes and updates the managed configuration and outdated components to verified versions. A verified panel version and an equal or newer Xray core are retained along with clients, subscriptions, keys and user settings.
+If your server is running smoothly, you can keep it as is. In AUTO NGINX 3.4.0, **[7] VPS PREMIUM MANAGER** helps you prepare a client transfer to Premium. [Version 3.3.0](guides/update.md#why-no-update) was the last release with a built-in project update.
 
-You do not need to repeat the installation or manually rebuild your cascade and routing rules. If your installation is still on 2.x, moving to v3.0.0 requires a fresh installation with client transfer.
+Before updating the panel or core, [create a backup](guides/backup.md#create-backup) and download it to your computer. Use the 3x-ui updater or choose an Xray version in the panel. Then sign in and test a device connection.
 
-**Do not run an old saved copy of the manager to update the project, and do not choose Installation on a working server.**
+**AUTO NGINX maintenance is free.** You can change domains, back up, and restore your server without a subscription.
 
-[How to update](guides/update.md){ .md-button }
+[Maintenance and migration](guides/update.md){ .md-button }
 
 ## Change domains without reinstalling the server {#domain-change}
 
@@ -292,7 +292,7 @@ If Telegram is not directly reachable from a Russian VPS, you can route Telemt t
 </div>
 
 !!! warning "Installation is not an update"
-    On an existing VPS, **Installation** replaces managed data after confirmation. To update a compatible installation, use [7. Update](guides/update.md#why-no-update). Changing domains, performing a full Restore and transferring clients also have dedicated menu options. **Save a backup outside the VPS before making any changes.**
+    On an existing VPS, confirming **1. Installation** replaces managed data. [Download a backup](guides/backup.md#download-backup) before making changes. Follow the instructions for [maintenance](guides/update.md) or [client transfer](guides/backup.md#import-clients).
 
 [Open the step-by-step installation guide](start.md){ .md-button .md-button--primary }
 [All guides](guides/index.md){ .md-button }

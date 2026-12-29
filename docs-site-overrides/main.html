@@ -12,7 +12,7 @@ customElements.define('vpm-init', class extends HTMLElement {
 
 // Zensical can replace the article without reloading the page.
 function openVpmQuestion() {
-  const question = document.querySelector('.vpm-question:target')
+  const question = document.querySelector('.vpm-question:target, details#test:target')
   if (!question) return
   question.open = true
   question.scrollIntoView()
@@ -21,7 +21,9 @@ function openVpmQuestion() {
 window.addEventListener('hashchange', openVpmQuestion)
 customElements.define('vpm-faq', class extends HTMLElement {
   connectedCallback() {
-    requestAnimationFrame(openVpmQuestion)
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', openVpmQuestion, {once:true})
+    } else requestAnimationFrame(openVpmQuestion)
   }
 })
 
@@ -38,7 +40,11 @@ function setupPremium(root) {
   dialog.querySelector('button').onclick = () => dialog.close()
   root.querySelectorAll('.gallery button').forEach(button => {
     button.onclick = () => {
-      dialog.querySelector('img').src = button.querySelector('img').src
+      const sample = button.querySelector('img')
+      const image = dialog.querySelector('img')
+      image.src = sample.src
+      image.alt = sample.alt
+      dialog.setAttribute('aria-label', sample.alt)
       dialog.showModal()
     }
   })
@@ -121,11 +127,9 @@ function setupPremium(root) {
       visual.append(flow)
       route(true)
     } else if (i === 1) {
-      visual.innerHTML = '<div class="term"><div class="bar">vpm · XRAY</div><div class="screen" style="min-height:0">'
-        + '<strong>' + t('Клиенты XRAY','XRAY clients') + '</strong><hr>Default · REALITY Vision + XHTTP<hr>'
-        + t('Ссылки и QR-коды<br>Подписки<br>Добавить клиента','Links and QR codes<br>Subscriptions<br>Add client')
-        + '<br><br>› <span class="cursor"></span></div></div>'
-        + '<div class="caption">' + t('Пример управления клиентами','Sample client menu') + '</div>'
+      visual.innerHTML = '<div class="term"><div class="bar">vpm · XRAY</div>'
+        + '<div class="screen" id="xrayClients"></div></div>'
+        + '<div class="caption">' + t('Выбери клиента, чтобы открыть его карточку','Select a client to open their card') + '</div>'
     } else {
       const stats = i === 0
         ? [[t('Клиенты','Clients'),12],[t('Онлайн','Online'),8],[t('Трафик','Traffic'),'42 GB']]
@@ -142,7 +146,8 @@ function setupPremium(root) {
       }
     }
   })
-  displayApp(0)
+  displayApp(location.hash === '#xray' ? 1 : 0)
+  find('[data-xray]').onclick = () => displayApp(1)
 
   const selected = [true, false, true, true]
   let both = false
@@ -193,7 +198,7 @@ function setupPremium(root) {
   const modal = byId('demoModal')
   const expand = byId('expandDemo')
   const servers = byId('servers')
-  const version = 'v2.8'
+  const version = 'v2.9'
   const sample = (id, key) => ({
     id, key, enabled:true, connected:false, used:0, traffic:0, quota:0, ips:0
   })
@@ -204,10 +209,16 @@ function setupPremium(root) {
       Object.assign(clients[0], {connected:true, traffic:512})
       clients.push({...sample(1, 2), connected:true, traffic:256, used:1, quota:2, ips:2})
     }
-    return {apps, clients, nextKey:3, nginx:!!i, sites:apps.slice(0, 3)}
+    const xray = {query:'', page:0, links:false, next:4, clients:[
+      {name:'Default', mode:0, enabled:true, key:1},
+      {name:'Anna', mode:1, enabled:true, key:2},
+      {name:'Max', mode:2, enabled:false, key:3}
+    ]}
+    if (!apps[1]) { xray.clients.length = 1; xray.next = 2 }
+    return {apps, clients, xray, client:true, nextKey:3, nginx:!!i, sites:apps.slice(0, 3)}
   }
   const profiles = [0, 1, 2, 3].map(fresh)
-  let profile = 1
+  let profile = 2
   let en = english
   const tr = (ru, us) => en ? us : ru
   const actions = new Map()
@@ -222,6 +233,41 @@ function setupPremium(root) {
   const allowance = (c, label) => c.quota
     ? c.used + label(' из ',' of ') + volume(c.quota, label) : label('Без лимита','Unlimited')
   const traffic = n => n + tr(' МиБ',' MiB')
+
+  // Names and search terms are the only visitor-supplied labels in the terminal.
+  function escaped(value) {
+    const span = document.createElement('span')
+    span.textContent = value
+    return span.innerHTML
+  }
+
+  const types = ['REALITY + XHTTP', 'REALITY', 'XHTTP']
+  function previewXray() {
+    const preview = byId('xrayClients')
+    const x = profiles[2].xray
+    preview.innerHTML = '<strong>' + t('Клиенты XRAY', 'XRAY clients') + '</strong><hr>'
+    for (const who of x.clients.slice(0, 4)) {
+      const status = who.enabled ? types[who.mode] : t('Отключён','Disabled')
+      const row = button(preview, '<span class="line"><span></span><span class="gold">' + status + ' ↗</span></span>', () => {
+        profile = 2
+        x.links = false
+        x.query = ''
+        x.page = 0
+        render(2, false, 'card', who)
+        openDemo()
+      })
+      row.firstChild.firstChild.textContent = who.name
+    }
+    button(preview, t('Все клиенты','All clients') + ' · ' + x.clients.length + ' ↗', openXray).className = 'detail'
+  }
+
+  function openXray() {
+    profile = 2
+    Object.assign(profiles[2].xray, {links:false, query:'', page:0})
+    render(2, false, 'clients')
+    if (!modal.open) openDemo()
+    else screen.focus({preventScroll:true})
+  }
 
   // The feature card and the standalone Telegram tab share the same sample VPS.
   function previewClients() {
@@ -276,6 +322,255 @@ function setupPremium(root) {
         byId(id).scrollIntoView({block:'center'})
       }).className = 'detail'
     }
+    function xray() {
+      const x = state.xray
+      const c = client
+      const go = (next, who = c, value) => render(2, true, next, who, value)
+      const home = () => render(2)
+      const list = () => go(x.links ? 'links' : 'clients', null)
+      const card = () => go('card')
+      const manage = tr('Управление клиентами', 'Client management')
+      const links = tr('Подключения и подписки', 'Connections and subscriptions')
+      const individual = tr('Отдельные подключения', 'Individual connections')
+      const active = x.clients.filter(who => who.enabled).length
+      const status = who => who.enabled ? tr('Включён','Enabled') : tr('Отключён','Disabled')
+      const tone = who => who.enabled ? 'ok' : 'dim'
+      const restart = tr('При перезапуске Xray связь у всех клиентов может ненадолго прерваться.',
+        'On a VPS, client changes restart Xray and may briefly interrupt connections.')
+      const openList = linksOnly => {
+        x.links = linksOnly
+        x.query = ''
+        x.page = 0
+        if (linksOnly && x.clients.length === 1) go('sub', x.clients[0])
+        else list()
+      }
+      const identify = () => {
+        note('<strong>' + escaped(c.name) + '</strong>', status(c), tone(c))
+        note(tr('Подключения','Connections'), types[c.mode])
+      }
+      const feedback = message => note(message, '✓', 'ok')
+      const perPage = 4
+      let n = 0
+      const item = (label, run, value, color) => option(++n, label, run, value, color)
+      if (!view) {
+        note(types[0], x.stopped ? tr('Остановлен','Stopped') : running, x.stopped ? 'gold' : 'ok')
+        note(tr('Доступ включён','Access enabled'), active + ' / ' + x.clients.length)
+        rule()
+        item(links, () => openList(true))
+        item(manage, () => openList(false))
+        item(x.stopped ? tr('Запустить','Start') : tr('Остановить','Stop'), () => go('service'))
+        if (!x.stopped) item(tr('Перезапустить','Restart'), () => go('restart'))
+        item(tr('Обновить XRAY и геоданные','Update XRAY and geodata'),
+          () => x.stopped ? go('stopped') : render(5, true, 'xray', null, {index:1}),
+          state.sites[1] ? tr('Сайты','Sites') : current, state.sites[1] ? 'gold' : 'ok')
+        rule()
+        if (detail) feedback(detail)
+        else note(tr('Открой [2] и выбери клиента или создай нового.', 'Open [2] to select a client or add one.'))
+        more('tabs', 1)
+        return
+      }
+
+      goBack = home
+      if (view === 'service' || view === 'restart' || view === 'stopped') {
+        if (view === 'stopped') note(tr('Сначала запусти XRAY.', 'Start XRAY first.'))
+        else if (!x.stopped) note(view === 'restart' ? tr('Соединения ненадолго прервутся.', 'Connections will briefly pause.') :
+          tr('Подключения и подписки станут недоступны до запуска.', 'Connections and subscriptions will be unavailable until you start XRAY.'))
+        item(tr('Подтвердить в демо','Confirm in demo'), () => {
+          if (view !== 'restart') x.stopped = !x.stopped
+          go('', null, view === 'restart' ? tr('XRAY перезапущен','XRAY restarted') :
+            x.stopped ? tr('XRAY остановлен','XRAY stopped') : tr('XRAY запущен','XRAY started'))
+        })
+      } else if (view === 'clients' || view === 'links') {
+        const matches = x.clients.filter(who => who.name.toLowerCase().includes(x.query.toLowerCase()))
+        const pages = Math.max(1, Math.ceil(matches.length / perPage))
+        x.page = Math.min(x.page, pages - 1)
+        note(x.links ? links : manage)
+        note(tr('Всего ','Total ') + x.clients.length, tr('Вкл. ','On ') + active + tr(' · Выкл. ',' · Off ') + (x.clients.length - active))
+        if (x.stopped) note(tr('Только просмотр. Для изменений запусти XRAY.', 'View only. Start XRAY to make changes.'))
+        if (detail) feedback(detail)
+        if (!x.links && !x.stopped) item(tr('Добавить клиента','Add client'), () => go('add'))
+        if (x.clients.length) item(x.query ? tr('Изменить поиск','Change search') : tr('Поиск по имени','Search by name'), () => go('search'))
+        if (x.query) item(tr('Все клиенты','All clients'), () => openList(x.links))
+        rule()
+        if (x.query) note(tr('Найдено: ','Found: ') + matches.length, escaped(x.query), 'gold')
+        if (!matches.length) note(x.query ? tr('Совпадений нет.', 'No matches.') : tr('Клиентов пока нет.', 'No clients yet.'))
+        for (const who of matches.slice(x.page * perPage, (x.page + 1) * perPage)) {
+          item(escaped(who.name), () => go(x.links ? 'sub' : 'card', who), status(who), tone(who))
+        }
+        if (pages > 1) {
+          note(tr('Страница ','Page ') + (x.page + 1) + ' / ' + pages)
+          if (x.page) option('p', tr('Предыдущая','Previous'), () => { x.page--; list() })
+          if (x.page < pages - 1) option('n', tr('Следующая','Next'), () => { x.page++; list() })
+        }
+      } else if (view === 'search' || view === 'rename' || view === 'add') {
+        const search = view === 'search'
+        const rename = view === 'rename'
+        goBack = rename ? card : list
+        const label = search ? tr('Поиск по имени','Search by name') : rename ?
+          tr('Переименовать','Rename') : tr('Новый клиент','New client')
+        note(label)
+        const input = document.createElement('input')
+        input.type = 'text'
+        input.autocomplete = 'off'
+        input.maxLength = 32
+        input.setAttribute('aria-label', label)
+        input.value = search ? x.query : rename ? c.name : ''
+        input.placeholder = search ? tr('Часть имени','Part of a name') : tr('Например, Телефон','For example, Phone')
+        screen.append(input)
+        const error = document.createElement('span')
+        error.className = 'gold'
+        screen.append(error)
+        if (!search) note(restart)
+        const submit = () => {
+          const name = input.value.trim()
+          if (search) {
+            x.query = name
+            x.page = 0
+            return list()
+          }
+          if (!name || name === '0') {
+            error.textContent = tr('Введи имя клиента.', 'Enter a client name.')
+          } else if (x.clients.some(who => who !== c && who.name.toLowerCase() === name.toLowerCase())) {
+            error.textContent = tr('Имя уже занято.', 'Name already in use.')
+          } else if (rename) {
+            c.name = name
+            go('card', c, tr('Имя изменено. Ссылки работают.', 'Renamed. Links still work.'))
+          } else go('types', {name, enabled:true, mode:0}, 'new')
+        }
+        input.onkeydown = event => {
+          event.stopPropagation()
+          if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit() }
+        }
+        item(search ? tr('Найти','Search') : rename ? tr('Сохранить','Save') : tr('Выбрать подключения','Choose connections'), submit)
+        back = tr('Отмена','Cancel')
+      } else if (view === 'card') {
+        goBack = list
+        identify()
+        if (detail) feedback(detail)
+        rule()
+        if (c.enabled) {
+          item(tr('Подписка и QR-код','Subscription and QR code'), () => go('sub'))
+          item(individual, () => go('single'))
+        }
+        if (x.stopped) note(tr('Только просмотр. XRAY остановлен.', 'View only. XRAY is stopped.'))
+        else {
+          item(tr('Переименовать','Rename'), () => go('rename'))
+          item(tr('Изменить подключения','Change connections'), () => go('types'))
+          item(tr('Перевыпустить ключи','Reissue keys'), () => go('reissue'))
+          item(c.enabled ? tr('Отключить клиента','Disable client') : tr('Включить клиента','Enable client'), () => go('toggle'))
+          item(tr('Удалить клиента','Delete client'), () => go('delete'))
+        }
+      } else if (view === 'types') {
+        const adding = detail === 'new'
+        goBack = adding ? list : card
+        note(tr('Доступные подключения', 'Allowed connections'), escaped(c.name), 'gold')
+        if (!adding) note(tr('Сейчас','Current'), types[c.mode])
+        const choose = mode => {
+          if (adding) {
+            c.mode = mode
+            c.key = x.next++
+            x.clients.push(c)
+            x.query = ''
+            x.page = Math.floor((x.clients.length - 1) / perPage)
+            go('sub', c, tr('Клиент добавлен','Client added'))
+          } else if (mode === c.mode) card()
+          else go('change', c, mode)
+        }
+        types.forEach((type, i) => item(type, () => choose(i)))
+        actions.set('Enter', () => choose(c.mode))
+        back = tr('Отмена','Cancel')
+      } else if (view === 'sub' || view === 'single' || view === 'format' || view === 'qr') {
+        const sub = () => go('sub')
+        const fromList = x.links ? (x.clients.length === 1 ? home : list) : card
+        goBack = fromList
+        identify()
+        if (!c.enabled) { note(tr('Сначала включи клиента.', 'Enable this client first.')); return }
+        if (x.stopped) note(tr('Ссылки заработают после запуска XRAY.', 'Start XRAY to use these links.'))
+        rule()
+        if (view === 'single') {
+          goBack = detail === 'sub' ? sub : card
+          note(individual)
+          const show = label => item(label, () => go('format', c, {label, parent:() => go('single', c, detail)}))
+          if (c.mode !== 2) show('VLESS REALITY Vision')
+          if (c.mode !== 1) show('VLESS XHTTP TLS H2')
+        } else if (view === 'qr') {
+          goBack = detail.parent
+          note(detail.label)
+          // Static QR contains only the text "VPM DEMO".
+          const rows = [
+            '111111100010101111111','100000100000101000001','101110101010001011101',
+            '101110100000101011101','101110100101101011101','100000100111001000001',
+            '111111101010101111111','000000001010000000000','111011111010111000100',
+            '010000011001010101110','001000110111011100110','110011011101110111010',
+            '010100100011011100100','000000001010001100000','111111101100100010111',
+            '100000101000001101110','101110101100101011111','101110100011010010010',
+            '101110101101011001101','100000101011110010111','111111101001011101101'
+          ]
+          const qr = document.createElement('canvas')
+          qr.width = qr.height = 174
+          qr.setAttribute('aria-label', 'VPM DEMO')
+          const ctx = qr.getContext('2d')
+          ctx.fillStyle = 'white'
+          ctx.fillRect(0, 0, qr.width, qr.height)
+          ctx.fillStyle = 'black'
+          rows.forEach((row, y) => [...row].forEach((bit, x) => {
+            if (bit === '1') ctx.fillRect(24 + x*6, 24 + y*6, 6, 6)
+          }))
+          screen.append(qr)
+          note(tr('В коде только текст «VPM DEMO».', 'This code contains only the text "VPM DEMO".'))
+        } else {
+          const main = view === 'sub'
+          const label = main ? tr('Основная подписка (RAW)','Main subscription (RAW)') : detail.label
+          if (main && detail) feedback(detail)
+          if (!main) goBack = detail.parent
+          note(label, 'DEMO-' + c.key, 'gold')
+          const filename = main ? 'raw.txt' : label === 'Clash' ? 'clash.yaml' : label === 'Xray JSON' ? 'xray.json' : ''
+          note(filename ? 'https://xhttp.example.com/demo-' + c.key + '/' + filename : 'vless://demo-' + c.key + '@' + (label.includes('XHTTP') ? 'xhttp' : 'reality') + '.example.com')
+          note(tr('Пример для демо. Подключиться по нему нельзя.', 'Demo only. These details cannot connect you.'))
+          item(tr('Показать QR-код','Show QR code'), () => go('qr', c, {label, parent:main ? sub : () => go('format', c, detail)}))
+          if (main) {
+            for (const label of ['Xray JSON', 'Clash']) item(label, () => go('format', c, {label, parent:sub}))
+            item(individual, () => go('single', c, 'sub'))
+          }
+        }
+      } else {
+        goBack = card
+        back = tr('Отмена без изменений','Cancel without changes')
+        identify()
+        rule()
+        if (view === 'change') {
+          note(tr('Новый набор','New selection'), types[detail], 'gold')
+          note(tr('Снятые подключения перестанут работать. Обнови подписку в приложении.',
+            'Removed connections will stop working. Refresh the subscription in your app.'))
+        } else if (view === 'delete') note(tr('Клиент и его подписки будут удалены.', 'This client and their subscriptions will be deleted.'))
+        else if (view === 'toggle') note(c.enabled ?
+          tr('Доступ и подписки будут отключены.', 'Access and subscriptions will be disabled.') :
+          tr('Клиент получит доступ с текущими ключами.', 'This client will get access with the current keys.'))
+        else note(c.enabled ? tr('Старые ссылки перестанут работать. Импортируй новую подписку.',
+          'Old links will stop working. Import the new subscription.') :
+          tr('Старые ключи утратят силу. Новая подписка появится после включения клиента.',
+            'Old keys will stop working. Enable this client to see the new subscription.'))
+        if (c.mode !== 2 && (view === 'change' ? detail === 2 : view !== 'toggle' || c.enabled))
+          note(tr('Каскад с этим ключом может перестать работать.', 'A cascade using this key may stop working.'), '!', 'gold')
+        note(restart)
+        item(tr('Подтвердить в демо','Confirm in demo'), () => {
+          if (view === 'delete') {
+            x.clients.splice(x.clients.indexOf(c), 1)
+            go('clients', null, tr('Клиент удалён','Client deleted'))
+          } else if (view === 'change') {
+            c.mode = detail
+            go('card', c, tr('Подключения изменены','Connections updated'))
+          } else if (view === 'toggle') {
+            c.enabled = !c.enabled
+            card()
+          } else {
+            c.key = x.next++
+            go(c.enabled ? 'sub' : 'card', c, tr('Ключи перевыпущены','Keys reissued'))
+          }
+        })
+      }
+    }
+
     function telegram() {
       const clients = state.clients
       const c = client
@@ -466,42 +761,65 @@ function setupPremium(root) {
 
     function updates() {
       const nginx = tr('Конфигурация Nginx','Nginx configuration')
-      const sites = tr('Замена сайтов','Replace sites')
-      const available = tr('Доступно','Available')
+      const replacement = i => i === 2 ? tr('Замена сайта','Replace site') : tr('Замена сайтов','Replace sites')
       const done = tr('Обновлено','Updated')
-      const domains = [['panel.example.com','reality.example.com'], ['proxy.example.com'], ['tg.example.com']]
+      const domains = [['panel.example.com','reality.example.com'], ['reality.example.com','xhttp.example.com'], ['tg.example.com']]
       const center = () => render(5)
-      if (!view) {
-        note('VPM ' + version, current, 'ok')
-        note(available, pending, pending ? 'gold' : 'ok')
+      const name = i => i === 'vpm' ? 'VPM ' + version : i === 'nginx' ? nginx : names[i]
+      const available = i => i === 'nginx' ? state.nginx : Boolean(state.sites[i])
+      if (!view || view === 'checked') {
+        note(tr('Доступно','Available'), pending, pending ? 'gold' : 'ok')
         rule()
-        let n = 2
-        names.forEach((name, i) => {
-          if (!apps[i]) return
-          if (state.sites[i]) option(n, name, () => render(5, true, 'review', null, {index:i}), sites, 'gold')
-          else note(name, current, 'ok')
-          n++
-        })
-        if (state.nginx) option(n, nginx, () => render(5, true, 'review', null, {index:3}), change, 'gold')
+        // Number the components, not just the pending updates.
+        let n = 1
+        function component(i) {
+          const update = available(i)
+          const label = i === 'nginx' ? change : replacement(i)
+          option(n++, name(i), () => render(5, true, 'review', null, {index:i}),
+            update ? '↑ ' + label : current, update ? 'gold' : 'ok')
+        }
+        component('vpm')
+        apps.forEach((active, i) => { if (active) component(i) })
+        if (installed.length) component('nginx')
         rule()
-        if (pending) note(tr('Выбери строку, чтобы увидеть изменения до подтверждения.',
-          'Select an update to preview all changes before confirming.'))
-        else {
-          note(tr('Обновлений нет','No updates available'), '✓', 'ok')
-          if (installed.length) option(1, tr('Повторить пример обновления','Replay update demo'), () => {
+        option(n++, tr('Проверить обновления','Check for updates'), () => render(5, true, 'checked'))
+        if (!pending) {
+          note(view === 'checked' ? tr('Проверка завершена. Обновлений нет.', 'Check complete. No updates available.')
+            : tr('Обновлений нет','No updates available'), '✓', 'ok')
+          if (installed.length) option(n, tr('Повторить пример обновления','Replay update demo'), () => {
             state.sites = apps.slice(0, 3)
             state.nginx = true
             center()
           })
+        } else if (view === 'checked') {
+          note(tr('Проверка завершена','Check complete'), '✓', 'ok')
+        } else {
+          note(tr('Выбери компонент, чтобы посмотреть изменения.', 'Select a component to review changes.'))
         }
         more('updates')
         return
       }
       const {index:i, shared} = detail
-      const isNginx = i === 3
+      const isNginx = i === 'nginx'
       const applied = view === 'applied'
-      goBack = view === 'proxy' ? () => render(3) : center
-      note('<strong>' + (isNginx ? nginx : names[i]) + '</strong>', applied ? done : tr('Сводка','Review'), applied ? 'ok' : 'gold')
+      goBack = view === 'proxy' ? () => render(3) : view === 'xray' ? () => render(2) : center
+      const heading = '<strong>' + name(i) + '</strong>'
+      if (!applied && !available(i)) {
+        note(heading, current, 'ok')
+        if (i === 'vpm') note(tr('Установлена последняя версия менеджера. Приложения обновляются отдельно.',
+          'You have the latest version of VPM. You can update apps separately.'))
+        else if (isNginx) note(tr('Все изменения конфигурации уже применены.',
+          'All configuration changes have been applied.'))
+        else if (domains[i]) domains[i].forEach(domain => note(domain, '✓', 'ok'))
+        else note(tr('Установлена последняя доступная версия.', 'The latest available version is installed.'))
+        return
+      }
+      note(heading, applied ? done : tr('Сводка','Review'), applied ? 'ok' : 'gold')
+      if (i === 1 && state.xray.stopped) {
+        note(tr('Для обновления запусти XRAY.', 'Start XRAY before updating.'))
+        option(1, 'XRAY', () => render(2))
+        return
+      }
       if (isNginx) {
         note(tr('Новые правила для сайтов и маршрутов приложений.',
           'New rules for sites and app routes.'))
@@ -509,12 +827,8 @@ function setupPremium(root) {
           'Software versions, site files, and certificates stay the same.'))
       } else {
         note(tr('Версия программы','Software version'), tr('Без изменений','Unchanged'), 'ok')
-        if (!applied && !state.sites[i]) {
-          note(tr('Сайт уже обновлён.','Site already up to date.'))
-          return
-        }
         rule()
-        note(sites, domains[i].length, 'gold')
+        note(replacement(i), domains[i].length, applied ? 'ok' : 'gold')
         domains[i].forEach(domain => note(domain, applied ? '✓' : '', 'ok'))
         if (i === 2 && (applied ? shared : state.nginx)) {
           if (applied) note(tr('Конфигурация Nginx обновлена.','Nginx configuration updated.'), '✓', 'ok')
@@ -539,10 +853,11 @@ function setupPremium(root) {
       }
     }
 
+    if ((profile === 2 && (page === 0 || page === 2)) || !byId('xrayClients').childElementCount) previewXray()
     if (profile === 3 || !byId('clientPreview').childElementCount) previewClients()
     servers.replaceChildren()
     ;[t('Чистый VPS','Clean VPS'), '3X-UI', 'XRAY', 'Telegram'].forEach((label, i) =>
-      button(servers, label, () => { profile = i; render() }, profile === i))
+      button(servers, label, () => { profile = i; render(i === 2 ? 2 : 0) }, profile === i))
     actions.clear()
     screen.lang = en ? 'en' : 'ru'
     screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : version)
@@ -550,9 +865,12 @@ function setupPremium(root) {
     if (!page) {
       note(tr('Обновление менеджера','Manager update'), current, 'ok')
       note('<b>' + tr('Приложения','Applications') + '</b>')
-      names.forEach((name, i) => option(i+1, name, () => render(i+1),
-        apps[i] ? running : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed'),
-        apps[i] ? 'ok' : 'dim'))
+      names.forEach((name, i) => {
+        const stopped = i === 1 && state.xray.stopped
+        const status = stopped ? tr('Остановлен','Stopped') : apps[i] ? running
+          : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed')
+        option(i+1, name, () => render(i+1), status, stopped ? 'gold' : apps[i] ? 'ok' : 'dim')
+      })
       rule()
       note('<b>' + tr('Управление','Management') + '</b>')
       option(5, pending ? '<span class="ok">' + labels[4] + '</span>' : labels[4],
@@ -565,6 +883,8 @@ function setupPremium(root) {
     } else if (page === 10) {
       screen.innerHTML = '<strong>VPS PREMIUM MANAGER</strong><hr>'
       option(1, tr('Открыть меню','Open menu'), () => render())
+    } else if (page === 2 && apps[1]) {
+      xray()
     } else if (page === 3 && apps[2]) {
       telegram()
     } else if (page <= 4) {
@@ -575,16 +895,21 @@ function setupPremium(root) {
         option(1, tr('Посмотреть другой VPS','View other VPS'), () => { profile = page; render(page) })
       } else if (!apps[i]) {
         note(tr('Пример установки','Sample setup'))
-        note(['REALITY + XHTTP','REALITY','Telemt · WEB','DNS-over-HTTPS'][i])
-        option(1, tr('Установить в демо','Install in demo'), () => { apps[i] = true; render(page) })
+        note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
+        option(1, tr('Установить в демо','Install in demo'), () => {
+          apps[i] = true
+          if (i === 1) { state.xray.links = true; render(2, true, 'sub', state.xray.clients[0]) }
+          else render(page)
+        })
       } else {
         note(names[i], running, 'ok')
         note(['panel.example.com','proxy.example.com','tg.example.com','dns.example.com'][i])
-        note(['REALITY + XHTTP','REALITY','Telemt · WEB','DNS-over-HTTPS'][i])
+        note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
         rule()
-        if (i < 2) {
-          note(tr('Клиент','Client'), state.client ? 'demo' : tr('Нет','None'))
-          option(1, state.client ? tr('Отключить клиента','Disable client') : tr('Добавить клиента','Add client'),
+        if (i === 0) {
+          note(tr('Клиент в панели','Panel client'), 'demo')
+          note(tr('Доступ','Access'), state.client ? tr('Включён','Enabled') : tr('Отключён','Disabled'), state.client ? 'ok' : 'dim')
+          option(1, state.client ? tr('Отключить в панели','Disable in panel') : tr('Включить в панели','Enable in panel'),
             () => { state.client = !state.client; render(page) })
           option(2, labels[6], () => render(7))
         } else {
@@ -679,15 +1004,18 @@ function setupPremium(root) {
       })
     }
     if (modal.open) modal.scrollTop = 0
-    if (focus) screen.focus({preventScroll:true})
+    else if (focus && demo.getBoundingClientRect().top < 0) demo.scrollIntoView({block:'start'})
+    if (focus) (screen.querySelector('input') || screen).focus({preventScroll:true})
   }
 
   screen.onkeydown = event => {
+    if (event.key === 'Enter' && event.target !== screen) return
     if (event.altKey || event.metaKey || event.ctrlKey || event.repeat || !actions.has(event.key)) return
     event.preventDefault()
     event.stopPropagation()
     actions.get(event.key)()
   }
+  byId('tryXray').onclick = openXray
   byId('resetDemo').onclick = () => {
     profiles[profile] = fresh(profile)
     en = english
@@ -711,10 +1039,11 @@ function setupPremium(root) {
   expand.onclick = () => modal.open ? modal.close() : openDemo()
   root.querySelectorAll('[data-demo]').forEach(link => {
     link.onclick = () => {
+      if (link.hasAttribute('data-clients')) return openXray()
       const page = Number(link.dataset.demo)
       if (link.hasAttribute('data-telegram')) profile = 3
       else if (page === 2) profile = 2
-      else if (page === 1 || (page && !profile) || (page === 7 && profile === 3)) profile = 1
+      else if (page === 1 || (page === 4 && profile === 3) || (page && !profile) || (page === 7 && profile === 3)) profile = 1
       if (link.hasAttribute('data-check')) profile = 0
       if (page === 6) profiles[profile].checked = link.hasAttribute('data-check')
       render(page, false)

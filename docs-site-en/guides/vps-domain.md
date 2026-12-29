@@ -51,6 +51,10 @@ These are just examples. The subdomains you need depend on the apps you choose. 
 
 ### How many subdomains do you need?
 
+**For VPM**, count the names needed by each app. Use two for 3X-UI or one or two for XRAY. Add one each for Telegram Proxy and AdGuard Home if you plan to install them. For example, XRAY with REALITY and Telegram Proxy can use `proxy.example.com` and `tg.example.com`. [Examples for each app](../premium/guide/setup.md#choose-apps).
+
+**For the standalone free projects**
+
 | What you're installing | Subdomains needed |
 |---|---:|
 | 3X-UI AUTO NGINX | 2 |
@@ -67,7 +71,7 @@ After ordering the VPS and registering your domain, connect them using DNS recor
 
 You can usually manage DNS in your domain registrar's account. If you have delegated your domain's DNS to Cloudflare, create the records in the Cloudflare dashboard instead.
 
-### Create A records
+### Create A records {#create-a-records}
 
 An A record maps a domain name to your server's IPv4 address.
 
@@ -99,7 +103,7 @@ nslookup panel.example.com
 
 Replace `panel.example.com` with your own subdomain. The result should show your VPS's IPv4 address. Repeat the check for your other subdomains.
 
-## 4. Connect to your VPS
+## 4. Connect to your VPS {#4-connect-to-your-vps}
 
 After creating the server, your hosting provider will give you:
 
@@ -149,9 +153,9 @@ Your VPS and domain are ready. You can now install the project you want.
 
 **VPS PREMIUM MANAGER**
 
-One manager for the apps on your VPS. An active subscription is required.
+Choose 3X-UI or XRAY and add Telegram Proxy and private DNS. Manage clients and update apps in one menu. Installation requires a subscription.
 
-[How to get started with Premium](../premium/index.md#join).
+[Install and activate VPM](../premium/guide/setup.md#activate) · [Interactive demo](../premium/index.md#demo).
 
 **3X-UI AUTO NGINX**
 

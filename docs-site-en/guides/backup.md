@@ -14,7 +14,7 @@ description: "Create a Backup v3, restore the managed 3X-UI AUTO NGINX stack or 
 | Move to another hosting provider while keeping your apps, settings, and clients | **[Full Backup v3 → Restore](#full-restore)** |
 | Return to the previous configuration on the same VPS | **[Full restore on the current VPS](#same-host-restore)** |
 | Install a new project version from scratch while keeping users | **[Fresh installation → Restore clients and subscriptions](#import-clients)** |
-| Update a compatible v3.0.0+ installation without reinstalling | **[Project Update](update.md#why-no-update)** with an automatic backup |
+| Update the panel or Xray on a running server | [Create a backup and update the component](update.md#components) |
 | Keep a copy in case of failure | **[Create a Backup](#create-backup)** and download the archive from the VPS to your computer |
 | Switch to VPS Premium Manager from AUTO NGINX 3.1.0 or later | [Transfer clients and subscription links during 3X-UI setup in VPM](../premium/guide/transfer.md) |
 
@@ -147,7 +147,7 @@ The manager displays the path to the snapshot of the replaced installation under
 
 ## Part 3. Transfer only clients and subscriptions into a fresh installation {#import-clients}
 
-Use this mode if you want a new server configuration but need to keep your users. For migration from 2.x or a deliberate fresh installation, including manual recovery of outbounds and routes, follow the [second part of the project update guide](update.md#client-reinstall). For compatible v3.0.0+ installations, an [in-place update](update.md#why-no-update) is usually sufficient. A fresh installation generates random RAW and JSON subscription paths; import restores the previous shared paths from Backup v3. If transfer succeeds and you retain the panel domain and required subscription types, the previous URLs are preserved.
+Use this mode if you want a new server configuration but need to keep your users. For migration from 2.x or a deliberate fresh installation, including manual recovery of outbounds and routes, follow the [second part of the project update guide](update.md#client-reinstall). A fresh installation generates random RAW and JSON subscription paths; import restores the previous shared paths from Backup v3. If transfer succeeds and you retain the panel domain and required subscription types, the previous URLs are preserved.
 
 !!! danger "Fresh installation deletes previous managed data"
     You can reinstall the project on a new VPS or the same dedicated VPS. Before reinstalling, keep a verified Backup outside the server.

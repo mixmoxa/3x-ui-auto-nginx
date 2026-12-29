@@ -7,12 +7,14 @@ description: "Install Telegram Web Proxy Manager on Ubuntu alongside 3X-UI AUTO 
 
 Telegram Web Proxy Manager (TWPM) is our separate free project for installing and maintaining a Telegram proxy. It is integrated into the 3X-UI AUTO NGINX menu, allowing you to use ordinary Xray connections and a dedicated proxy directly in Telegram on the same VPS.
 
+Using VPM? Follow the [Telegram Proxy guide](../premium/guide/telegram.md) to issue personal links, set limits, and check traffic usage.
+
 **Choose one of the following guides.** Each is self-contained, from preparing the server to a working connection:
 
 - [Part 1. Standard installation on a VPS](#direct-install).
 - [Part 2. Installation on a Russian cascade](#cascade-socks).
 
-In both cases, your phone or computer connects to Telegram using a ready-to-use WEB proxy link. You do not need a separate VPN app on the device.
+Open the link in Telegram on your phone or computer. Telegram handles the WEB proxy connection directly.
 
 [Telemt maintenance and updates](#maintenance) · [Backup and migration](#twpm-backup).
 

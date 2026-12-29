@@ -232,7 +232,7 @@ We also invest in automated testing with real Xray, nginx and client software.
 
 For example, our connection-independence tests cover all eight combinations of enabled and disabled REALITY, XHTTP and Hysteria2 connections. They verify client connectivity, cover websites and the persistence of settings after restarts.
 
-Full installations, in-place updates, backups, restores and domain changes are tested as well.
+Full installations, backups, restores and domain changes are tested as well.
 
 The source code, engineering decisions, change history and automated test results are publicly available on GitHub.
 

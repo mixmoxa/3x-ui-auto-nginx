@@ -27,6 +27,9 @@ You need a Backup v3 archive from 3X-UI AUTO NGINX 3.1.0 or later, DNS access, a
     Store a copy off the VPS. The archive contains passwords and private keys. Note who has access to specific connections only. Everyone gets the same set of connections after the transfer, which can expand access for some users. Schedule downtime and notify your users.
 
 1. **Source VPS.** In AUTO NGINX, select **[3] Backups → [1] Create backup**. Wait for confirmation that the archive was created and verified. [Download the file](../../guides/backup.md#download-backup) from `/var/backups/x-ui/` to your computer. Check the name and size. Keep the archive intact.
+
+    In AUTO NGINX 3.4.0 you can also start with **[7] VPS PREMIUM MANAGER → [1] Prepare to transfer clients from AUTO NGINX**. If you have a recent backup, you can use it.
+
 2. **Choose the destination.** On a new VPS you can check the archive before switching DNS. Keep the old server running until you verify the result. To reuse the same VPS, save everything you need elsewhere first. **Reinstalling Ubuntu erases the data on that VPS.** To check the archive in VPM before reinstalling Ubuntu, you need a separate VPS with VPM.
 3. **Clean VPS.** [Install and activate VPM](setup.md#activate). Leave the apps uninstalled. [Upload the archive](backup.md#upload) to `/var/backups/vpm/`. Substitute the original AUTO NGINX filename in the examples. Both the file and directory must belong to `root:root`. Use mode `0600` for the archive and `0700` for the directory.
 4. [Check the archive](#check), then [set up DNS and install the panel](#install). Do not run a full restore with an AUTO NGINX archive.

@@ -784,6 +784,11 @@ body:has(.landing-hero, .vpm2) .md-grid { max-width:74rem }
 .md-typeset .vpm2 .test-note { margin-top:22px; padding:12px 0 0; border-top:1px solid var(--line); font-size:14px; color:var(--muted) }
 .md-typeset .vpm2 .test-note strong { color:var(--text) }
 .md-typeset .vpm2 .gallery { margin-top:64px }
+.md-typeset .vpm2 .site-count { padding:clamp(20px,3vw,36px); border-radius:17px; background:var(--card); border:1px solid var(--line) }
+.md-typeset .vpm2 .site-count strong { display:block; font-size:clamp(48px,5vw,72px); line-height:1; letter-spacing:-.045em; font-weight:650; color:var(--gold); margin-bottom:8px }
+.md-typeset .vpm2 .site-count p { font-size:clamp(16px,1.25vw,19px); margin-bottom:18px; text-wrap:balance }
+.md-typeset .vpm2 .site-count .line { border-top:1px solid var(--line); padding-top:10px; margin-top:10px }
+.md-typeset .vpm2 .site-count b { font-variant-numeric:tabular-nums; white-space:nowrap }
 .md-typeset .vpm2 .gallery img,
 .md-typeset .vpm2 dialog img { display:block; width:100% }
 .md-typeset .vpm2 .gallery button { overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--card); text-align:left }
@@ -950,7 +955,6 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
 .md-typeset .vpm2 .profiles button { padding:8px 0; flex:1; border-radius:8px; color:var(--muted) }
 .md-typeset .vpm2 .profiles button[aria-pressed=true] { background:#deaf5924; color:var(--gold); font-weight:650 }
 .md-typeset .vpm2 .demo-tools { margin-top:14px; color:var(--muted); flex-wrap:wrap }
-.md-typeset .vpm2 .demo-tools span { flex:1 1 155px }
 .md-typeset .vpm2 .demo-tools button { color:var(--gold); padding:6px 0 }
 .md-typeset .vpm2 #demo { scroll-margin-top:100px }
 .md-typeset .vpm2 #demoModal { width:min(96vw,740px); margin:auto; max-height:95dvh; padding:clamp(10px,3vw,32px); color:var(--text); overscroll-behavior:contain }
@@ -980,8 +984,7 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-typeset .vpm2 #demo .screen button { min-height:40px; line-height:1.4 }
   .md-typeset .vpm2 #demo .screen hr { margin:8px 0 }
   .md-typeset .vpm2 #demo .demo-tools button { min-height:40px }
-  .md-typeset .vpm2 .demo-tools span { flex-basis:100% }
-  .md-typeset .vpm2 .demo-tools { justify-content:space-between; gap:3px }
+  .md-typeset .vpm2 .demo-tools { justify-content:space-between; gap:12px }
 }
 .md-typeset .vpm2 #demoModal .screen { min-height:0 }
 .md-typeset .vpm2 #demoModal .term { min-height:min(55vh,460px) }
@@ -1118,4 +1121,29 @@ body:has(.vpm2) .md-content__inner > h1 { display:none; }
   .md-typeset .vpm2 .profiles button { min-height:42px }
   .md-typeset .vpm2 #clientPreview button { padding:12px }
   .md-typeset .vpm2 #demo .bar { padding-left:37px }
+}
+
+/* Client cards and name entry in the interactive terminal. */
+.md-typeset .vpm2 #xrayClients { min-height:0 }
+.md-typeset .vpm2 #xrayClients .line > :last-child { flex-shrink:0 }
+.md-typeset .vpm2 #xrayClients button { min-height:42px }
+.md-typeset .vpm2 #demo .screen canvas {
+  position:static; width:174px; height:174px; margin:14px auto; display:block; opacity:1;
+}
+.md-typeset .vpm2 .screen input {
+  display:block; width:100%; margin:14px 0; padding:11px 12px; color:#fff;
+  border:1px solid #ffffff52; border-radius:8px; background:#ffffff09; font:16px Consolas,monospace;
+}
+.md-typeset .vpm2 .screen input:focus { outline:2px solid #edcc92; outline-offset:2px }
+.md-typeset .vpm2 .screen input::placeholder { color:#bfc0c6 }
+.md-typeset .vpm2 .screen .line > * { min-width:0 }
+.md-typeset .vpm2 .demo-tools #tryXray { margin-right:auto; font-weight:600; text-align:left }
+.md-typeset .vpm2 #demoModal .demo-tools { position:sticky; bottom:0; background:var(--bg) }
+.md-typeset .vpm2 #demoModal { scroll-padding-bottom:55px }
+.md-typeset .vpm2 #xray { scroll-margin-top:90px }
+@media (max-width:480px) {
+  .md-typeset .vpm2 .demo-tools { font-size:12px; gap:13px }
+  .md-typeset .vpm2 .demo-tools button { min-width:0 }
+  .md-typeset .vpm2 .screen button .line { gap:4px }
+  .md-typeset .vpm2 #xrayClients .line { flex-wrap:wrap }
 }

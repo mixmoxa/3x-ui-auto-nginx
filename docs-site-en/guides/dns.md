@@ -166,7 +166,7 @@ For older installations with updates disabled, there is a [separate guide to re-
 
 ## How settings are preserved
 
-An already configured AdGuard Home installation is retained during an [in-place project update](update.md#why-no-update). AdGuard Home, its configuration, filters and data are included in a **full Backup v3**. Full Restore to a compatible VPS restores them along with the managed stack. When the panel domain changes, the project accounts for the optional DoT certificate.
+AdGuard Home, its configuration, filters and data are included in a **full Backup v3**. Full Restore to a compatible VPS restores them along with the managed stack. When the panel domain changes, the project accounts for the optional DoT certificate.
 
 [Backup and Restore](backup.md) · [Enhanced VPS security](security.md) · [Getting started](../start.md)
 

@@ -1,12 +1,12 @@
 ---
-title: "Update 3x-ui without losing clients or subscriptions"
-description: "Update a compatible 3X-UI AUTO NGINX installation through the manager or migrate from an older version while restoring clients and subscriptions."
+title: "Update 3x-ui and Xray or migrate clients"
+description: "Maintain AUTO NGINX 3.4.0, update the panel and core, recover an interrupted update, or transfer clients to a fresh installation."
 ---
 
 # Update the project or migrate to a new version
 
 !!! warning "Already running AUTO NGINX?"
-    Download the [latest manager](#update-start). On a compatible VPS, choose **7. Update**. After confirmation, **1. Installation** deletes the existing managed data.
+    You can keep a working server as it is. Starting with v3.4.0, **[7] VPS PREMIUM MANAGER** helps you [prepare a client transfer](../premium/guide/transfer.md#auto). Downloading a new manager replaces only the script. Confirming **1. Installation** replaces your panel database and project settings.
 
     Disable unused connections. Keep preconfigured connections and their Host records intact. [Check what you can change manually](#manual-changes).
 
@@ -14,21 +14,30 @@ description: "Update a compatible 3X-UI AUTO NGINX installation through the mana
 
 ## Which update method should you choose?
 
-- **[Update without reinstalling](#why-no-update)** for compatible installations running v3.0.0 or later. Keep your clients, subscriptions, keys, panel settings, cascade, and routing.
+- **[Update the panel or Xray core](#components)** on a running VPS using the built-in tools.
+- **[Update the project to v3.3.0](#why-no-update)** on a compatible installation running v3.0.0 or later but below v3.3.0. This was the last release with a built-in project updater.
 - **[Reinstall and keep your clients](#client-reinstall)** if you use 2.x, want a fresh configuration, or the manager cannot confirm compatibility. You need a compatible Backup v3. You can use the [same VPS](#same-vps), [reinstall the OS](#clean-os), or [move to a new VPS](#new-vps).
 - **[Restore the entire project](backup.md#full-restore)** to recover from a failure or move to a compatible VPS with the previous settings and versions.
 
 [When to update](#when-update) · [Troubleshoot an update](#update-error) · [Roll back a reinstall](#rollback)
 
-## Part 1. Update without reinstalling {#why-no-update}
+## Update the panel or Xray core {#components}
+
+1. **On the VPS**, [create a Backup v3 archive and download it](backup.md#create-backup). Allow for a brief interruption.
+2. **For a panel update**, connect over SSH as root, run `x-ui`, and select the 3x-ui update option. **To change Xray versions**, open the web panel and choose a core version. Change one component at a time.
+3. Sign in using the full panel URL. Check the version and Xray status. Open a site on a device using the existing connection. If anything fails, keep the archive and review the error before making further changes. [Restore from a backup](backup.md#same-host-restore).
+
+[VPS Premium Manager](../premium/index.md#updates) shows installed versions and available updates in one menu. You can maintain the free project without a subscription.
+
+## Part 1. Update the project to v3.3.0 {#why-no-update}
 
 With **7. Update**, the manager checks compatibility, creates and verifies a Backup v3, and updates the project configuration. It updates 3x-ui and Xray only when needed.
 
-If the installation report shows **Project Update → Available**, you can use option 7 even if installation produced warnings. The manager checks compatibility again before making changes.
+Use these steps only to upgrade to [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0). They do not apply to v3.4.0 or later.
 
-**For v3.2.0 users.** Once v3.3.0 is released, use option 7 on a compatible installation to get the nginx sign-in fix even if the panel and Xray versions stay the same. The plan is for v3.3.0 to be the last release with this option.
+For a v3.2.0 installation, this upgrade fixes panel access through nginx even if the panel and Xray versions stay the same.
 
-**Quick path:** [download the latest manager](#update-start) → [choose 7 and confirm Update](#update-run) → [verify the result](#update-verify). If you have manually changed managed settings, read the [compatibility rules](#manual-changes) first.
+[Download the v3.3.0 manager](#update-start) → [Run the update](#update-run) → [Test the connection](#update-verify).
 
 !!! warning "Before updating"
     Connections may be briefly interrupted while services switch over. Manual changes to managed nginx and transport configurations may be replaced; the appearance of cover websites may change. Update is not intended to add options you did not enable during installation.
@@ -42,7 +51,7 @@ When upgrading to 3x-ui v3.13.0, the panel automatically converts stored outboun
 !!! warning "Do not delete preconfigured connections"
     Update and Change Domains use the stored IDs of inbounds and associated Host records created by the project. If you do not need a connection, disable it in the panel. Do not delete and recreate it: the new record will have a different ID. Do not delete its managed Hosts. You can add your own inbounds, clients, outbounds and routing rules. Keep the nginx integration in mind and avoid changing service ports, paths or other managed settings unnecessarily.
 
-**3x-ui panel.** We recommend updating it through **7. Update**. New panel versions are included in project releases after compatibility testing. Do not update the panel manually unless necessary. If the installed panel is newer than the version verified for the manager you are using, Update will stop. Download the latest stable manager first. If it already supports the installed panel, the panel will be retained. Otherwise, wait for a compatible project release; there is no need to downgrade.
+**3x-ui panel.** Update stops if your panel is newer than the version tested with v3.3.0. Keep your current version and use [the built-in maintenance tools](#components).
 
 **Xray core.** Manually updating Xray through the panel is supported. During Update, an older core is upgraded to the verified version, while an equal or newer version is retained, including when the panel itself is updated. We recommend using the stable core bundled with the verified 3x-ui version: another core may not support settings used by the panel or may break individual connections. Support for manual updates does not mean every Xray version is compatible with every panel feature.
 
@@ -50,12 +59,12 @@ Before updating manually or changing managed settings, create a [Backup v3](back
 
 Starting with v3.3.0, Change Domains recognizes the standard systemd restrictions added by an official 3x-ui update, and Backup v3 saves them. This applies to the tested panel version using local SQLite and standard paths. Save your own service overrides separately. Check compatibility before using a different panel version or storage path.
 
-### Step 1. Download the latest manager {#update-start}
+### Step 1. Download the v3.3.0 manager {#update-start}
 
-Connect to the VPS via SSH. If you logged in as a regular user, run `sudo -i`. **On the VPS as root**, download and launch the manager from the latest stable release:
+Connect to the VPS over SSH. If you signed in as a user with sudo privileges, run `sudo -i`. **On the VPS as root**, download and run the v3.3.0 manager.
 
 ~~~bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/download/v3.3.0/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ~~~
 
 ### Step 2. Update the project {#update-run}
@@ -80,13 +89,15 @@ Open your 3x-ui panel and connect to the proxy from your phone or computer. When
 
 ### If the update fails {#update-error}
 
-Read the reason and final status. If rollback was verified (`ROLLBACK VERIFIED`), check that the previous installation works. Do not run Installation instead of retrying Update.
+Read the cause and final status. If rollback was verified (`ROLLBACK VERIFIED`), test the original installation. Keep the backup and log. Do not reinstall.
+
+If an update was interrupted without `target_retained`, [download the current manager](../start.md#manage-vps) and open it on the same VPS over SSH as root. In v3.4.0, **[R] Recover interrupted Update** appears when needed. Read the warning. Recovery may stop services and roll back the database and files. Type `YES` to confirm. Then test panel access and a device connection.
 
 If the status is `ROLLBACK UNVERIFIED`, check SSH access and leave the journal in place. 3x-ui 3.12.0 may modify the SQLite file on startup by recreating its standard triggers. For this reason, the manager retains the target installation and previous database even if the panel starts without any user action.
 
 If the manager reports `target_retained`, follow these steps **on the current VPS as root**.
 
-1. Via SSH, launch the manager **from the same version that started the unfinished Update** (an exception to the rule about downloading the latest release) and choose **7. Update**. Type **YES** to confirm closing the failed Update.
+1. In the v3.4.0 manager, choose **[R] Recover interrupted Update**. If prompted to close a failed update, expect a brief 3x-ui outage. The manager will save the current database and binaries. Type `YES` to confirm.
 2. Wait for confirmation and note the snapshot path under `/var/lib/3x-ui-auto-nginx/retained-*/`. It contains `target.db` with the latest records, target binaries and previous rollback materials. The Update result remains **FAILED**. The Backup and Restore menus become available again.
 3. If the problem is in your custom Xray configuration and the panel is accessible, fix it in the panel and test the connection. To return to the previous stack, choose **3. Backups → 3. Restore backup** and select the Backup v3 archive created before Update. Check the date and version in the preview, then confirm with **YES**. After Restore, test panel login, a client connection and a new SSH session. Restore keeps a snapshot of the replaced installation, including records written after the Update was closed. [Restore limitations and using the snapshot](backup.md#same-host-restore).
 
@@ -245,7 +256,7 @@ If you kept the old VPS, point the DNS records back to it and refresh subscripti
 
 Read the [latest release notes](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest) first. If you only need new manager features, download the latest script and open the relevant menu option.
 
-- For compatible installations, use [Update](#why-no-update). It updates components older than the verified version, retains a newer Xray core and stops if the panel is newer than the verified version.
+- Use the [built-in tools](#components) for panel or Xray updates. For a fresh installation that keeps clients, [prepare a backup first](#prepare).
 - **nginx, the kernel and system packages:** update through the operating system. If VPS security is enabled, security updates are installed automatically.
 
 [Getting started](../start.md) · [Backups and clients](backup.md) · [All guides](index.md)

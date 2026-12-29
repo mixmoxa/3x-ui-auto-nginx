@@ -121,7 +121,7 @@ If these checks pass, you can assign the remaining clients to the appropriate in
 To revoke access to the Moscow connection, remove only that inbound assignment from the client and keep the previous ones. Do not delete the client itself.
 
 !!! warning "Update 3x-ui through the project manager"
-    Nodes are intended for everyday panel management. Install new 3x-ui versions on each VPS using the [3X-UI AUTO NGINX update](update.md), not the panel update button in the Nodes section.
+    Nodes are for day-to-day panel management. Back up each VPS first. [Update one panel at a time](update.md#components) and check that the nodes still connect.
 
 [Cascade across two VPS instances](cascade.md) · [Connections and subscriptions](connections.md) · [3x-ui documentation on nodes](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx){ target="_blank" rel="noopener noreferrer" }
 

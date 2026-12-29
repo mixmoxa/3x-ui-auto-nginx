@@ -24,6 +24,8 @@ Use two activated VPM installations with working proxies. Each VPS can use eithe
 3. On standalone XRAY, connections can drop briefly. Check the summary and select **Create key**.
 4. Copy the **Cascade link**. Keep it private. You will paste it on the entry VPS.
 
+If the exit VPS runs XRAY, keep REALITY enabled for the cascade client. If you [reissue its keys](xray.md#reissue), copy the new REALITY link. On the entry VPS, open **[7] Cascades** → **[3] Replace exit server** and [enter the new link](#change).
+
 ### On the entry VPS
 
 1. Connect to the entry VPS as root over SSH. Open `vpm` → **[7] Cascades** → **[2] Connect cascade**. Use this server's 3X-UI credentials if prompted.

@@ -36,7 +36,7 @@ On November 19 and 20, 2026, Ubuntu released nginx security updates for supporte
 
 On November 18, Ubuntu also fixed a [needrestart vulnerability (USN-9151-1)](https://ubuntu.com/security/notices/USN-9151-1) that allowed a local user to escalate privileges. Fixes were released for Ubuntu 24.04 and 26.04.
 
-Automatic OS security updates do not update 3X-UI AUTO NGINX itself. Use the separate [project update](update.md) for that.
+Automatic OS security updates leave 3x-ui and Xray unchanged. [Update them separately](update.md#components).
 
 **This is why we configure automatic security updates.** You do not need to check vulnerability notices and update system packages manually every day. The configured update policy checks the repositories and applies available security fixes automatically.
 

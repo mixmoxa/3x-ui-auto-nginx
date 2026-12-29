@@ -1,13 +1,12 @@
 ---
 title: "VPS Premium Manager (VPM)"
-description: "Управляй 3X-UI, XRAY, Telegram Proxy и DNS на своём VPS. Выдавай личные ссылки Telegram, задавай лимиты и обновляй сайты без переустановки."
+description: "Управляй прокси и DNS на одном VPS. Выбирай подключения для каждого клиента XRAY, выдавай личные ссылки Telegram и обновляй приложения из одного меню."
 hide:
   - navigation
   - toc
 ---
 
 <div class="vpm2">
-<vpm-init></vpm-init>
 <div class="hero">
 <canvas aria-hidden="true">
 </canvas>
@@ -16,16 +15,17 @@ hide:
 <h1 class="label">
 <span class="crown" aria-hidden="true"></span>VPS Premium Manager</h1>
 <div class="slogan">Прокси и DNS<br><em>на одном VPS</em></div>
-<p class="lead">Одно меню для 3X-UI или XRAY, Telegram Proxy и AdGuard Home. VPM сам настроит Nginx и HTTPS.</p>
+<p class="lead">Выдай каждому свою ссылку, настрой лимиты Telegram и перенеси все приложения на новый сервер из одной копии. VPM настроит Nginx и HTTPS.</p>
 <div class="actions">
 <a class="btn" href="https://web.tribute.tg/s/1fBI">Оформить подписку ↗</a>
 <button type="button" class="link try" data-demo="0">Открыть демо ↗</button>
 </div>
 <div class="highlights">
-<a href="#telegram"><span>Выдай каждому свою ссылку Telegram<small>Управляй доступом, трафиком и числом IP для каждого клиента.</small></span></a>
+<a data-xray href="#xray"><span>Выбери подключения для каждого клиента XRAY<small>На телефоне используй REALITY и XHTTP, на роутере только REALITY.</small></span></a>
+<a href="#telegram"><span>Управляй доступом к Telegram<small>Выдай личные ссылки и задай лимиты трафика и IP.</small></span></a>
 <a href="guide/transfer.md"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, и пользователям не придётся менять ссылки.</small></span></a>
 <a href="#cascade"><span>Меняй страну выхода<small>Замени выходной VPS в каскаде сразу для всех устройств.</small></span></a>
-<a href="#updates"><span>Обновляй даже сайты<small>Меняй сайты и правила Nginx без переустановки приложений.</small></span></a>
+<a href="#updates"><span>Обновляй приложения по отдельности<small>Проверяй версии и меняй сайты без переустановки.</small></span></a>
 </div>
 <div class="jump">
 <a href="#apps">Приложения</a>
@@ -40,7 +40,7 @@ hide:
 <div class="bar">Демо · Без подключения к VPS</div>
 <div class="screen" id="screen" tabindex="0" aria-live="polite">VPS PREMIUM MANAGER<br>3X-UI · XRAY · Telegram Proxy · AdGuard Home</div>
 </div>
-<div class="demo-tools"><span>Нажми на пункт меню или выбери цифру</span><button id="resetDemo">Сбросить</button><button id="expandDemo">Развернуть ⤢</button></div>
+<div class="demo-tools"><button id="tryXray">Клиенты XRAY ↗</button><button id="resetDemo">Сбросить</button><button id="expandDemo">Развернуть ⤢</button></div>
 </div>
 <dialog id="demoModal" aria-label="VPM"></dialog>
 </div>
@@ -53,6 +53,7 @@ hide:
 <div class="label">Приложения Premium</div>
 <h2>Что запустить на своём VPS?</h2>
 <p>Для прокси выбери 3X-UI с веб-панелью или XRAY с управлением через терминал. Telegram Proxy и AdGuard Home можно добавить к любому из них или использовать отдельно.</p>
+<div id="xray"></div>
 <div class="tabs" id="tabs">
 </div>
 <div class="box split app-panel">
@@ -73,15 +74,15 @@ hide:
 </div>
 <div class="box split app-panel">
 <div>
-<div class="label">XRAY</div>
-<h3>Один домен и бюджетный VPS</h3>
-<p>Самостоятельный Xray работает без дополнительной веб-панели и её базы данных. Хороший выбор для личного сервера с небольшим объёмом памяти.</p>
+<div class="label">XRAY · VPM 2.9</div>
+<h3>Личный доступ без веб-панели</h3>
+<p>Создай клиента для каждого устройства. Выдай подписку или покажи QR-код. Если ссылка попала к посторонним, перевыпусти ключи одного клиента. У остальных ссылки останутся прежними.</p>
 <p>Для REALITY Vision или XHTTP хватит одного адреса. Если выберешь оба варианта, создай два поддомена на одном домене. VPM подготовит сайты, NGINX и сертификаты.</p>
 <details>
 <summary>Управление через терминал</summary>
-<p>Добавляй и отключай пользователей, получай индивидуальные ссылки и QR-коды, выдавай подписки в форматах Xray и Clash. Ядро и геоданные можно обновить с сохранением клиентов и подписок.</p>
+<p>Найди клиента по части имени. В его карточке можно сменить имя, выбрать REALITY, XHTTP или оба подключения и временно закрыть доступ. <a href="guide/xray.md#clients" class="link">Как управлять клиентами ↗</a></p>
 </details>
-<button type="button" class="link try" data-demo="2">Открыть в демо ↗</button>
+<button type="button" class="link try" data-demo="2" data-clients>Открыть клиентов XRAY в демо ↗</button>
 </div>
 <div class="show" hidden>
 </div>
@@ -116,16 +117,27 @@ hide:
 <div class="show" hidden>
 </div>
 </div>
-<div class="gallery">
-<h2>Сайт на домене прокси</h2>
-<p class="lead">VPM выбирает из 12 дизайнов для 3X-UI и XRAY и ещё 6 для Telegram Proxy. На двух доменах одного приложения сайты будут разными. Вот два примера.</p>
+<div class="gallery" id="sites">
+<div class="split">
+<div>
+<div class="label">Генератор сайтов VPM</div>
+<h2>Свой сайт на каждом домене прокси</h2>
+<p class="lead">Сразу после установки прокси по его адресу в браузере откроется готовый сайт со статьями и иллюстрациями. Если у приложения два домена, VPM создаст два сайта с разным дизайном.</p>
+<div class="jump"><a class="link" href="#updates">Как обновить сайты без переустановки ↓</a></div>
+</div>
+<div class="site-count">
+<p><strong>19 584</strong> сочетания названий, цветов, иллюстраций и текстов</p>
+<div class="line">3X-UI и XRAY<b>5 184</b></div>
+<div class="line">Telegram Proxy<b>14 400</b></div>
+</div>
+</div>
 <div class="vpm-grid block">
-<button>
-<img loading="lazy" alt="Signalbay Operations" src="../assets/vpm-signal.png">
-<span>Signalbay Operations　↗</span></button>
-<button>
-<img loading="lazy" alt="Sundayline Studio" src="../assets/vpm-studio.png">
-<span>Sundayline Studio　↗</span></button>
+<button type="button" aria-label="Увеличить пример Signalbay Operations">
+<img loading="lazy" alt="Главная страница Signalbay Operations" src="../assets/vpm-signal.png">
+<span>Signalbay Operations　⤢</span></button>
+<button type="button" aria-label="Увеличить пример Sundayline Studio">
+<img loading="lazy" alt="Главная страница Sundayline Studio" src="../assets/vpm-studio.png">
+<span>Sundayline Studio　⤢</span></button>
 </div>
 </div>
 </div>
@@ -154,7 +166,7 @@ hide:
 </div>
 <div class="box wide split" id="telegram">
 <div>
-<div class="label">Telegram Proxy · VPM 2.8</div>
+<div class="label">Telegram Proxy</div>
 <h3>У каждого своя ссылка</h3>
 <p>Дай близким доступ к Telegram через свой VPS. Создай до 32 профилей с личными ссылками и QR-кодами. Для каждого можно посмотреть расход, задать объём трафика и ограничить число одновременных IP.</p>
 <p>Кто-то переслал ссылку в общий чат? Смени ключ только у этого клиента. Остальным ничего менять не придётся.</p>
@@ -187,8 +199,8 @@ hide:
 <div class="box" id="updates">
 <div class="label">Центр обновлений</div>
 <h3>Новые сайты без переустановки</h3>
-<p>Вышли новые материалы для доменов прокси? Открой приложение в Центре обновлений. VPM покажет домены и весь список изменений до подтверждения.</p>
-<p>Когда меняются только сайты, приложения продолжают работать, а ссылки остаются прежними. Так же легко обновить ядро Xray отдельно от панели или применить новые правила Nginx.</p>
+<p>Когда в VPM появятся новые сайты, их можно установить через Центр обновлений. Выбери приложение и проверь, какие домены и настройки затронет обновление. Ты сам решаешь, когда его применить.</p>
+<p>Если меняются только сайты, приложения продолжают работать, а ссылки остаются прежними. Для 3X-UI менеджер отдельно проверит версии панели и ядра Xray и предложит обновить устаревшие компоненты.</p>
 <div class="move-actions">
 <button type="button" class="link try" data-demo="5">Обновить сайты в демо ↗</button>
 <a class="link" href="guide/updates.md#sites">Как это работает ↗</a>
@@ -266,8 +278,8 @@ hide:
 <div><strong>3X-UI AUTO NGINX</strong><strong>VPS Premium Manager</strong></div>
 <div><span>Панель 3X-UI со встроенным Xray</span><span>Выбирай 3X-UI с панелью или XRAY с управлением в терминале. Telegram Proxy и AdGuard Home можно установить отдельно.</span></div>
 <div><span>Каскад с 3X-UI на обоих серверах</span><span>Используй XRAY без панели на одном или обоих VPS. Меняй выходной сервер через меню входного.</span></div>
-<div><span>Загрузка менеджера для обновления проекта</span><span>Открой <code>vpm</code>, чтобы увидеть установленные версии и доступные обновления.</span></div>
-<div><span>Обновление комплекта 3X-UI</span><span>VPM проверяет панель и ядро Xray по отдельности. Обновляй сайты на доменах прокси даже при актуальной версии приложения.</span></div>
+<div><span>С версии 3.4.0 панель и Xray обновляются штатными средствами</span><span>Запусти <code>vpm</code> и выбери [5] Центр обновлений. Сравни версии и выбери приложение, которое хочешь обновить.</span></div>
+<div><span>Telegram Web Proxy Manager запускается отдельно</span><span>Создавай личные ссылки Telegram, проверяй расход трафика и меняй лимиты прямо в VPM.</span></div>
 <div><span>Резервная копия AUTO NGINX и его компонентов</span><span>Перенеси все приложения VPM, пользователей, сайты и сертификаты одним архивом.</span></div>
 <div><span>Восстановление клиентов в новой установке AUTO NGINX</span><span>Проверь архив до смены DNS. Перенеси клиентов при установке 3X-UI, даже если меняешь Ubuntu 24.04 на 26.04 или наоборот.</span></div>
 </div>
@@ -341,7 +353,7 @@ hide:
 </details>
 <details>
 <summary>Что выбрать, 3X-UI или XRAY?</summary>
-<p>Для управления через браузер и большого выбора подключений подойдёт 3X-UI. Для компактной установки через терминал выбирай XRAY.</p>
+<p>Выбери 3X-UI для управления в браузере и большего выбора подключений. Для REALITY и XHTTP без веб-панели подойдёт XRAY. <a class="link" href="guide/xray.md#clients">Как выдать личный доступ ↗</a></p>
 </details>
 <details>
 <summary>Можно ли заменить 3X-UI на XRAY?</summary>
@@ -375,6 +387,7 @@ hide:
 <button>Закрыть ×</button>
 <img alt="Пример сайта">
 </dialog>
+<vpm-init></vpm-init>
 </div>
 
 !!! note "Авторство и использование материалов"

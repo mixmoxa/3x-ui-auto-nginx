@@ -9,15 +9,18 @@ description: "Update VPM, apps, proxy websites, and Nginx rules without reinstal
 
 Connect to your VPS over SSH as root, run `vpm`, and open **[5] Update center**. For routine maintenance, check the Manager first, then return to the center and update apps one at a time as needed. Before changing apps, [save a backup](backup.md#create) and pick a time when a brief interruption is acceptable.
 
-**Moving from 2.7 to 2.8?** [Update Manager](#manager), then check the apps you use.
+**Moving to VPM 2.9?** [Update the manager](#manager). Your apps keep running.
 
-- **Telegram Proxy.** [Personal links](telegram.md#clients) are ready to use. The old link stays with the Default client. Optionally [enable stats and limits](telegram.md#upgrade) in the proxy menu.
-- **3X-UI.** Apply [Nginx configuration](#nginx) if listed. The new rules disable directory listings for service assets. Subscription links stay valid. This change does not require a site replacement.
+- **XRAY.** Open **[2] XRAY → [2] Client management** to [search, change connections, or reissue keys](xray.md#clients). Existing subscriptions keep working.
+- **Telegram Proxy.** If you used a shared link, it stays with the Default client. You can [share personal links and enable statistics](telegram.md#upgrade).
+- **3X-UI.** If [Nginx configuration](#nginx) is available, review the changes. The rules for service directories disable directory listings while preserving subscription links.
 - **Still using older websites on your domains?** [Review the available changes](#sites). You can keep your sites until you're ready.
 
-An arrow marks an app with a confirmed update. The banner at the top shows a Manager update. **Available** counts the Manager, one update per app, and any applicable Nginx configuration update. App numbers change. Select items by name. **Check for updates** refreshes the information. An upstream release can be available before VPM offers it in a verified bundle.
+Choose apps by name. Numbers depend on which apps are installed. An arrow next to an app means an update is available. The **Available** count includes VPM itself, each app with an update, and applicable Nginx configuration changes.
 
-## Manager {#manager}
+Select **Check for updates** to refresh the list. A new release may appear in VPM later than on the developer's site.
+
+## Update VPM {#manager}
 
 1. In the center, select **[1] VPS Premium Manager**, compare versions, and confirm the update.
 2. Wait for the menu and check the version in the header. If the session ended, run `vpm` again. The apps keep running with their current versions. A Manager update requires no VPS reboot.

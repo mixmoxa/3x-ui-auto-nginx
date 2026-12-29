@@ -124,7 +124,7 @@ Open "🖥 My VPS" in VPM Assistant. Select a server to view its details, rename
 ## Apps and cascades
 
 <details class="vpm-question" id="connection-types" markdown="1">
-<summary>Can I change the connection types after installation?</summary>
+<summary>Can I change connection types after installing 3X-UI?</summary>
 
 You can enable or disable connections you set up. To add a type you skipped, [reinstall just 3X-UI and transfer clients](transfer.md#reinstall). Review individual assignments afterward.
 
@@ -147,6 +147,33 @@ Yes. It is the native SSH menu for 3X-UI. For example, you can reset a forgotten
 You can manage clients, connection names and states, quotas, and routing. Nginx rules rely on managed ports and dashboard and subscription URLs. [Management details](3x-ui.md#clients).
 
 [Link to this question](#panel-settings)
+
+</details>
+
+<details class="vpm-question" id="xray-types" markdown="1">
+<summary>Can I give an XRAY client just REALITY or just XHTTP?</summary>
+
+Yes, if both are installed. Open the client card and select **Change connections**. Refresh the subscription on the device. [Choose connections](xray.md#access).
+
+[Link to this question](#xray-types)
+
+</details>
+
+<details class="vpm-question" id="xray-keys" markdown="1">
+<summary>How do I replace a leaked XRAY link?</summary>
+
+Choose **Reissue keys** on the client card. That client's old links and profiles will stop working. Share the [new subscription](xray.md#reissue) with the owner.
+
+[Link to this question](#xray-keys)
+
+</details>
+
+<details class="vpm-question" id="xray-count" markdown="1">
+<summary>Why is an XRAY client enabled when the phone is off?</summary>
+
+The status means the client has permission to connect. The phone can be offline. [Test the connection on your device](xray.md#connect-device).
+
+[Link to this question](#xray-count)
 
 </details>
 
@@ -180,7 +207,7 @@ Yes. All you need on the server is VPM and one domain name. Open your personal l
 </details>
 
 <details class="vpm-question" id="telegram-shared" markdown="1">
-<summary>Do I need a new link after updating to 2.8?</summary>
+<summary>Do I need to replace a shared Telegram link after updating VPM?</summary>
 
 No. The old link stays with the Default client. To revoke access individually, [give each person a separate link](telegram.md#upgrade).
 

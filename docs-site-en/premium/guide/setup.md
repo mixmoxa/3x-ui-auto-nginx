@@ -9,6 +9,9 @@ description: "Prepare your VPS, get the install command from VPM Assistant, acti
 
 A Premium subscription includes all four apps, updates, and the private Telegram group. Hosting and domain registration are separate. Already using [AUTO NGINX](transfer.md#auto) or [VPM 1.x](#migration)? Check the migration steps first. If VPM is active, [choose your apps](#choose-apps).
 
+[Activate VPM](#activate) · [Plan domain names](#choose-apps) · [Manage your servers](#my-vps)
+
+<vpm-faq></vpm-faq>
 <details id="test" markdown="1">
 <summary>Optional: test a new VPS before installation</summary>
 

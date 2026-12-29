@@ -27,6 +27,8 @@ description: "Install VPM, move from AUTO NGINX, configure apps and cascades, up
 
 - [Update VPM or individual components](updates.md)
 - [Replace websites without reinstalling](updates.md#sites)
+- [Add an XRAY client and choose connections](xray.md#clients)
+- [Replace a leaked XRAY link](xray.md#reissue)
 - [Share a personal Telegram link and set limits](telegram.md#clients)
 - [Connect two servers in a cascade](cascade.md#connect)
 - [Reinstall 3X-UI and keep clients](transfer.md#reinstall)

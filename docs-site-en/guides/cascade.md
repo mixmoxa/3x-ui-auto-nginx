@@ -72,7 +72,7 @@ Prepare the following:
 
 Incoming TCP ports 80 and 443 and UDP port 443 must be accessible on each server. If you use DNS-over-TLS (DoT), TCP 853 is also required.
 
-You do not need to install a separate management panel, manually set up an inter-server VPN or edit the Xray configuration to create a cascade.
+Set up the cascade from the menu. You do not need an extra control panel or manual changes to the Xray configuration.
 
 ### Example domain layout
 
@@ -541,7 +541,7 @@ After restoring on another VPS, however, check not only that the rules exist but
 
 If domains, IP addresses or REALITY settings have changed, the inter-server connection may need to be configured again.
 
-Cascade is preserved during an [in-place update](update.md#why-no-update). After a [fresh installation with client-only transfer](update.md#client-reinstall), you need to set up Cascade again.
+After a [fresh installation with client-only transfer](update.md#client-reinstall), set up the cascade again. To move the configuration as well, use [full restore](backup.md#full-restore).
 
 After moving to a new server, always check Cascade through **5. Cascade → 3. Status** and separately verify a real connection from a device.
 

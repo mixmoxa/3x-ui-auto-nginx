@@ -278,7 +278,7 @@ Keep your client apps up to date: many Xray improvements become available only a
 
 You get ready-to-use VLESS REALITY, XHTTP and Hysteria2 connections, personal subscriptions, fully functional cover websites and automatic certificate renewal.
 
-Manage your own server, choose the apps that work for you and use modern Xray features without relying on a particular VPN service.
+Choose an app for each device and connect it to your own server.
 
 [Set up your own server](../start.md){ .md-button .md-button--primary }
 [Project on GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx){ .md-button target="_blank" rel="noopener noreferrer" }

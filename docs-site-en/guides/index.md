@@ -10,7 +10,7 @@ hide:
 **New to AUTO NGINX?** [Prepare your VPS and domain](vps-domain.md), then follow the installation guide. Already have a server? Choose a task or browse the guides below.
 
 [Install AUTO NGINX](../start.md){ .md-button .md-button--primary }
-[Update the project](update.md){ .md-button }
+[VPS maintenance](update.md){ .md-button }
 [Back up or restore](backup.md){ .md-button }
 
 <a class="vpm-guide" href="../premium/guide/transfer.md">
@@ -110,11 +110,11 @@ hide:
 
     [Configure routing](routing.md)
 
--   :material-update:{ .lg .middle } **Update the project or migrate to a new version**
+-   :material-update:{ .lg .middle } **Component updates and migration**
 
-    In-place updates starting with v3.0.0, and migration from 2.x through a fresh installation with client and subscription recovery.
+    Update the panel and Xray, recover an interrupted update, or move clients to a fresh installation.
 
-    [Move to a new version](update.md)
+    [Choose a procedure](update.md)
 
 -   :material-swap-horizontal:{ .lg .middle } **VLESS REALITY, XHTTP or Hysteria2**
 

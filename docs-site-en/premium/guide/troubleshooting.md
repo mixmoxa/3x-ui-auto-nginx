@@ -39,6 +39,12 @@ VPM verifies the link to your public IPv4 address at sign-in. If the address cha
 2. **VPS terminal, root.** Open `vpm`, find the app, and read its status. If it shows **Stopped**, open the app and select its start action if you need the service and the item is available. **Service failed**, **Unknown status**, or **Needs attention** call for reading the reason VPM gives. If Telegram Proxy has no start action and its status does not recover, ask for help.
 3. After starting, look for **Running**, then try the full URL or client connection again. If startup fails or the problem remains, save the redacted message and [contact support](#support).
 
+## XRAY connection fails {#xray}
+
+1. **On the VPS**, open `vpm` → **[2] XRAY**. If stopped, choose **[3] Start**.
+2. In **[2] Client management**, find the client and open the card. Check access and allowed connections. If the menu looks different, [update VPM to 2.9](updates.md#manager).
+3. **On the device**, refresh the subscription and select an allowed connection. If the keys were reissued, [import the new subscription](xray.md#reissue). Connect and check that websites load.
+
 ## Telegram won't connect or limits are missing {#telegram}
 
 1. **On the VPS**, open `vpm` → **[3] Telegram Proxy**. If the service is stopped, you can still view clients and links. If it has failed, [contact support](#support). A working website alone does not confirm a working proxy.

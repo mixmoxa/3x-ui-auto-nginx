@@ -33,7 +33,7 @@ At the fourth installer prompt, choose **Y** to see additional options. Each is 
 For your first installation, we recommend leaving the additional connections disabled (`N`). Later, you can deliberately select the options you need during a new installation or use the panel's native features within the project's configuration.
 
 !!! warning "Keep the preconfigured inbounds"
-    If you do not need a preconfigured inbound, disable it in the panel instead of deleting or recreating it. The project relies on its ID and associated Host records during updates and domain changes. You can add your own inbounds. [What you can change manually](update.md#manual-changes).
+    If you do not need a preconfigured inbound, disable it in the panel instead of deleting or recreating it. The project relies on its ID and associated Host records during domain changes. You can add your own inbounds. [What you can change manually](update.md#manual-changes).
 
 ## What nginx does
 

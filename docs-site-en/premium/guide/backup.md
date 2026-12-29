@@ -16,6 +16,8 @@ description: "Save a VPM backup, restore apps, or move them to another VPS. Lear
 
 The backup includes the current website files. For Telegram Proxy it also preserves profiles, keys, access settings, limits, and saved quota usage. After restoring, check the [client cards](telegram.md#clients). If the archive contains older sites, [update them without reinstalling](updates.md#sites).
 
+**For XRAY**, a backup preserves each client's name, keys, subscription, allowed connections, and access status. Restoring a backup made before a key change brings back the old links. If those links may have leaked, [reissue the keys again](xray.md#reissue) and share the new subscriptions with their owners.
+
 **The archive is unencrypted and contains secrets.** Store a copy off the VPS where only you can access it.
 
 ## Create and download a backup {#create}

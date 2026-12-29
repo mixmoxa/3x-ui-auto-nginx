@@ -74,7 +74,7 @@ The result should be `root`. Run the following commands **on the VPS as root**, 
 **We recommend setting up SSH key authentication.** The [dedicated guide](guides/ssh-keys.md) shows how to create and upload a key using Termius or PowerShell on Windows 11, verify login and keep access to the server.
 
 !!! danger "Reinstalling deletes managed data"
-    Downloading and launching the manager does not reinstall anything by itself. On an existing VPS, **1. Installation** replaces the 3x-ui database and nginx configuration after confirmation. For compatible installations, use **7. Update**. If the manager says compatibility is not confirmed, read the [project update guide](guides/update.md) first.
+    Downloading and opening the manager does not reinstall anything. Confirming **1. Installation** replaces the 3x-ui database and nginx configuration. For an existing server, see the [maintenance guide](guides/update.md).
 
 <a id="start-download"></a>
 
@@ -130,7 +130,7 @@ Answering `Y` opens separate prompts for WebSocket/Trojan gRPC, XTLS Vision, Amn
 
 **Ordinary standalone VPS:** the English-language menu defaults to `N` (the Russian menu defaults to `Y`). If enabled and successfully configured, Russian websites and services selected by Xray routing rules will see Cloudflare's IP instead of your VPS's IP. This avoids revealing your VPS's direct address to those destinations.
 
-WARP **does not hide your address from every website**, is not a system-wide VPN, and does not affect device traffic that was never sent through the proxy. When enabled, the installer registers a device with Cloudflare and accepts its terms of service. If Cloudflare is unavailable, WARP configuration may finish with a partial result.
+WARP **does not hide your address from every website** and does not affect device traffic that was never sent through the proxy. When enabled, the installer registers a device with Cloudflare and accepts its terms of service. If Cloudflare is unavailable, WARP configuration may finish with a partial result.
 
 !!! warning "Special case: cascade entry server"
     If this VPS will be the **entry** server in a two-VPS cascade, **choose N**. WARP on that server is incompatible with Cascade because of the Xray routing rules. WARP is allowed on the **exit** server. [Detailed cascade guide](guides/cascade.md).
@@ -151,10 +151,10 @@ Choose **Y** if you want your first client and a ready-to-use subscription. Choo
 
 ## 5. Verify the result
 
-When installation finishes, the installer displays the panel address, username, password, component status and project update availability. If the initial client's subscription passed verification, the installer also displays its link.
+After installation, the manager displays the panel URL, username, password, and component status. If the first client's subscription passed verification, you will also see its link.
 
 !!! warning "If you see PARTIAL"
-    Check **Core stack** and **Project Update** in the report. If the core services are running and updates are available, keep the installation and check the specific warning. If the report cannot confirm that the services are running or that rollback succeeded, investigate the reported error before making changes.
+    Check **Core stack**. If services are running, resolve the specific warning. If service health or rollback could not be verified, save the report and investigate before trying again.
 
 Starting with v3.3.0, the installer checks the sign-in page and each cover site over HTTPS. If only one cover site fails verification, save your credentials, check the affected domain, and test your connections. You can keep the installation.
 
@@ -177,7 +177,7 @@ If something does not work, read the specific installer error first and check yo
 Connect to the working VPS via SSH and run `sudo -i` if necessary.
 
 !!! warning "Always use the latest manager"
-    A saved script does not update itself. Download the latest stable release for maintenance and choose option 7 to update. Disable unused preconfigured connections rather than deleting them or their managed Hosts. [Compatibility rules](guides/update.md#manual-changes).
+    Saved scripts do not update automatically. Download the latest stable release for maintenance. Disable unused connections in the panel. Keep preconfigured connections and Host records for [domain changes](guides/update.md#manual-changes).
 
 **On the VPS as root**, download and launch the manager:
 
@@ -194,9 +194,10 @@ Other menu options are available for day-to-day tasks:
 - **4. Telegram Web Proxy Manager**: [your own Telegram web proxy with HTTPS](guides/telegram-web-proxy.md), including on a cascade entry VPS.
 - **5. Cascade**: [step-by-step setup of two VPS instances](guides/cascade.md).
 - **6. My server details**: view available addresses and information about your server.
-- **7. Update**: [in-place project updates](guides/update.md#why-no-update) for compatible installations from v3.0.0 onward.
+- **[7] VPS PREMIUM MANAGER** shows [Premium features](premium/index.md) and helps [prepare a client transfer](premium/guide/transfer.md#auto).
+- **[R] Recover interrupted Update** appears when needed. Read the [recovery steps](guides/update.md#update-error) before confirming.
 
-If the manager cannot confirm compatibility, [check how to migrate clients with Backup v3](guides/update.md#client-reinstall) before reinstalling.
+[Update the panel and Xray](guides/update.md#components) · [Reinstall and keep clients](guides/update.md#client-reinstall)
 
 [Other guides](guides/index.md){ .md-button }
 [SSH keys for Ubuntu](guides/ssh-keys.md){ .md-button }
