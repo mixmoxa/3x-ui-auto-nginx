@@ -265,7 +265,11 @@ clean_previous_install() {
     local had_awg=n
     if [[ ${INSTALL_AWG:-n} != y ]] && has_managed_awg_inbound "${XUIDB:-/etc/x-ui/x-ui.db}"; then had_awg=y; fi
     rm -rf /etc/systemd/system/x-ui.service /usr/local/x-ui /etc/x-ui || return 1
-    rm -rf /etc/nginx/sites-enabled/* || return 1
+    local site
+    for site in /etc/nginx/sites-enabled/*; do
+        case ${site##*/} in zz-telemt-web-manager.conf|zz-telemt-web-manager-acme.conf) continue ;; esac
+        rm -rf -- "$site" || return 1
+    done
     rm -rf /etc/nginx/sites-available/* || return 1
     rm -rf /etc/nginx/stream-enabled/* || return 1
 
@@ -3719,7 +3723,8 @@ vision_certificate_for_reinstall() {
     [[ "$old_domain" != "${domain:-}" && "$old_domain" != "${reality_domain:-}" &&
        ( ${INSTALL_VISION:-n} != y || "$old_domain" != "${vision_domain:-}" ) ]] || return 1
     if grep -Fxq -e "PANEL_DOMAIN=$old_domain" -e "REALITY_DOMAIN=$old_domain" "$core_hook" 2>/dev/null ||
-       grep -Fq -- "/etc/letsencrypt/live/$old_domain/" /etc/nginx/conf.d/telemt-web-manager.conf 2>/dev/null; then
+       grep -Fq -- "/etc/letsencrypt/live/$old_domain/" /etc/nginx/conf.d/telemt-web-manager.conf \
+           /etc/nginx/sites-enabled/zz-telemt-web-manager.conf 2>/dev/null; then
         return 1
     fi
     check_webroot_lineage "$old_domain" delete 2>/dev/null || return 1
@@ -4601,6 +4606,15 @@ run_installation() (
     check_os
     check_cpu
     parse_installation_args "$@" || exit $?
+    # Standalone TWPM terminates TLS on the same socket AUTO needs for SNI.
+    local site
+    for site in /etc/nginx/conf.d/telemt-web-manager.conf /etc/nginx/sites-enabled/zz-telemt-web-manager.conf; do
+        if [[ -f $site ]] && grep -q '^# Managed by telemt-web-manager ' "$site" &&
+           grep -Eq '^[[:space:]]*listen[[:space:]]+((0\.0\.0\.0|\[::\]):)?443[[:space:]]+ssl([[:space:]]|;)' "$site"; then
+            msg_err "$(ui_text 'Standalone TWPM uses public TCP/443 in %s. AUTO NGINX needs this port for SNI. Install AUTO NGINX first, then use option 4 to install TWPM on a separate unused subdomain.' 'Автономный TWPM использует публичный TCP/443 в %s. AUTO NGINX нужен этот порт для SNI. Сначала установите AUTO NGINX, затем через пункт 4 установите TWPM на отдельный свободный поддомен.' "$site")"
+            exit 1
+        fi
+    done
     [[ -z "$PANEL_VERSION" ]] || _validate_panel_version "$PANEL_VERSION" || exit 1
     initialize_installation
     main
@@ -5018,7 +5032,23 @@ telegram_manager_action() (
     [[ -s $stage/install.sh ]] || {
         msg_err "$(ui_text 'Telegram Manager bootstrap download is empty.' 'Загружен пустой bootstrap Telegram Manager.')" >&2; exit 1;
     }
-    bash "$stage/install.sh" --version v1.3.6
+    # Only a stable 1.x prologue needs an explicit tag. The bootstrap checks
+    # the installed pair, the published release and major-version compatibility.
+    local manager=/opt/telemt-web-manager/telemt-web-manager.sh version
+    local -a args=()
+    if [[ -f $manager && ! -L $manager && ! -L ${manager%/*} ]] &&
+       version=$(LC_ALL=C awk -F= '
+           /^[[:space:]]*#/ { next }
+           /SCRIPT_VERSION[[:space:]]*=/ { count++ }
+           NR == 7 && /^readonly SCRIPT_VERSION=1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ { version=$2 }
+           END { if (count == 1) print version }
+       ' "$manager") && [[ -n $version ]]; then
+        # Some early 1.x releases report an older SCRIPT_VERSION. Never
+        # select a manager below AUTO's previous compatible 1.x release.
+        version=$(printf '%s\n' 1.3.6 "$version" | sort -V | tail -n1)
+        args=(--version "v$version")
+    fi
+    bash "$stage/install.sh" "${args[@]}"
     status=$?
     if (( status == 0 )); then ui_complete
     else msg_err "$(ui_text 'Telegram Manager bootstrap failed (exit %d).' 'Bootstrap Telegram Manager завершился с ошибкой (код %d).' "$status")" >&2; fi

@@ -336,7 +336,8 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                 ('omit', 'n', '', 'ru', True), ('rename', 'y', 'new-vision.example.com', 'en', True),
                 ('same', 'y', domain, 'en', False), ('foreign', 'n', '', 'en', False),
                 ('missing', 'n', '', 'en', False), ('foreign archive', 'n', '', 'en', False),
-                ('new panel', 'n', '', 'en', False), ('shared TWPM domain', 'n', '', 'en', False)):
+                ('new panel', 'n', '', 'en', False), ('shared TWPM domain', 'n', '', 'en', False),
+                ('shared TWPM sites-enabled', 'n', '', 'en', False)):
             with self.subTest(case=case):
                 self.calls.unlink(missing_ok=True)
                 certificates(self.root, extra=(domain,))
@@ -357,8 +358,9 @@ confirm_destructive_reinstall && preflight_vision_artifacts && clean_previous_in
                     (sites/'vision-acme.conf').write_text(vision.acme_config(domain, ipv6=False))
                     for site in sites.iterdir():
                         site.chmod(0o644)
-                if case == 'shared TWPM domain':
-                    vhost = self.root/'etc/nginx/conf.d/telemt-web-manager.conf'
+                if case.startswith('shared TWPM'):
+                    location = 'conf.d/telemt-web-manager.conf' if case == 'shared TWPM domain' else 'sites-enabled/zz-telemt-web-manager.conf'
+                    vhost = self.root/'etc/nginx'/location
                     vhost.parent.mkdir(parents=True, exist_ok=True)
                     vhost.write_text(f'ssl_certificate {cert};\n')
                 script = '''
@@ -384,6 +386,8 @@ UI_LANG=$LANGUAGE
                 self.assertEqual(('certbot '+command) in result.stdout, deletes)
                 self.assertTrue(cert.is_file())
                 self.assertEqual(hook.exists(), case in ('same', 'foreign'))
+                if case.startswith('shared TWPM'):
+                    vhost.unlink()
 
     def test_legacy_cron_removal_preserves_unrelated_jobs(self):
         cron = self.root/'cron'

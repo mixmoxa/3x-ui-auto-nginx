@@ -1172,8 +1172,12 @@ include /etc/nginx/snippets/x-ui-auto-optional/*.conf;
         root=self.f.root;launcher=root/'launcher';marker=root/'handoff';network=root/'downloads'
         launcher.write_text('#!/bin/bash\nprintf stale > "$MARKER"\n');launcher.chmod(0o755)
         original=launcher.read_bytes()
+        manager=root/'telemt-web-manager.sh'
+        prologue='#!/usr/bin/env bash\n# Telegram Web Proxy Manager.\nset +x\nset -Eeuo pipefail\numask 077\nexport LC_ALL=C\n'
+        manager.write_text(prologue+'readonly SCRIPT_VERSION=1.3.5\nexit 97\n')
         library=root/'library'
-        library.write_text((ROOT/'x-ui-latest.sh').read_text().replace('/usr/local/bin/telegram-web-proxy-manager',str(launcher)))
+        library.write_text((ROOT/'x-ui-latest.sh').read_text().replace('/usr/local/bin/telegram-web-proxy-manager',str(launcher))
+                           .replace('/opt/telemt-web-manager/telemt-web-manager.sh',str(manager)))
         script='source "'+str(library)+'"\n'+'''
 acquire_stack_lock() { return 99; }
 curl() {
@@ -1181,7 +1185,11 @@ curl() {
     printf '%s' "${BODY-fixture}" > "${@: -1}"
     return "${DOWNLOAD_EXIT:-0}"
 }
-bash() { [[ $# == 3 && $2 == --version && $3 == v1.3.6 ]] || return 91; cat "$1" > "$MARKER"; return "${BOOTSTRAP_EXIT:-0}"; }
+bash() {
+    if [[ $EXPECT_LATEST == yes ]]; then [[ $# == 1 ]] || return 90
+    else [[ $# == 3 && $2 == --version && $3 == v1.3.6 ]] || return 91; fi
+    cat "$1" > "$MARKER"; return "${BOOTSTRAP_EXIT:-0}"
+}
 telegram_manager_action
 '''
         for body in ('installed-1.x-first-run','installed-1.x-repeat'):
@@ -1200,6 +1208,14 @@ telegram_manager_action
             self.assertTrue(result.stderr.strip())
             if 'BOOTSTRAP_EXIT' not in env:self.assertFalse(marker.exists())
             self.assertEqual(launcher.read_bytes(),original)
+        for version in ('2.0.0','2.1.0','1.3.5-rc.1','1.03.5','1.3.5\nreadonly SCRIPT_VERSION=2.0.0',
+                        '1.3.5\nSCRIPT_VERSION=1.3.6','broken'):
+            with self.subTest(version=version):
+                manager.write_text(prologue+'readonly SCRIPT_VERSION='+version+'\nexit 97\n')
+                result=subprocess.run(['bash','-c',script],text=True,capture_output=True,
+                    env={**os.environ,'MARKER':str(marker),'NETWORK':str(network),'EXPECT_LATEST':'yes','BOOTSTRAP_EXIT':'43'})
+                self.assertEqual(result.returncode,43)
+                self.assertEqual(launcher.read_bytes(),original)
 
     def test_telegram_companion_safe_handoff_and_bootstrap(self):
         root=self.f.root
@@ -1209,6 +1225,7 @@ telegram_manager_action
         marker=root/'external';network=root/'network'
         source=(ROOT/'x-ui-latest.sh').read_text()
         for old,new in (('/usr/local/bin/telegram-web-proxy-manager',str(launcher)),('/etc/os-release',str(osfile)),
+                        ('/opt/telemt-web-manager/telemt-web-manager.sh',str(root/'manager')),
                         ('/etc/x-ui/x-ui.db',str(db)),('/etc/nginx/nginx.conf',str(nginx)),
                         ('/etc/nginx/stream-enabled/stream.conf',str(stream))):
             source=source.replace(old,new)
@@ -1221,8 +1238,12 @@ nginx() {
     [[ $* == '-t -q' ]] || { echo nginx-success-noise; return 92; }
     [[ ${NGINX_EXIT:-0} == 0 ]] || { echo nginx-real-error >&2; return "$NGINX_EXIT"; }
 }
-curl() { printf '%s\n' "$*" > "$NETWORK"; [[ ${DOWNLOAD_EXIT:-0} == 0 ]] || return "$DOWNLOAD_EXIT"; printf fixture > "${@: -1}"; }
-bash() { [[ $# == 3 && -f $1 && $2 == --version && $3 == v1.3.6 ]] || return 91; printf bootstrap > "$MARKER"; return "${EXTERNAL_EXIT:-0}"; }
+curl() { printf '%s\n' "$*" > "$NETWORK"; [[ ${DOWNLOAD_EXIT:-0} == 0 ]] || return "$DOWNLOAD_EXIT"; printf '%s' "${BODY-fixture}" > "${@: -1}"; }
+bash() {
+    [[ $# == 1 && -s $1 && $(stat -c %a "${1%/*}") == 700 ]] || return 91
+    [[ ! -t 0 || -t 1 ]] || return 92
+    printf bootstrap > "$MARKER"; return "${EXTERNAL_EXIT:-0}"
+}
 telegram_manager_action
 '''
         def run(answer='y\n',**env):
@@ -1245,11 +1266,13 @@ telegram_manager_action
         self.assertNotEqual(failure.returncode,0);self.assertIn('nginx-real-error',failure.stderr)
         entry=root/'tty-entry'
         entry.write_text(setup.removesuffix('telegram_manager_action\n')+"recover_domain_operation() { :; }\nentrypoint\n")
-        def menu(answers,code=0):
+        def menu(answers,code=0,**options):
             marker.unlink(missing_ok=True);network.unlink(missing_ok=True)
-            env={'MARKER':str(marker),'NETWORK':str(network)}
+            env={'MARKER':str(marker),'NETWORK':str(network),**options}
             result,text=tty_run(entry,answers,env=env)
             self.assertEqual(result,code,text)
+            if network.exists():
+                self.assertFalse(Path(network.read_text().split()[-1]).parent.exists())
             return text
         for language, menu_label, prompt in (
             ('1','[1] Installation','Would you like to proceed with installing Telegram Web Proxy Manager? [Y/n]:'),
@@ -1270,6 +1293,7 @@ telegram_manager_action
             osfile.write_text(osdata);self.assertNotEqual(run().returncode,0);self.assertFalse(network.exists())
         osfile.write_text('ID=ubuntu\nVERSION_ID=26.04\n')
         db.unlink();self.assertNotEqual(run().returncode,0);self.assertFalse(network.exists())
+        self.assertIn('Сначала выполните пункт 1',menu(b'2\n4\n',1))
         launcher.write_text('#!/bin/bash\nprintf launcher > "$MARKER"\nexit "${EXTERNAL_EXIT:-0}"\n');launcher.chmod(0o755)
         self.assertEqual(run(ACTIVE_EXIT='1').returncode,0);self.assertEqual(marker.read_text(),'bootstrap');self.assertTrue(network.exists())
         self.assertEqual(run(EXTERNAL_EXIT='43').returncode,43)
@@ -1279,12 +1303,79 @@ telegram_manager_action
             self.assertNotIn('Telegram Web Proxy Manager? [Y/n]',text)
             self.assertTrue(network.exists())
             self.assertEqual(marker.read_text(),'bootstrap')
+        self.assertIn('Cannot download',menu(b'1\n4\n',23,DOWNLOAD_EXIT='23'))
+        self.assertIn('пустой bootstrap',menu(b'2\n4\n',1,BODY=''))
+        self.assertIn('bootstrap failed',menu(b'1\n4\n',42,EXTERNAL_EXIT='42'))
         for mode in (0o777,0o775,0o644):
             launcher.chmod(mode);self.assertNotEqual(run().returncode,0);self.assertFalse(marker.exists())
+        self.assertIn('Unsafe Telegram Manager launcher',menu(b'1\n4\n',1))
         launcher.chmod(0o755);os.chown(launcher,1000,1000)
         self.assertNotEqual(run().returncode,0);self.assertFalse(marker.exists())
         launcher.unlink();launcher.symlink_to('/bin/true')
         self.assertNotEqual(run().returncode,0);self.assertFalse(network.exists())
+
+    def test_standalone_twpm_stops_only_installation_before_changes(self):
+        from test_personal_backup import INSTALLER, relocated
+        from telemt_fixtures import VHOSTS
+        f=self.f
+        library=f.root/'library'; library.write_text(relocated(INSTALLER,f.root))
+        script=f.root/'install'
+        script.write_text(f'source "{library}"\n'+'''
+acquire_stack_lock() { :; }
+recover_domain_operation() { :; }
+check_os() { :; }
+check_cpu() { :; }
+validate_domains() { echo REACHED; exit 51; }
+entrypoint "$@"
+''')
+        def cli():
+            return subprocess.run(['bash',script,'-install','y'],text=True,capture_output=True)
+        self.assertEqual(cli().returncode,51)
+        f.write('/usr/local/bin/telegram-web-proxy-manager','exit 91',0o755)
+        self.assertEqual(cli().returncode,51)
+        f.write('/var/lib/telemt/state','fixture',0o600)
+        f.write('/etc/letsencrypt/live/telegram.example.com/privkey.pem','fixture',0o600)
+        for name in ('conf.d/telemt-web-manager.conf','sites-enabled/zz-telemt-web-manager.conf'):
+            path='/etc/nginx/'+name
+            with self.subTest(name=name):
+                sni=VHOSTS['site']
+                direct=sni.replace('127.0.0.1:7444 ssl http2 proxy_protocol','443 ssl http2')
+                self.assertNotEqual(sni,direct)
+                for text in (sni+'# listen 443 ssl;\n','server { listen 443 ssl; }\n'):
+                    f.write(path,text)
+                    self.assertEqual(cli().returncode,51)
+                f.write(path,direct)
+                live=f.telemt_live_state()
+                state=[f.path('/var/lib/telemt/state'),f.root/'services.json',f.path('/etc/x-ui/x-ui.db')]
+                before=[p.read_bytes() for p in state]
+                result=cli()
+                self.assertEqual(result.returncode,1)
+                for language,words in ((b'1','option 4'),(b'2','пункт 4')):
+                    code,output=tty_run(script,language+b'\n1\n')
+                    self.assertEqual(code,1)
+                    self.assertIn(words,output)
+                    self.assertIn('TWPM',output)
+                    self.assertIn('443',output)
+                    self.assertNotIn('REACHED',output)
+                self.assertTrue(live==f.telemt_live_state())
+                self.assertTrue(before==[p.read_bytes() for p in state])
+                f.path(path).unlink()
+
+    def test_reinstall_keeps_twpm_sites_and_stream_includes(self):
+        from test_personal_backup import INSTALLER, relocated
+        f=self.f; f.seed_telemt(True,modern=True)
+        enabled=f.path('/etc/nginx/sites-enabled');enabled.mkdir(exist_ok=True)
+        acme=enabled/'zz-telemt-web-manager-acme.conf'
+        f.path('/etc/nginx/conf.d/telemt-web-manager-acme.conf').rename(acme)
+        (enabled/'default').touch()
+        paths=[acme,*f.path('/etc/nginx').glob('*/telemt-web-manager.conf')]
+        before=[p.read_bytes() for p in paths]
+        library=f.root/'library';library.write_text(relocated(INSTALLER,f.root))
+        subprocess.run(['bash','-c','source "$1"; has_managed_awg_inbound() { return 1; }; clean_previous_install',
+                        'fixture',library],check=True)
+        self.assertFalse((enabled/'default').exists())
+        self.assertTrue(acme.is_file())
+        self.assertTrue(before==[p.read_bytes() for p in paths])
 
     def test_russian_backup_restore_confirmation_status_and_partial_messages(self):
         from test_personal_backup import relocated, TWPM_RESTORE_EN, TWPM_RESTORE_RU

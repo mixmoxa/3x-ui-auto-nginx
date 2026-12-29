@@ -2448,6 +2448,16 @@ rules:
                     self.assertEqual(stream['tlsSettings']['alpn'],['h3'])
         self.passed.append('Subscription semantics')
 
+    def test_twpm_v2_bootstrap_and_nginx_plans(self):
+        from twpm_acceptance import SOURCES
+        base='https://raw.githubusercontent.com/xPROMSx/telegram-web-proxy-manager/060da8f6bb61f0f34d7bde165ef061e1bcb55d00/'
+        for path,digest in SOURCES.items():
+            fetch_archive(self.root/Path(path).name,base+path,digest,download)
+        # The real bootstrap enforces root ownership, even for a relocated pair.
+        subprocess.run(['sudo','--preserve-env=NGINX_BIN,PYTHONDONTWRITEBYTECODE',sys.executable,
+                        ROOT/'tests/twpm_acceptance.py',self.root],check=True,timeout=120)
+        self.passed.append('TWPM 2.0 bootstrap and stream plans (private fixtures)')
+
     def test_telemt_backup_restore_accepts_real_manager_install_plan(self):
         # Authenticated original v1.1.5 parser, never a simplified local stand-in.
         helper = self.tools/'telemt-safety.py'

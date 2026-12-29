@@ -322,7 +322,8 @@ class DomainFixture:
                     if args[1]=='-T':
                         text=''
                         for path in fixture.p('/etc/nginx/sites-enabled').iterdir():
-                            text+='# configuration file /etc/nginx/sites-enabled/'+path.name+':\n'+fixture.p(os.readlink(path)).read_text()+'\n'
+                            source=fixture.p(os.readlink(path)) if path.is_symlink() else path
+                            text+='# configuration file /etc/nginx/sites-enabled/'+path.name+':\n'+source.read_text()+'\n'
                         return text.encode()
                     return b''
                 raise AssertionError('Unexpected fixture command')
