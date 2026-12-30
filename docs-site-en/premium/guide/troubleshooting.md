@@ -43,7 +43,8 @@ VPM verifies the link to your public IPv4 address at sign-in. If the address cha
 
 1. **On the VPS**, open `vpm` → **[2] XRAY**. If stopped, choose **[3] Start**.
 2. In **[2] Client management**, find the client and open the card. Check access and allowed connections. If the menu looks different, [update VPM to 2.9](updates.md#manager).
-3. **On the device**, refresh the subscription and select an allowed connection. If the keys were reissued, [import the new subscription](xray.md#reissue). Connect and check that websites load.
+3. Return to XRAY and choose **[7] Check connections**. [Review the results](xray.md#check) for certificates, subscriptions, and the connection type you use.
+4. **On the device**, refresh the subscription and select an allowed connection. If the keys were reissued, [import the new subscription](xray.md#reissue). Connect and check that websites load.
 
 ## Telegram won't connect or limits are missing {#telegram}
 

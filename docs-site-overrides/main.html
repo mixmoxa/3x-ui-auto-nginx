@@ -259,12 +259,15 @@ function setupPremium(root) {
       Object.assign(clients[0], {connected:true, traffic:512})
       clients.push({...sample(1, 2), connected:true, traffic:256, used:1, quota:2, ips:2})
     }
-    const xray = {query:'', page:0, links:false, next:4, clients:[
+    const xray = {blockRu:true, blockTorrent:true, query:'', page:0, links:false, next:4, clients:[
       {name:'Default', mode:0, enabled:true, key:1},
       {name:'Anna', mode:1, enabled:true, key:2},
       {name:'Max', mode:2, enabled:false, key:3}
     ]}
-    if (!apps[1]) { xray.clients.length = 1; xray.next = 2 }
+    if (apps[1]) {
+      Object.assign(xray.clients[0], {online:true, received:384, sent:24})
+      Object.assign(xray.clients[1], {received:128, sent:8})
+    } else { xray.clients.length = 1; xray.next = 2 }
     return {apps, clients, xray, client:true, nextKey:3, nginx:!!i, sites:apps.slice(0, 3)}
   }
   const profiles = [0, 1, 2, 3].map(fresh)
@@ -309,6 +312,11 @@ function setupPremium(root) {
       row.firstChild.firstChild.textContent = who.name
     }
     button(preview, t('Все клиенты','All clients') + ' · ' + x.clients.length + ' ↗', openXray).className = 'detail'
+    button(preview, t('Статистика','Statistics') + ' ↗', () => {
+      profile = 2
+      render(2, false, 'stats')
+      openDemo()
+    }).className = 'detail'
   }
 
   function openXray() {
@@ -346,6 +354,12 @@ function setupPremium(root) {
     const pending = state.sites.filter(Boolean).length + Number(state.nginx)
     let goBack = () => render()
     const apps = state.apps
+    const modes = [tr('Всё через каскад','All via cascade'), tr('Российский трафик напрямую','Russian traffic directly'),
+      tr('Блокировать российский трафик','Block Russian traffic')]
+    const resetTraffic = () => {
+      if (!apps[1]) return
+      for (const who of state.xray.clients) Object.assign(who, {online:false, received:0, sent:0})
+    }
     const running = tr('Работает', 'Running')
     let back = tr('Назад', 'Back')
     const current = tr('Актуально', 'Up to date')
@@ -385,8 +399,8 @@ function setupPremium(root) {
       const active = x.clients.filter(who => who.enabled).length
       const status = who => who.enabled ? tr('Включён','Enabled') : tr('Отключён','Disabled')
       const tone = who => who.enabled ? 'ok' : 'dim'
-      const restart = tr('При перезапуске Xray связь у всех клиентов может ненадолго прерваться.',
-        'On a VPS, client changes restart Xray and may briefly interrupt connections.')
+      const restart = tr('Xray перезапустится. Счётчики обнулятся, связь может ненадолго прерваться.',
+        'Xray will restart, resetting counters and briefly interrupting connections.')
       const openList = linksOnly => {
         x.links = linksOnly
         x.query = ''
@@ -399,6 +413,17 @@ function setupPremium(root) {
         note(tr('Подключения','Connections'), types[c.mode])
       }
       const feedback = message => note(message, '✓', 'ok')
+      const counters = people => {
+        const total = key => traffic(people.reduce((sum, who) => sum + (who[key] || 0), 0))
+        note(tr('Получено','Received'), total('received'))
+        note(tr('Отправлено','Sent'), total('sent'))
+      }
+      const policy = blocked => blocked ? tr('Заблокирован','Blocked') : tr('Разрешён','Allowed')
+      const routeLabel = field => field === 'blockRu' ? tr('направления РФ','Russian destinations') : 'BitTorrent'
+      const toggleRule = field => (x[field] ? tr('Разрешить ','Allow ') : tr('Блокировать ','Block ')) + routeLabel(field)
+      const statistics = tr('Статистика','Statistics')
+      const routing = tr('Маршрутизация','Routing')
+      const startFirst = tr('Запусти XRAY через [3].','Start XRAY using [3].')
       const perPage = 4
       let n = 0
       const item = (label, run, value, color) => option(++n, label, run, value, color)
@@ -413,6 +438,9 @@ function setupPremium(root) {
         item(tr('Обновить XRAY и геоданные','Update XRAY and geodata'),
           () => x.stopped ? go('stopped') : render(5, true, 'xray', null, {index:1}),
           state.sites[1] ? tr('Сайты','Sites') : current, state.sites[1] ? 'gold' : 'ok')
+        item(routing, () => go('routing'))
+        item(tr('Проверить подключения','Check connections'), () => go('check'))
+        option(8, statistics, () => go('stats'))
         rule()
         if (detail) feedback(detail)
         else note(tr('Открой [2] и выбери клиента или создай нового.', 'Open [2] to select a client or add one.'))
@@ -421,11 +449,72 @@ function setupPremium(root) {
       }
 
       goBack = home
-      if (view === 'service' || view === 'restart' || view === 'stopped') {
+      if (view === 'stats') {
+        note(statistics, tr('Пример','Sample'), 'gold')
+        note(tr('Всего клиентов','Total clients'), x.clients.length)
+        note(tr('Доступ включён','Access enabled'), active)
+        if (x.stopped) { note(startFirst); return }
+        note(tr('Сейчас активны','Active now'), x.clients.filter(who => who.online).length, 'ok')
+        counters(x.clients)
+        note(tr('Перезапуск обнуляет счётчики.', 'Counters reset on restart.'))
+        item(tr('Обновить показатели','Refresh statistics'), () => {
+          const who = x.clients.find(person => person.enabled)
+          if (who) {
+            who.online = true
+            who.received = (who.received || 0) + 16
+            who.sent = (who.sent || 0) + 2
+          }
+          go('stats')
+        })
+      } else if (view === 'check') {
+        note(tr('Проверка с VPS','Check from VPS'), tr('Пример','Sample'), 'gold')
+        if (x.stopped) note(startFirst)
+        else {
+          const result = (label, ok = true) => note(label, ok ? tr('Работает','Working')
+            : tr('Нет доступного клиента','No eligible client'), ok ? 'ok' : 'gold')
+          result(tr('Служба и порты','Service & listeners'))
+          result('TLS REALITY')
+          result('TLS XHTTP')
+          result(tr('Подписки HTTPS','HTTPS subscriptions'), active > 0)
+          for (const mode of [1, 2]) {
+            const who = x.clients.find(person => person.enabled && (!person.mode || person.mode === mode))
+            result(types[mode], Boolean(who))
+            if (who) who.received = (who.received || 0) + 1
+          }
+          note(tr('Из твоей сети результат может отличаться.', 'Results on your network may differ.'))
+        }
+        item(tr('Повторить проверку','Retry check'), () => go('check'))
+      } else if (view === 'routing') {
+        note(routing)
+        if (state.connected) {
+          note(tr('Каскад','Cascade'), modes[state.mode], 'gold')
+          note(tr('Сменить режим в главном меню → [7] Каскады', 'Change mode in Main menu → [7] Cascades'))
+        }
+        note(state.connected ? tr('Трафик РФ без каскада','Russia without cascade') :
+          tr('Трафик РФ','Russian traffic'), policy(x.blockRu))
+        note('BitTorrent', policy(x.blockTorrent))
+        note(tr('Только распознанный BitTorrent.', 'Only recognized BitTorrent traffic.'))
+        note(tr('Частные адреса','Private addresses'), tr('Всегда закрыты','Always blocked'))
+        if (x.stopped) { note(startFirst); return }
+        if (!state.connected) item(toggleRule('blockRu'), () => go('rule', null, 'blockRu'))
+        item(toggleRule('blockTorrent'), () => go('rule', null, 'blockTorrent'))
+      } else if (view === 'rule') {
+        goBack = () => go('routing')
+        note(toggleRule(detail))
+        if (detail === 'blockTorrent' && x.blockTorrent)
+          note(tr('Хостер может запрещать BitTorrent.', 'Your host may prohibit BitTorrent.'))
+        note(restart)
+        item(tr('Подтвердить в демо','Confirm in demo'), () => {
+          x[detail] = !x[detail]
+          resetTraffic()
+          goBack()
+        })
+      } else if (view === 'service' || view === 'restart' || view === 'stopped') {
         if (view === 'stopped') note(tr('Сначала запусти XRAY.', 'Start XRAY first.'))
-        else if (!x.stopped) note(view === 'restart' ? tr('Соединения ненадолго прервутся.', 'Connections will briefly pause.') :
+        else if (!x.stopped) note(view === 'restart' ? restart :
           tr('Подключения и подписки станут недоступны до запуска.', 'Connections and subscriptions will be unavailable until you start XRAY.'))
         item(tr('Подтвердить в демо','Confirm in demo'), () => {
+          resetTraffic()
           if (view !== 'restart') x.stopped = !x.stopped
           go('', null, view === 'restart' ? tr('XRAY перезапущен','XRAY restarted') :
             x.stopped ? tr('XRAY остановлен','XRAY stopped') : tr('XRAY запущен','XRAY started'))
@@ -483,6 +572,7 @@ function setupPremium(root) {
           } else if (x.clients.some(who => who !== c && who.name.toLowerCase() === name.toLowerCase())) {
             error.textContent = tr('Имя уже занято.', 'Name already in use.')
           } else if (rename) {
+            resetTraffic()
             c.name = name
             go('card', c, tr('Имя изменено. Ссылки работают.', 'Renamed. Links still work.'))
           } else go('types', {name, enabled:true, mode:0}, 'new')
@@ -496,6 +586,10 @@ function setupPremium(root) {
       } else if (view === 'card') {
         goBack = list
         identify()
+        if (!x.stopped) {
+          note(tr('Активность сейчас','Active now'), c.online ? tr('Есть','Yes') : tr('Нет','No'), c.online ? 'ok' : 'dim')
+          counters([c])
+        }
         if (detail) feedback(detail)
         rule()
         if (c.enabled) {
@@ -520,6 +614,7 @@ function setupPremium(root) {
             c.mode = mode
             c.key = x.next++
             x.clients.push(c)
+            resetTraffic()
             x.query = ''
             x.page = Math.floor((x.clients.length - 1) / perPage)
             go('sub', c, tr('Клиент добавлен','Client added'))
@@ -604,6 +699,7 @@ function setupPremium(root) {
           note(tr('Каскад с этим ключом может перестать работать.', 'A cascade using this key may stop working.'), '!', 'gold')
         note(restart)
         item(tr('Подтвердить в демо','Confirm in demo'), () => {
+          resetTraffic()
           if (view === 'delete') {
             x.clients.splice(x.clients.indexOf(c), 1)
             go('clients', null, tr('Клиент удалён','Client deleted'))
@@ -1008,21 +1104,45 @@ function setupPremium(root) {
       }
     } else if (page === 7) {
       if (!apps[0] && !apps[1]) note(tr('Сначала установи 3X-UI или XRAY.','Install 3X-UI or XRAY first.'))
-      else if (!state.connected) {
+      else if (apps[1] && state.xray.stopped) note(tr('Сначала запусти XRAY.', 'Start XRAY first.'))
+      else if (view === 'mode') {
+        goBack = () => render(7)
+        note(tr('Изменить маршрутизацию','Change routing'))
+        modes.forEach((label, i) => option(i + 1, label, () => {
+          if (state.mode === i) render(7)
+          else render(7, true, 'confirmMode', null, i)
+        }, i === state.mode ? '✓' : '', 'ok'))
+      } else if (view === 'confirmMode') {
+        goBack = () => render(7, true, 'mode')
+        note(modes[detail])
+        if (apps[1]) note(tr('Xray перезапустится, счётчики обнулятся.', 'Xray will restart and counters will reset.'))
+        option(1, tr('Подтвердить в демо','Confirm in demo'), () => {
+          resetTraffic()
+          state.mode = detail
+          render(7)
+        })
+      } else if (!state.connected) {
         note(tr('Пример с двумя VPS','Two-server example'))
         note(tr('Создай ключ на выходном VPS. Затем подключи каскад на входном.',
           'Create a key on the exit VPS. Then connect the cascade on the entry VPS.'))
         option(1, tr('Создать ключ каскада','Create cascade key'), () => { state.key = true; render(7) })
         if (state.key) {
           note('exit.example.com', tr('Ключ готов','Key ready'), 'ok')
-          option(2, tr('Подключить каскад','Connect cascade'), () => { state.connected = true; render(7) })
+          option(2, tr('Подключить каскад','Connect cascade'), () => {
+            state.connected = true
+            state.mode = 1
+            resetTraffic()
+            render(7)
+          })
         }
       } else {
         note('entry.example.com → ' + (state.replaced ? 'new-exit.example.com' : 'exit.example.com'), '✓', 'ok')
-        note(tr('Российский трафик','Russian traffic'), tr('Напрямую','Direct'))
+        note(modes[state.mode], '✓', 'ok')
         option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
         if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
+        option(2, tr('Изменить маршрутизацию','Change routing'), () => render(7, true, 'mode'))
         option(3, tr('Заменить выходной сервер','Replace exit server'), () => {
+          resetTraffic()
           state.replaced = !state.replaced
           state.tested = false
           render(7)
@@ -1030,7 +1150,9 @@ function setupPremium(root) {
         if (state.replaced) note(tr('Пример замены по новому ключу. Профили устройств сохранены.',
           'Sample switch with a new key. Device profiles stay the same.'))
         option(4, tr('Отключить каскад','Disconnect cascade'), () => {
-          state.connected = state.tested = state.replaced = state.key = false; render(7)
+          resetTraffic()
+          state.connected = state.tested = state.replaced = state.key = false
+          render(7)
         })
       }
       more('cascade')

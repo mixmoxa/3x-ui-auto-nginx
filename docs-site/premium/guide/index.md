@@ -29,6 +29,8 @@ description: "Установка VPM, переход с AUTO NGINX, прилож
 - [Заменить сайты на доменах без переустановки](updates.md#sites)
 - [Добавить клиента XRAY и выбрать подключения](xray.md#clients)
 - [Заменить ссылку XRAY, если она попала к посторонним](xray.md#reissue)
+- [Посмотреть трафик клиентов XRAY](xray.md#stats) или [проверить подключения с VPS](xray.md#check)
+- [Изменить правила XRAY для российского трафика и BitTorrent](xray.md#routing)
 - [Выдать личную ссылку Telegram и настроить лимиты](telegram.md#clients)
 - [Связать два сервера в каскад](cascade.md#connect)
 - [Переустановить 3X-UI с сохранением клиентов](transfer.md#reinstall)

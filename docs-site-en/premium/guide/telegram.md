@@ -10,7 +10,7 @@ description: "Set up Telegram Proxy, share personal links and QR codes, check tr
 Telegram Proxy runs on its own in VPM. One domain name is enough. From the terminal, you can give each person a private link and QR code, check traffic usage, or revoke access for one profile. All you need on your phone is Telegram.
 
 - **New VPS?** [Install the proxy](#install) and [connect your first device](#connect).
-- **Already running a proxy?** [Keep your old link while switching to individual links](#upgrade).
+- **Already running Telegram Proxy?** [Update Telemt without changing links](updates.md#telegram) or [switch from a shared link to individual links](#upgrade).
 - **Sharing access?** [Add a client](#clients) and optionally [set limits](#limits).
 - **Someone forwarded a link?** [Rotate just that client's key](#access).
 

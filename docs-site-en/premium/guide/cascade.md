@@ -33,6 +33,8 @@ If the exit VPS runs XRAY, keep REALITY enabled for the cascade client. If you [
 3. After **Connection established**, select **Choose routing**. Use the table below to pick a mode.
 4. Check the summary before confirming. VPM applies the rules automatically. On 3X-UI, cascade rules take priority over WARP and lower rules. Do not save routes in the panel during this step. XRAY may briefly restart.
 
+**With XRAY on the entry VPS**, the cascade controls Russian traffic. The [BitTorrent rule](xray.md#routing) is independent and stays in effect after you disconnect the cascade. The exit VPS may have its own restrictions.
+
 If the exit server goes offline, traffic assigned to the cascade will not switch to a direct connection.
 
 | Mode | Where traffic goes |

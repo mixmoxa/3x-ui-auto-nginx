@@ -76,11 +76,16 @@ hide:
 <div>
 <div class="label">XRAY · VPM 2.9</div>
 <h3>Personal access without a web panel</h3>
-<p>Create a client for each device. Share a subscription or show a QR code. If a link leaks, reissue that client's keys. Everyone else keeps their existing links.</p>
+<p>Give each device its own subscription or QR code. Each client card shows current activity and how much data the client has received and sent since Xray started.</p>
+<p>If a link leaks, reissue just that client's keys. Everyone else keeps their existing links.</p>
 <p>REALITY Vision or XHTTP needs just one address. For both, create two subdomains under the same domain. VPM creates the sites, sets up NGINX and obtains certificates.</p>
 <details>
 <summary>Terminal controls</summary>
 <p>Find a client by part of their name. Open the client card to rename them, allow REALITY, XHTTP or both, or pause access. <a href="guide/xray.md#clients" class="link">Manage clients ↗</a></p>
+</details>
+<details>
+<summary>Statistics, connection checks, and routing</summary>
+<p><a href="guide/xray.md#stats" class="link">View traffic</a> for one client or all clients. If a connection fails, <a href="guide/xray.md#check" class="link">check certificates, subscriptions, and data transfer</a> from the VPS. Set separate <a href="guide/xray.md#routing" class="link">routing rules</a> for Russian destinations and BitTorrent.</p>
 </details>
 <button type="button" class="link try" data-demo="2" data-clients>Try XRAY client management ↗</button>
 </div>

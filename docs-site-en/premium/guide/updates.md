@@ -9,10 +9,10 @@ description: "Update VPM, apps, proxy websites, and Nginx rules without reinstal
 
 Connect to your VPS over SSH as root, run `vpm`, and open **[5] Update center**. For routine maintenance, check the Manager first, then return to the center and update apps one at a time as needed. Before changing apps, [save a backup](backup.md#create) and pick a time when a brief interruption is acceptable.
 
-**Moving to VPM 2.9?** [Update the manager](#manager). Your apps keep running.
+**Moving from VPM 2.8 to 2.9?** [Update the manager](#manager). Your apps keep running without a restart. Enabling XRAY statistics and updating Telegram Proxy are separate, optional steps.
 
-- **XRAY.** Open **[2] XRAY → [2] Client management** to [search, change connections, or reissue keys](xray.md#clients). Existing subscriptions keep working.
-- **Telegram Proxy.** If you used a shared link, it stays with the Default client. You can [share personal links and enable statistics](telegram.md#upgrade).
+- **XRAY.** [Client management](xray.md#clients), [routing](xray.md#routing), and [connection checks](xray.md#check) are available immediately. To see traffic on an existing installation, [enable statistics](xray.md#stats). Confirming restarts Xray.
+- **Telegram Proxy.** To switch to Telemt 3.5.18, return to the center and [update Telegram Proxy](#telegram) separately. Existing links stay valid.
 - **3X-UI.** If [Nginx configuration](#nginx) is available, review the changes. The rules for service directories disable directory listings while preserving subscription links.
 - **Still using older websites on your domains?** [Review the available changes](#sites). You can keep your sites until you're ready.
 
@@ -54,7 +54,10 @@ Select **XRAY** in the center or **Update XRAY and geodata** in the app menu. Ge
 
 ## Telegram Proxy {#telegram}
 
-With the proxy running, select **Telegram Proxy** in the center or open **[3] Telegram Proxy** → **[3] Update Telegram Proxy** from the main menu. Check the Telemt version and look for a [site replacement](#sites). Confirm the full list when ready. Afterward, check the proxy status in Telegram and send a message to Saved Messages using the existing connection.
+1. With the proxy running, select **Telegram Proxy** in the center or open **[3] Telegram Proxy** → **[3] Update Telegram Proxy** from the main menu.
+2. Check the Telemt version and review the full list. In 3.5.18, new WEB pages use PUT. Pages already open can still use POST. Links, keys, and limits stay in place. Updating Telemt may briefly interrupt connections.
+3. If the list includes a [website replacement](#sites), any pending changes to the shared Nginx configuration will apply with it. Select **[1] Update** to apply the entire list or **0** to postpone it.
+4. Wait for **Telegram Proxy updated**. In Telegram, check your existing connection and send a message to Saved Messages.
 
 ## AdGuard Home {#adguard}
 

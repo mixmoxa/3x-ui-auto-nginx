@@ -1,6 +1,6 @@
 ---
 title: "Standalone XRAY"
-description: "Install XRAY, connect a device with a QR code, choose REALITY or XHTTP for each client, and replace a leaked link."
+description: "Install XRAY, share a subscription, see client traffic, check connections, and change routing for Russian destinations and BitTorrent."
 ---
 
 # Standalone XRAY {.vpm-guide}
@@ -9,7 +9,7 @@ description: "Install XRAY, connect a device with a QR code, choose REALITY or X
 
 XRAY lets you manage your proxy in the terminal without a web panel. If you already use [3X-UI](3x-ui.md#clients), manage clients in its web panel.
 
-**Already running XRAY?** [Add a client](#clients), [get a link or QR code](#links), or [change access](#access).
+**Already running XRAY?** [Add a client](#clients), [get a QR code](#links), or [change access](#access). You can also [view statistics](#stats), [check connections](#check), and [change routing](#routing).
 
 ## Install and make your first connection {#install}
 
@@ -68,9 +68,36 @@ If a [cascade](cascade.md#change) uses this key, disabling or deleting the clien
 2. If the client was disabled, enable it when you are ready to restore access. Copy the new subscription URL and share it with the owner.
 3. [Import the new subscription](#connect-device) on the device and test the connection. Other clients keep their links.
 
-### Routing and updates
+## Who is online and how much data have they used? {#stats}
 
-Choose how to handle Russian IP addresses and domains during installation. Private address and BitTorrent restrictions apply in either mode. To route via a second server, see [Cascades](cascade.md). Use the [XRAY update](updates.md#xray) to maintain the core and geodata. You can also [replace sites](updates.md#sites) for all installed transports together.
+Connect to the VPS over SSH as root. Open `vpm` → **[2] XRAY** → **[8] Statistics**. New XRAY installations track usage by default.
+
+If you installed XRAY before updating VPM and see **[1] Enable statistics**, select it. Confirming restarts Xray and may briefly disconnect all clients. Press **1** to confirm or **0** to skip this for now. If XRAY is stopped, use **[3] Start** in the XRAY menu first.
+
+- **Access enabled** counts clients allowed to connect. **Active now** counts clients using the proxy. A client using both connections counts once.
+- **Received by clients** and **Sent by clients** show totals since Xray started. Counters reset whenever Xray restarts, including after client or routing changes.
+
+Open a website through the proxy and select **[1] Refresh statistics**. For one client's activity and traffic, return to XRAY and select **[2] Client management** → the client's name.
+
+## Check connections from the VPS {#check}
+
+1. As root on the VPS, open `vpm` → **[2] XRAY** → **[7] Check connections**. If XRAY is stopped, this is option **[6]**. To test data transfer, use **[3] Start** first.
+2. Read the results separately. VPM checks the service and listeners, certificates, RAW, Xray JSON and Clash subscription downloads, and data transfer over each installed connection type. For REALITY and XHTTP, VPM uses one eligible client per type. Test traffic counts toward that client's usage.
+3. If you see **No eligible client**, review the [client's permissions](#access). If you see **Could not verify**, check outbound connectivity. For a cascade, [check the exit VPS](cascade.md#connect). Select **[1] Retry check**.
+
+If the relevant rows show **Working**, [test the connection on your device](#connect-device). Results from the VPS may differ from what you see on your network.
+
+## Routing and updates
+
+### Change routing after installation {#routing}
+
+1. As root on the VPS, open `vpm` → **[2] XRAY** → **[6] Routing**. If XRAY is stopped, use **[5]** to view the rules. To change them, choose **[3] Start** first.
+2. Choose whether to allow or block Russian destinations or BitTorrent. The two settings are independent. Russian destinations include Russian IPs and domains, plus selected IP lookup services. The BitTorrent rule only applies to recognized traffic. Check your hosting provider's terms before allowing it. Private addresses are always blocked.
+3. Review the new setting. Confirming restarts Xray and resets traffic counters. Clients may briefly lose their connections. Links and subscriptions stay valid. Confirm the change and verify the rule in the same menu.
+
+**With an outbound cascade**, go to the main menu and open **[7] Cascades** → **[2] Change routing** to [choose a mode for Russian traffic](cascade.md#change). Disconnecting the cascade restores your previous rule for Russian destinations. You can still change the BitTorrent rule while the cascade is active. That setting persists after you disconnect. The exit VPS has its own restrictions.
+
+Use the [Update center](updates.md#xray) to update the core and geodata. You can also [replace the websites](updates.md#sites) for all installed connection types.
 
 !!! note "Attribution and use of materials"
     **© 2026 xPROMSx contributors · 3X-UI AUTO NGINX**

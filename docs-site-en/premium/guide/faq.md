@@ -171,7 +171,7 @@ Choose **Reissue keys** on the client card. That client's old links and profiles
 <details class="vpm-question" id="xray-count" markdown="1">
 <summary>Why is an XRAY client enabled when the phone is off?</summary>
 
-The status means the client has permission to connect. The phone can be offline. [Test the connection on your device](xray.md#connect-device).
+The client has permission to connect. Open the client card and check **Active now** to see whether the proxy is in use. [Enable statistics and read the counters](xray.md#stats).
 
 [Link to this question](#xray-count)
 
