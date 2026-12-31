@@ -679,7 +679,7 @@ nginx() { command nginx "$@" -p "$ROOT/" -c "$ROOT/nginx.conf"; }
         stage = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (stage/'inbounds.py').write_bytes((ROOT/'assets/inbounds/managed.py').read_bytes())
         env['PANEL_STAGE'] = str(stage)
-        code='msg_ok() { :; }; msg_err() { echo "$*" >&2; }; _arch() { echo amd64; }; country_flag() { echo 🌐; }; x-ui() { :; };\n'
+        code='msg_ok() { :; }; msg_err() { echo "$*" >&2; }; PANEL_ARCH=amd64; country_flag() { echo 🌐; }; x-ui() { :; };\n'
         code+='\n'.join(function(n) for n in ('gen_random_string','_panel_initial_config','install_panel'))
         # JSON closing braces inside SQL heredocs are not Bash function ends.
         configure=re.search(r'^configure_xui_db\(\).*?^}\n\n#',SOURCE,re.M|re.S).group().removesuffix('\n\n#')

@@ -24,6 +24,7 @@ import uuid
 import ssl
 
 from diagnostics import (
+    check_reset_time,
     backup_failure_labels, require_listener, agh_listener_diagnostics, dot_restore_package_counts, panel_restore_events, probe_dns, restore_failure, validate_dns, wait_awg_client,
 )
 
@@ -32,6 +33,16 @@ os.umask(0o077)
 
 def run(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=45)
+
+
+def sqlite_evidence(content):
+    # Keep the setting's identity in the digest. Its scheduler runs again on boot.
+    result = {}
+    for row in content['settings']:
+        if row['key'] == 'trafficResetsRunAt':
+            result['trafficResetsRunAt'] = row.pop('value')
+    result['sqlite'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    return result
 
 
 def restore_content(debian=False):
@@ -49,7 +60,7 @@ def restore_content(debian=False):
         # The real consumers increase these counters between Restore and reboot.
         result['inbound_traffic'] = {str(row['id']): [row.pop('up'), row.pop('down')]
                                      for row in content['inbounds']}
-    result['sqlite'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    result.update(sqlite_evidence(content))
     paths = [Path('/etc/x-ui/pr2-persist'), Path('/etc/x-ui/auto-nginx-managed.json'),
              Path('/root/cert/panel.example.test/fullchain.pem'), Path('/root/cert/panel.example.test/privkey.pem')]
     if debian:
@@ -67,6 +78,12 @@ def restore_content(debian=False):
             for item in path.rglob('*'):
                 if item.is_file():result[str(item)] = hashlib.sha256(item.read_bytes()).hexdigest()
     return result
+
+
+def check_restored_content(current, expected):
+    if 'trafficResetsRunAt' in expected:
+        check_reset_time(expected.pop('trafficResetsRunAt'), current.pop('trafficResetsRunAt'))
+    assert current == expected, 'Restored managed data changed'
 
 
 def restore_source(dot=False, debian=False):
@@ -231,14 +248,14 @@ def restore_target():
     assert result.returncode == 0, 'Restore/Security failed; private log retained'
     for line in ('Restore: SUCCESS','APT: CONFIGURED','Fail2ban: CONFIGURED','UFW: CONFIGURED','Overall: SUCCESS'):
         assert line in text
-    assert restore_content() == json.loads((ROOT/'restore-expected.json').read_text())
+    check_restored_content(restore_content(), json.loads((ROOT/'restore-expected.json').read_text()))
     (ROOT/'restore-boot-id').write_text(Path('/proc/sys/kernel/random/boot_id').read_text())
     return {'clean_target_restore':True, 'security_without_dot':True, 'socket_and_nonstandard_ssh':True,
             'restored_content_preserved':True}
 
 
 def restore_verified(cold=False):
-    assert restore_content() == json.loads((ROOT/'restore-expected.json').read_text())
+    check_restored_content(restore_content(), json.loads((ROOT/'restore-expected.json').read_text()))
     for service in ('x-ui','nginx','mtr-backend','certbot.timer','fail2ban','apt-daily.timer','apt-daily-upgrade.timer'):
         run('systemctl','is-active','--quiet',service)
     assert run('ufw','status').startswith('Status: active')
@@ -348,7 +365,7 @@ def restore_dot_verified(debian=False, cold=False):
             assert traffic[inbound][0] >= up and traffic[inbound][1] >= down, 'Restored traffic counters decreased'
         if traffic != saved:
             print('Debian Restore: inbound counters increased after traffic', flush=True)
-    assert current == expected, 'Restored managed data changed'
+    check_restored_content(current, expected)
     assert all(hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
                for path, digest in evidence['nginx'].items())
     if debian:
@@ -1207,7 +1224,9 @@ def change_domains(single=False, panel_target='panel-next.example.test'):
         old_settings={r['key']:r['value'] for r in before['settings']};new_settings={r['key']:r['value'] for r in after['settings']}
         allowed={'webCertFile','webKeyFile','subCertFile','subKeyFile','subURI','subJsonURI','webDomain','subDomain'} if new_panel!=panel else set()
         for key,value in old_settings.items():
-            if key not in allowed:assert new_settings[key]==value,'Unrelated panel setting changed'
+            if key=='trafficResetsRunAt':
+                check_reset_time(value,new_settings[key])
+            elif key not in allowed:assert new_settings[key]==value,'Unrelated panel setting changed'
         after_hosts = {row['id']: row for row in after['hosts']}
         assert before_hosts.keys() == after_hosts.keys(), 'Host IDs changed'
         for hid, previous in before_hosts.items():
@@ -1634,6 +1653,8 @@ def restore_before_domains(awg_restore='before-domains'):
             for key,value in previous.items():
                 if table in ('inbounds','client_traffics') and key in ('up','down'):
                     assert current[key]>=value,'Archived traffic counters decreased'
+                elif table=='settings' and key=='value' and previous['key']==current['key']=='trafficResetsRunAt':
+                    check_reset_time(value,current[key])
                 else:assert current[key]==value,'Restored SQLite field changed: '+table+'.'+key
     assert Path('/etc/x-ui/auto-nginx-managed.json').read_bytes()==manifest
     evidence=json.loads((ROOT/'before-domains-files.json').read_text())

@@ -17,6 +17,7 @@ import ssl
 import subprocess
 import time
 from urllib.parse import urlsplit,parse_qs
+from fresh.diagnostics import check_reset_time
 from http3 import request as http3_request
 from test_cover_sites import helper
 from test_integrated_features import helper as feature
@@ -60,12 +61,15 @@ def run_profile(f):
     nginx=f.nginx_config()
     env={**os.environ,'XUI_DB_FOLDER':str(f.root/'db'),'XUI_BIN_FOLDER':str(f.root/'bin'),'XUI_LOG_FOLDER':str(f.root/'logs')}
     def panel_start():
+        nonlocal started_ms
+        started_ms=time.time_ns()//1_000_000
         p=f.launch([f.xui],'toggle-panel',env)
         f.ready(p,('127.0.0.1',f.backends['panel']))
         # With every transport disabled, the panel can listen before the Xray Handler API.
         # Wait for the actual hot-toggle target before using setEnable.
         f.ready(p,('127.0.0.1',handler_port))
         return p
+    started_ms=0
     panel=panel_start()
     api=feature('amneziawg').Panel(f'https://deploy.example:{f.public}/panel/','integration',f.auth,f.root,
         ['--cacert',str(f.cert),'--resolve',f'deploy.example:{f.backends["panel"]}:127.0.0.1','--resolve',f'deploy.example:{f.public}:127.0.0.1'])
@@ -178,6 +182,11 @@ def run_profile(f):
             for index,(left,right) in enumerate(zip(rows,new[table]),1):
                 for key in left.keys() | right.keys():
                     if key not in left or key not in right or left[key]!=right[key]:
+                        if table=='settings' and key=='value' and left['key']==right['key']=='trafficResetsRunAt':
+                            check_reset_time(left[key],right[key])
+                            if int(right[key]) < started_ms:
+                                raise AssertionError('Traffic reset timestamp predates this panel start')
+                            continue
                         raise AssertionError(f'Native Disable/Enable changed {table} row {index} field {key}')
 
     public_files=[f.cert,f.key,*[p for p in (f.root/'www/html').rglob('*') if p.is_file()]]
@@ -363,11 +372,11 @@ def run_profile(f):
     except (ConnectionError,TimeoutError):pass
     else:raise AssertionError('Server accepted unknown SNI')
     if immutable!={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in public_files}:raise AssertionError('Sites or certificates changed')
-    # Imported native client retains the server masquerade; it does not need
-    # the server socket. Transport/negative tests above use that unmodified JSON.
+    # The server keeps the cover socket. Native clients receive no masquerade.
     native=clients['hysteria2'];f.validate(native,'native-json-unchanged')
     exported=json.dumps(native)
-    if 'hysteria-cover.sock' not in exported or f.private in exported or 'PRIVATE KEY' in exported:raise AssertionError('Unexpected native export content')
+    if 'masquerade' in exported or 'hysteria-cover.sock' in exported:raise AssertionError('Server cover leaked into native JSON')
+    if f.private in exported or 'PRIVATE KEY' in exported:raise AssertionError('Private key in native JSON')
     toggle('reality',False);toggle('xhttp',False);settled(False,True,False)
     stop(panel);f.release_subscription_socket();stop(nginx)
     nginx=f.nginx_config();panel=panel_start();settled(False,True,False)

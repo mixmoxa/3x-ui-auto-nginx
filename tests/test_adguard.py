@@ -259,11 +259,11 @@ class AdGuardInstaller(unittest.TestCase):
         self.assertLess(main.index('install_adguard'), main.index('show_results'))
 
     def test_pinned_architecture_hashes(self):
-        for arch in ('x86_64','amd64','aarch64','arm64'):
+        for arch in ('x86_64','amd64'):
             r = subprocess.run(['bash','-eu','-c',HELPER+'\nagh_release "$TEST_ARCH"; echo "$AGH_ARCH $AGH_SHA"'],
                                text=True,capture_output=True,env={**os.environ,'TEST_ARCH':arch})
             self.assertEqual(r.returncode,0,r.stderr)
-            self.assertRegex(r.stdout,r'^(amd64|arm64) [0-9a-f]{64}\n$')
+            self.assertRegex(r.stdout,r'^amd64 [0-9a-f]{64}\n$')
         self.assertNotIn('releases/latest', function('adguard_stage'))
         self.assertIn('tar.extractall', function('adguard_stage'))
         self.assertLess(function('adguard_stage').index('sha256sum'), function('adguard_stage').index('tar.extractall'))
@@ -504,7 +504,7 @@ install_adguard''')
         self.assertEqual(r.returncode,0,r.stdout+r.stderr)
 
     def test_enablement_entrypoint_never_falls_through_to_installation(self):
-        source = function('entrypoint')+'''
+        source = function('_arch')+'\n'+function('entrypoint')+'''
 enable_agh_updates() { echo enablement; return "${ENABLE_STATUS:-0}"; }
 run_installation() { echo UNEXPECTED_INSTALLATION; return 99; }
 msg_err() { echo "$*" >&2; }

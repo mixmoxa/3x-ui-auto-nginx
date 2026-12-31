@@ -296,7 +296,7 @@ cd() { (( CD_COUNT+=1 )); record "cd $CD_COUNT"; [[ "$CD_COUNT" != "$FAIL_CD" ]]
 apt-get() { :; }
 curl() { :; }
 _validate_panel_version() { :; }
-_arch() { echo amd64; }
+PANEL_ARCH=amd64
 mktemp() { echo "$ROOT/archive"; }
 _download_panel_archive() { record download; }
 rm() { record remove; }
@@ -355,16 +355,13 @@ CD_COUNT=0
             ("qemu-no-aes", "x86_64", "model name : QEMU Virtual CPU\nflags : fpu sse\n", "warn", True),
             ("intel-aes", "x86_64", "model name : Intel CPU\nflags : fpu aes\n", "ok", False),
             ("amd-no-aes", "x86_64", "model name : AMD CPU\nflags : fpu sse\n", "warn", False),
-            ("arm-aes", "aarch64", "Features : fp asimd aes pmull\n", "ok", False),
-            ("arm-no-aes", "aarch64", "Features : fp asimd\n", "warn", False),
             ("no-model", "i686", "flags : aes\n", "ok", False),
             ("no-flags", "x86_64", "model name : QEMU Virtual CPU\n", "info", False),
             ("empty-flags", "x86_64", "flags :  \t\n", "info", False),
-            ("no-features", "arm64", "model name : ARM CPU\n", "info", False),
             ("missing-file", "x86_64", None, "info", False),
             ("unreadable-file", "x86_64", "directory", "info", False),
             ("aes-substrings", "x86_64", "flags : vaes aesni not_aes\n", "warn", False),
-            ("wrong-field", "aarch64", "flags : aes\n", "info", False),
+            ("wrong-field", "x86_64", "Features : aes\n", "info", False),
             ("unassessed-arch", "riscv64", "Features : aes\n", "info", False),
         )
         for name, arch, content, level, qemu_advice in cases:
@@ -1328,7 +1325,7 @@ if sys.argv[1] == "setting":
                      '    _validate_panel_archive "$archive" amd64 || return 1\n'
                      + panel[panel.index('    prepare_panel_binaries "$archive"'):panel.index('    cd /usr/local/x-ui')])
             block = block.replace("/usr/local", str(destination))
-            mock = '''_arch() { echo amd64; }
+            mock = '''PANEL_ARCH=amd64
 msg_err() { echo "$*" >&2; }
 systemctl() { :; }
 curl() {

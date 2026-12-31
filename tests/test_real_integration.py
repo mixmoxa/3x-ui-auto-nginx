@@ -862,6 +862,11 @@ EOF
                 )]
 
         original_triggers = triggers()
+        # A failed forward assertion must not leave the next case on the new TLS paths.
+        initial = sqlite3.connect(':memory:')
+        self.addCleanup(initial.close)
+        with connect(True) as db:
+            db.backup(initial)
         operation = domains.Operation('unused','unused',root)
         from itertools import product
         changes = (('new-panel.example', 'cover.example'), ('deploy.example', 'new-cover.example'),
@@ -869,6 +874,7 @@ EOF
         for enabled, (panel, reality) in product((0,1), changes):
             with self.subTest(panel=panel, reality=reality, enabled=enabled):
                 with connect() as db:
+                    initial.backup(db)
                     db.execute('UPDATE inbounds SET enable=? WHERE id=?',(enabled,awg['id']))
                 before = state()
                 with connect(True) as db:
@@ -876,11 +882,19 @@ EOF
                     edits = domains.database_edits(db,context,panel,reality)
                 allowed = {(e['table'],e['identity'],e['column']) for e in edits}
                 affected = {e['identity'] for e in edits if e['table']=='inbounds'}
+                writes = sum(e['table']=='inbounds' for e in edits)
                 for forward in (True, False):
                     previous = state()
                     with patch.object(operation,'connection',side_effect=connect):
                         operation.database_update({'database':edits},forward)
                     after = state()
+                    # Native snapshot triggers count each structural inbound UPDATE,
+                    # including the reverse writes. Host and settings edits do not count.
+                    sequence, = previous['node_config_sequence']
+                    self.assertEqual(sequence['id'], 1)
+                    self.assertIs(type(sequence['value']), int)
+                    self.assertGreater(sequence['value'], 0)
+                    self.assertEqual(after['node_config_sequence'], [dict(sequence, value=sequence['value']+writes)])
                     row=next(row for row in after['inbounds'] if row['id']==awg['id'])
                     self.assertEqual(row['enable'],enabled)
                     self.assertEqual(row['share_addr'],panel if forward else 'deploy.example')
@@ -889,7 +903,7 @@ EOF
                         for old,new in zip(rows,after[table]):
                             identity = old.get('key') if table=='settings' else old.get('id')
                             for key,value in old.items():
-                                if (table,identity,key) in allowed:
+                                if (table,identity,key) in allowed or (table,key)==('node_config_sequence','value'):
                                     continue
                                 if table=='inbounds' and key=='snapshot_revision' and identity in affected:
                                     self.assertTrue(new[key] and new[key]!=value,'Native trigger did not update the inbound revision')
@@ -899,7 +913,7 @@ EOF
                 for table, rows in before.items():
                     for old,new in zip(rows,after[table]):
                         for key,value in old.items():
-                            if table=='inbounds' and key=='snapshot_revision':
+                            if (table,key) in (('inbounds','snapshot_revision'),('node_config_sequence','value')):
                                 continue
                             self.assertTrue(new[key]==value,'Rollback changed '+table+'.'+key)
                 self.assertTrue(after['clients']==before['clients'],'Native client identity/bindings changed')
@@ -1286,7 +1300,7 @@ PYFRESHSECRETS
             body, _, meta = result.rpartition(b'\n')
             self.assertEqual(meta, str(status).encode() + (b' 2' if protocol == '--http2' else b' 1.1'))
             head = headers.read_bytes().lower()
-            if status == 401 and not ajax:
+            if status == 200 and not ajax:
                 self.assertTrue(b'no-store' in head and b'content-security-policy:' in head)
             if status == 403 or path.endswith('api/inbounds/list'):
                 self.assertTrue(b'content-length: 0' in head)
@@ -1298,7 +1312,7 @@ PYFRESHSECRETS
             return re.findall(rb'<script[^>]+src="([^"]+)"', body)
         def anonymous():
             for path in ('panel/', 'panel/inbounds'):
-                self.assertTrue(scripts(fetch(base+path, 401)) == login)
+                self.assertTrue(scripts(fetch(base+path, 200)) == login)
             self.assertIs(json.loads(fetch(base+'panel/', 401, True))['success'], False)
             self.assertFalse(fetch(base+'panel/api/inbounds/list', 401, True))
         for protocol in ('--http1.1', '--http2'):
@@ -1326,6 +1340,7 @@ PYFRESHSECRETS
                 api.request('logout', {})
                 anonymous()
                 api = helper('amneziawg').Panel(base, 'integration', self.auth, directory, [*options, protocol])
+                self.assertTrue(scripts(fetch(base+'panel/inbounds', 200)) == protected)
                 self.assertEqual(count(), 1)
                 api.request('logout', {})
         stop(server)

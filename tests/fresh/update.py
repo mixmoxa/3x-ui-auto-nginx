@@ -108,12 +108,10 @@ def backup_database_state():
         assert db.execute('PRAGMA quick_check').fetchone() == ('ok',)
         names = db.execute("SELECT name, sql FROM sqlite_schema WHERE type='trigger' ORDER BY name").fetchall()
         tables = ('users', 'clients', 'client_inbounds', 'settings', 'hosts')
-        return {
-            'triggers': hashlib.sha256(repr(names).encode()).hexdigest(),
-            **{table: hashlib.sha256(repr(db.execute(
-                'SELECT * FROM ' + table + ' ORDER BY rowid'
-            ).fetchall()).encode()).hexdigest() for table in tables},
-        }
+        db.row_factory = sqlite3.Row
+        content = {table: [dict(row) for row in db.execute('SELECT * FROM ' + table + ' ORDER BY rowid')]
+                   for table in tables}
+        return checks.sqlite_evidence(dict(content, triggers=names))
 
 
 def save_previous_release_backup():
@@ -235,7 +233,7 @@ def native_panel_upgrade():
     with tempfile.TemporaryDirectory(dir=ROOT) as directory:
         release = Path(directory)
         # Use the candidate's own pinned archive, sidecar and layout checks.
-        subprocess.run(['bash', '-ec', 'source "$1"; unset PANEL_VERSION; acquire_stack_lock; '
+        subprocess.run(['bash', '-ec', 'source "$1"; unset PANEL_VERSION; PANEL_ARCH=$(_arch); acquire_stack_lock; '
                         'preflight_panel_release; prepare_panel_binaries "$PANEL_ARCHIVE" "$2"',
                         'candidate', ROOT / 'x-ui-latest.sh', release],
                        env={**os.environ, **ENV}, check=True, capture_output=True, timeout=300)
@@ -1043,7 +1041,7 @@ def dot_outage_backup():
     assert LIMIT.read_bytes() == original and not JOURNAL.exists()
     assert json.loads(STATE.read_bytes()) == before
     assert initial_client.read_bytes() == client_identity
-    assert backup_database_state() == database
+    checks.check_restored_content(backup_database_state(), database)
     with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as db:
         reality = db.execute('SELECT stream_settings FROM inbounds WHERE id=?',
                              (before['inbound_roles']['reality'],)).fetchone()

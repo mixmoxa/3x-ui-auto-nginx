@@ -46,7 +46,7 @@ class VerifiedRelease(unittest.TestCase):
 msg_err() { echo "$*" >&2; }
 msg_warn() { :; }
 msg_ok() { :; }
-_arch() { echo amd64; }
+PANEL_ARCH=amd64
 bootstrap_panel_dependencies() { :; }
 verified_panel_release() { printf '%s' "$MANIFEST"; }
 apt-get() { :; }
@@ -69,9 +69,22 @@ cp() { command cp "$@"; }
             self.assertIn('/v3.9.0/x-ui-linux-amd64.tar.gz',(root/'calls').read_text())
             self.assertNotIn('v9.9.9',(root/'calls').read_text())
 
-    def test_arm32_install_final_name_and_missing_binary_fail_closed(self):
+    def test_unsupported_architecture_stops_before_stack_changes(self):
+        script = r"""
+source "$1"
+uname() { echo riscv64; }
+acquire_stack_lock() { echo reached-stack; return 99; }
+entrypoint -install y
+"""
+        result = subprocess.run(['bash', '-c', script, 'fixture', ROOT/'x-ui-latest.sh'],
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('riscv64', result.stderr)
+        self.assertNotIn('reached-stack', result.stdout)
+
+    def test_install_final_name_and_missing_binary_fail_closed(self):
         source=(ROOT/'x-ui-latest.sh').read_text()
-        for arch in ('armv5','armv6','armv7'):
+        for arch in ('amd64','386','s390x'):
             for present in (True,False):
                 with self.subTest(arch=arch,present=present), tempfile.TemporaryDirectory() as directory:
                     root=Path(directory); local=root/'local'; local.mkdir(); stage=root/'stage'; (stage/'x-ui/bin').mkdir(parents=True)
@@ -81,9 +94,9 @@ cp() { command cp "$@"; }
                     archive=root/'archive.tar.gz'
                     with tarfile.open(archive,'w:gz') as bundle: bundle.add(stage/'x-ui',arcname='x-ui')
                     body=function(source,'install_panel').replace('/usr/local',str(local)).replace('/etc/systemd/system/x-ui.service',str(root/'unit'))
-                    script='msg_err() { echo "$*" >&2; }; msg_ok() { echo "$*"; }; _arch() { echo '+arch+'; }; systemctl() { :; }; install() { :; }; _panel_initial_config() { :; };\n'+body+'\ninstall_panel'
+                    script='msg_err() { echo "$*" >&2; }; msg_ok() { echo "$*"; }; PANEL_ARCH='+arch+'; systemctl() { :; }; install() { :; }; _panel_initial_config() { :; };\n'+body+'\ninstall_panel'
                     result=subprocess.run(['bash','-u','-c',script],env={**os.environ,'PANEL_TAG':'v3.10.0','PANEL_ARCHIVE':str(archive)},capture_output=True,text=True)
-                    target=local/'x-ui/bin/xray-linux-arm32'
+                    target=local/'x-ui/bin'/('xray-linux-'+arch)
                     if present:
                         self.assertEqual(result.returncode,0,result.stderr); self.assertTrue(os.access(target,os.X_OK))
                     else:
@@ -105,7 +118,7 @@ cp() { command cp "$@"; }
                 archive=root/'archive.tar.gz'
                 with tarfile.open(archive,'w:gz') as bundle: bundle.add(stage/'x-ui',arcname='x-ui')
                 body=function(source,'install_panel').replace('/usr/local',str(local)).replace('/etc/systemd/system/x-ui.service',str(root/'unit'))
-                script='msg_ok() { :; }; _arch() { echo amd64; }; systemctl() { :; }; install() { :; }; _panel_initial_config() { :; };\n'+body+'\ninstall_panel'
+                script='msg_ok() { :; }; PANEL_ARCH=amd64; systemctl() { :; }; install() { :; }; _panel_initial_config() { :; };\n'+body+'\ninstall_panel'
                 result=subprocess.run(['bash','-u','-c',script],env={**os.environ,'PANEL_TAG':tag,'PANEL_ARCHIVE':str(archive)},capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stderr)
                 unit=(root/'unit').read_text()
@@ -217,7 +230,7 @@ clean_previous_install() { echo cleanup >> "$LOG"; rm -f "$TARGET"; }
 msg_err() { echo "$*" >&2; }
 msg_ok() { echo "$*"; }
 msg_warn() { echo "$*"; }
-_arch() { echo amd64; }
+PANEL_ARCH=amd64
 bootstrap_panel_dependencies() { [[ "$FAILURE" != dependencies ]]; }
 verified_panel_release() { printf '%s' "$MANIFEST"; }
 curl() {
@@ -398,7 +411,7 @@ _panel_initial_config() { :; }
         self.assertEqual(selected['version'],value['version'])
         self.assertEqual(selected['xray'],value['xray'])
         self.assertEqual(selected['sha256'],value['archives']['amd64'])
-        self.assertEqual(set(value['archives']),{'amd64','arm64','386','armv5','armv6','armv7','s390x'})
+        self.assertEqual(set(value['archives']),{'amd64','386','s390x'})
         self.assertEqual(value['integration_architectures'],['amd64'])
         for digest in value['archives'].values(): self.assertRegex(digest,r'^[0-9a-f]{64}$')
 

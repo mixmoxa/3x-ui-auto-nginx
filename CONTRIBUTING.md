@@ -181,7 +181,7 @@ run the same test GREEN, then run the necessary regression checks. Add tests for
 material uncovered scenarios and reuse adequate existing coverage. Do not weaken
 assertions, skip required checks or use retries to mask reproducible defects.
 
-Regression testing (`nonroot`/`root`) uses fixtures, fault injection and negative paths. Real integration uses nginx, pinned/checksummed Xray from the verified 3x-ui baseline, the real private-state x-ui subscription backend and Mihomo. The integration suite downloads verified official binaries automatically; there are no silent missing-binary skips or repository secrets. For offline runs, `INTEGRATION_ARTIFACTS` may point to downloaded `x-ui.tar.gz`, `x-ui.sha256` and `mihomo.gz`, plus each `x-ui-linux-armv5/armv6/armv7.tar.gz` archive and its `.sha256` sidecar for the verified-baseline ARM checks; the same hash verification remains mandatory. All listeners and state stay local/temporary, and child processes have bounded cleanup. Most GitHub jobs have 25-minute deadlines; the full fresh-install Ubuntu 26.04 job has a 60-minute deadline, including three Change Domains operations with full Backup v3.
+Regression testing (`nonroot`/`root`) uses fixtures, fault injection and negative paths. Real integration uses nginx, pinned/checksummed Xray from the verified 3x-ui baseline, the real private-state x-ui subscription backend and Mihomo. The integration suite downloads verified official binaries automatically; there are no silent missing-binary skips or repository secrets. For offline runs, `INTEGRATION_ARTIFACTS` may point to downloaded `x-ui.tar.gz`, `x-ui.sha256` and `mihomo.gz`; the same hash verification remains mandatory. All listeners and state stay local/temporary, and child processes have bounded cleanup. Most GitHub jobs have 25-minute deadlines; the full fresh-install Ubuntu 26.04 job has a 60-minute deadline, including three Change Domains operations with full Backup v3.
 
 Real services (`services`) runs on native `ubuntu-24.04` and `ubuntu-26.04` hosted runners. The existing service fixtures cover historical official AdGuard Home v0.107.79 and loopback DNS, nginx TLS DoH/admin, and Certbot HTTP-01 issuance/renewal against pinned Pebble v2.10.1 with validation enabled and local DNS. No public DNS, Let's Encrypt or secrets are used. Both native jobs also run the pinned official panel’s embedded AmneziaWG TCP/UDP, client export, restart and cryptographic-negative test; no kernel module or external VPN server is installed. `SERVICES_ARTIFACTS` can supply `agh.tar.gz`, `agh80.tar.gz`, `agh101.tar.gz` and `pebble.tar.gz` offline; the pinned hashes are still checked before execution. The same service suite also performs real `.79 → .80` and `.79 → 1.0.1` native updater/re-exec through nginx, retaining DNS, DoH, administrator access, ClientID, rewrite, data and the official signature file. Its TLS index fixture only controls the upstream announcement/download boundary; this process-level test does not claim native systemd recovery. Full Fresh separately exercises the historical released helpers, enablement, old-archive Restore, the actual systemd updater and signed `1.0.1` Backup/Restore/Change Domains in the existing guest.
 
@@ -376,7 +376,7 @@ scenario checks keep their original assertions and deadlines.
 
 ## Verified upstream baseline and Canary
 
-`verified_panel_release()` in `x-ui-latest.sh` is the single version/digest source for production and real integration. Archive pins cover every supported download architecture; full transport integration currently covers **amd64 only**, with additional QEMU ARMv5/v6/v7 CLI, X25519 and config-validation checks. A pinned checksum does not certify architecture-specific runtime behavior.
+`verified_panel_release()` in `x-ui-latest.sh` is the single version/digest source for production and real integration. Archive pins cover amd64, 386 and s390x. Full transport integration covers **amd64 only**. A pinned checksum does not certify architecture-specific runtime behavior.
 
 The installer bootstraps only release-preflight dependencies, then verifies the selected official archive, sidecar and pinned/API digest and validates its layout **before managed cleanup**. Installation consumes that same private archive. Explicit `-version <tag>` requires a published stable release >= v3.8.0 with verifiable assets, and warns when outside the baseline. A manual version choice is not an automatic promotion.
 
@@ -387,10 +387,10 @@ A small Actions cache stores only the tested result, keyed by version, digest an
 The hosted probe uses GitHub's built-in read-only token for release metadata.
 Local probes use `GITHUB_TOKEN`, fall back to `GH_TOKEN`, and use the public API anonymously if both are unset.
 
-For an explicit local candidate run (non-root, integration dependencies installed):
+For an explicit local candidate run, set `candidate_tag` to the stable tag to test (non-root, integration dependencies installed).
 
 ```bash
-python3 tests/upstream_canary.py probe --directory /tmp/xui-canary --version v3.13.0
+python3 tests/upstream_canary.py probe --directory /tmp/xui-canary --version "$candidate_tag"
 NGINX_BIN=/usr/sbin/nginx python3 tests/upstream_canary.py run --directory /tmp/xui-canary
 python3 tests/upstream_canary.py report --directory /tmp/xui-canary
 ```

@@ -3402,6 +3402,10 @@ systemctl() {
         self.assertFalse(any(c[:2] == ['tar', '-xzf'] or c[:2] == ['systemctl', 'stop'] for c in self.commands()))
 
     def test_backup_host_support_matrix(self):
+        result = subprocess.run(['bash','-c','source "$1"; dpkg() { echo riscv64; }; host_identity',
+                                 'fixture',str(self.script)],env=self.env,text=True,capture_output=True)
+        self.assertEqual(result.returncode,1)
+        self.assertIn('riscv64',result.stderr)
         for os_id,version,accepted in (('ubuntu','24.04',True),('ubuntu','26.04',True),('debian','13',True),('debian','12',False),('ubuntu','22.04',False)):
             with self.subTest(os_id=os_id,version=version):
                 self.write('/etc/os-release', f'ID={os_id}\nVERSION_ID="{version}"\n')

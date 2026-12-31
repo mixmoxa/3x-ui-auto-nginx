@@ -12,7 +12,6 @@ AGH_SNIPPET=/etc/nginx/snippets/x-ui-auto-optional/adguard.conf
 agh_release() {
     case "$1" in
         amd64|x86_64) AGH_ARCH=amd64; AGH_SHA=5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4 ;;
-        arm64|aarch64) AGH_ARCH=arm64; AGH_SHA=65f64d207757b6335a79cae2c4de5576c61d42baefd09486dab4df8102ffd34e ;;
         *) return 1 ;;
     esac
 }
@@ -21,7 +20,6 @@ agh_release() {
 agh_binary_hash() {
     case "$1" in
         amd64|x86_64) printf '%s\n' 7e247573e63ce771a5925d16ca4ca9344e6e888673244289dc302f0fdfdfbf4e ;;
-        arm64|aarch64) printf '%s\n' 64a9b6fc6269247f1973cddbf285aa6ce866d11bd29546b0f4135ba31d2283c8 ;;
         *) return 1 ;;
     esac
 }
@@ -68,7 +66,7 @@ import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 data_root = pathlib.Path(sys.argv[2])
 m = json.loads((root / 'managed.json').read_text())
-if not (m['version'] in ('v0.107.79', 'v0.107.80', 'v1.0.1') and m['arch'] in ('amd64', 'arm64')):
+if not (m['version'] in ('v0.107.79', 'v0.107.80', 'v1.0.1') and m['arch'] == 'amd64'):
     raise ValueError('Invalid AGH version/architecture')
 enabled = m.get('updates_enabled', False)
 if type(enabled) is not bool:

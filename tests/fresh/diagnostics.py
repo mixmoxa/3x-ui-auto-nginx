@@ -15,6 +15,13 @@ AGH_DIAGNOSTIC_UNITS = ('AdGuardHome', 'nginx', 'x-ui')
 UNIT_STATES = 'active|inactive|activating|deactivating|reloading|failed|maintenance|refreshing|unknown'
 
 
+def check_reset_time(previous, current):
+    """The panel records its traffic reset scheduler run at startup and every 15 minutes."""
+    assert re.fullmatch(r'[1-9][0-9]{12}', previous) and re.fullmatch(r'[1-9][0-9]{12}', current), \
+        'Expected trafficResetsRunAt in Unix milliseconds'
+    assert int(previous) <= int(current) <= time.time_ns() // 1_000_000, 'Invalid trafficResetsRunAt progression'
+
+
 def wait_awg_client(process, panel_log, tag, socks, timeout):
     # SOCKS can accept before the panel registers the embedded outbound.
     # The client's private log records registration after SetStack.

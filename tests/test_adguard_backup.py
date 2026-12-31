@@ -1144,7 +1144,7 @@ agh_install_service() {
         archive = f.backup()
         self.trace_mutation_boundaries()
         metadata = json.loads(f.path('/opt/AdGuardHome/managed.json').read_text())
-        for key, value in (('version', 'v0.107.78'), ('arch', 'arm64'), ('arch', 'invalid'),
+        for key, value in (('version', 'v0.107.78'), ('arch', 's390x'), ('arch', 'invalid'),
                            ('domain', 'bad..example.com'), ('path', 'adg-bad'), ('doh_path', 'dns-query'),
                            ('doh_path', 'dns-AbCdEf123456'),
                            ('web_port', 443), ('dns_port', metadata['web_port'])):

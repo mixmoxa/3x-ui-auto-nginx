@@ -196,6 +196,10 @@ host_identity() {
     . /etc/os-release
     OS_ID=$ID OS_VERSION=$VERSION_ID
     ARCH=$(dpkg --print-architecture)
+    case "$ARCH" in
+        amd64|i386|s390x) ;;
+        *) die "Unsupported host architecture: $ARCH" ;;
+    esac
     case "$OS_ID:$OS_VERSION" in
         ubuntu:24.04|ubuntu:26.04|debian:13) ;;
         *) die 'Supported OS: Ubuntu 24.04/26.04 or Debian 13.' ;;
@@ -478,7 +482,7 @@ try:
                 version = meta.get('adguard_version')
                 if (not isinstance(version, str) or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', version) or
                         tuple(map(int, version[1:].split('.'))) < (0, 107, 79) or
-                        meta.get('adguard_arch') not in ('amd64', 'arm64') or meta['adguard_arch'] != meta.get('arch')):
+                        meta.get('adguard_arch') != 'amd64' or meta['adguard_arch'] != meta.get('arch')):
                     fail('Invalid AdGuard Home release metadata')
                 required += ['files/' + p for p in (agh_tree, agh_tree + '/AdGuardHome', agh_tree + '/AdGuardHome.yaml', agh_tree + '/managed.json', agh_helper, agh_snippet)]
                 if version != 'v0.107.79':
@@ -1835,7 +1839,6 @@ check_health() {
 agh_binary_hash() {
     case "$1" in
         amd64|x86_64) printf '%s\n' 7e247573e63ce771a5925d16ca4ca9344e6e888673244289dc302f0fdfdfbf4e ;;
-        arm64|aarch64) printf '%s\n' 64a9b6fc6269247f1973cddbf285aa6ce866d11bd29546b0f4135ba31d2283c8 ;;
         *) return 1 ;;
     esac
 }
@@ -1882,7 +1885,7 @@ import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 data_root = pathlib.Path(sys.argv[2])
 m = json.loads((root / 'managed.json').read_text())
-if not (m['version'] in ('v0.107.79', 'v0.107.80', 'v1.0.1') and m['arch'] in ('amd64', 'arm64')):
+if not (m['version'] in ('v0.107.79', 'v0.107.80', 'v1.0.1') and m['arch'] == 'amd64'):
     raise ValueError('Invalid AGH version/architecture')
 enabled = m.get('updates_enabled', False)
 if type(enabled) is not bool:

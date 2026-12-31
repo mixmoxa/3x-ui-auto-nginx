@@ -149,7 +149,7 @@ jobs:
       - name: Install explicit service test dependencies
         run: |
           . tests/ci_retry.sh
-          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography apache2-utils iproute2 qemu-user tar gzip sudo
+          ci_retry ci_apt_install ci_host_apt nginx libnginx-mod-stream certbot sqlite3 openssl curl python3 python3-configobj python3-cryptography apache2-utils iproute2 tar gzip sudo
       - name: Real AGH, HTTP-01 renewal and private Restore
         env:
           NGINX_BIN: /usr/sbin/nginx

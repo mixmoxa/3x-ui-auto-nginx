@@ -188,17 +188,16 @@ check_os() {
 }
 
 check_cpu() {
-    local cpuinfo="${1:-/proc/cpuinfo}" arch feature_field cpu_model cpu_flags
+    local cpuinfo="${1:-/proc/cpuinfo}" arch cpu_model cpu_flags
     CPU_SUPPORT_LEVEL="info"
     CPU_SUPPORT_TEXT=$(ui_text 'Compatible (acceleration not assessed)' 'Совместим (ускорение не проверялось)')
     arch=$(uname -m 2>/dev/null) || return 0
     case "$arch" in
-        x86_64|i386|i486|i586|i686) feature_field="flags" ;;
-        aarch64|arm64) feature_field="Features" ;;
+        x86_64|i386|i486|i586|i686) ;;
         *) return 0 ;;
     esac
     cpu_model=$(grep -m1 -E '^[[:space:]]*model name[[:space:]]*:' "$cpuinfo" 2>/dev/null) || cpu_model=""
-    cpu_flags=$(grep -m1 -E "^[[:space:]]*${feature_field}[[:space:]]*:" "$cpuinfo" 2>/dev/null) || return 0
+    cpu_flags=$(grep -m1 -E "^[[:space:]]*flags[[:space:]]*:" "$cpuinfo" 2>/dev/null) || return 0
     cpu_flags="${cpu_flags#*:}"
     [[ -n "${cpu_flags//[[:space:]]/}" ]] || return 0
 
@@ -1647,15 +1646,14 @@ configure_nginx() { (
 # INSTALL PANEL (3x-ui)
 # ─────────────────────────────────────────────────────────────────────────────
 _arch() {
-    case "$(uname -m)" in
+    local machine
+    machine=$(uname -m) || return 1
+    case "$machine" in
         x86_64|x64|amd64)          echo 'amd64'  ;;
         i*86|x86)                  echo '386'    ;;
-        armv8*|armv8|arm64|aarch64) echo 'arm64' ;;
-        armv7*|armv7|arm)          echo 'armv7'  ;;
-        armv6*|armv6)              echo 'armv6'  ;;
-        armv5*|armv5)              echo 'armv5'  ;;
         s390x)                     echo 's390x'  ;;
-        *) echo "Unsupported CPU architecture!" && exit 1 ;;
+        *) msg_err "$(ui_text 'Unsupported CPU architecture: %s.' 'Неподдерживаемая архитектура процессора: %s.' "$machine")" >&2
+           return 1 ;;
     esac
 }
 
@@ -1707,16 +1705,12 @@ with sqlite3.connect(db) as conn:
 verified_panel_release() {
     cat <<'VERIFIED_RELEASE_JSON'
 {
-  "version": "v3.13.0",
+  "version": "v3.13.5",
   "xray": "26.12.22",
   "archives": {
-    "386": "9091c90766008644cb3d7e8cb1d988a96a2436e1cb90ca5e0b5738f8af8e1537",
-    "amd64": "7aa3b6126dc28e72605965e239cdb18fff87d065f555ac634694713b74ce3086",
-    "arm64": "0ac5479484ec6256319cf88ffa5e640d941ee243075a4725e465fd17d805d701",
-    "armv5": "8251cdacb3180b822b3cab05183069d99b522512ec47ed3b752b76fa330b5296",
-    "armv6": "9fafa7d4feb3b886103d724633fbcc95eecc9ceff479aa90904c233939e3823d",
-    "armv7": "b4280bdfd85c6e4ce77d30c8479b0e8a606421362a13bcbc30b309558e53009c",
-    "s390x": "cec568583fa0048725eae49d99d8e60811442fbedd35154725b08256d57f86e5"
+    "386": "3d754410b8b449e9cbd3cb2e97fedc9350d14069e5e9911b5de85d82574724e1",
+    "amd64": "580cb7efc0e9924b4178216aad043a491cc3fd6ca9020ce2f8db38f1ee883543",
+    "s390x": "ae98914cfb51b5eb6c76d60c3d56622f8701929a799928a9aa6c571f117ea31f"
   },
   "integration_architectures": [
     "amd64"
@@ -1819,7 +1813,6 @@ preflight_panel_release() {
     trap release_panel_preflight EXIT
     chmod 700 "$PANEL_STAGE" || return 1
     verified_panel_release > "$PANEL_STAGE/baseline.json" || return 1
-    PANEL_ARCH=$(_arch) || return 1
     local baseline pinned asset
     baseline=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PANEL_STAGE/baseline.json") || return 1
     PANEL_TAG="${PANEL_VERSION:-$baseline}"
@@ -1868,12 +1861,7 @@ prepare_panel_binaries() { (
     cd "$dest/x-ui" || return 1
     chmod +x x-ui x-ui.sh || return 1
 
-    local xray_name="xray-linux-$(_arch)"
-    case "$(_arch)" in
-        armv5|armv6|armv7)
-            mv "bin/$xray_name" bin/xray-linux-arm32 || return 1
-            xray_name=xray-linux-arm32 ;;
-    esac
+    local xray_name="xray-linux-$PANEL_ARCH"
     chmod +x "bin/$xray_name" || return 1
     [[ -f "bin/$xray_name" && -x "bin/$xray_name" ]] || return 1
 )
@@ -1942,9 +1930,7 @@ configure_xui_db() {
     fi
 
     local output private_key public_key xray_bin
-    # install_panel renames armv5/6/7 binaries to xray-linux-arm32
-    xray_bin="/usr/local/x-ui/bin/xray-linux-$(_arch)"
-    [[ -f "$xray_bin" ]] || xray_bin="/usr/local/x-ui/bin/xray-linux-arm32"
+    xray_bin="/usr/local/x-ui/bin/xray-linux-$PANEL_ARCH"
     [[ -x "$xray_bin" ]] || { msg_err "Xray executable unavailable."; return 1; }
     output=$("$xray_bin" x25519) || return 1
     private_key=$(echo "$output" | grep "^PrivateKey:" | awk '{print $2}')
@@ -3083,8 +3069,8 @@ select_adguard() {
             ''|n|N) return 0 ;;
             y|Y)
                 case "$(uname -m)" in
-                    x86_64|aarch64|arm64) INSTALL_AGH=y; return 0 ;;
-                    *) msg_err "$(ui_text 'AdGuard Home supports only amd64/arm64; existing deployment was not changed.' 'AdGuard Home поддерживает только amd64/arm64; существующая установка не изменена.')"; return 1 ;;
+                    x86_64|amd64) INSTALL_AGH=y; return 0 ;;
+                    *) msg_err "$(ui_text 'AdGuard Home supports only amd64; existing deployment was not changed.' 'AdGuard Home поддерживает только amd64; существующая установка не изменена.')"; return 1 ;;
                 esac ;;
             *) ui_text 'Please enter y or n.\n' 'Введите y или n.\n' ;;
         esac
@@ -6134,7 +6120,16 @@ PY
 )
 
 entrypoint() {
-    local argument
+    local argument PANEL_ARCH
+    if (( $# == 0 )); then
+        if [[ ! -t 0 || ! -t 1 ]]; then
+            printf 'Use an interactive TTY (SSH: ssh -t), or explicit installation flags: bash x-ui-latest.sh -install y\n' >&2
+            return 2
+        fi
+        # Executing this file selected above; a sourced entrypoint selects here.
+        if [[ ${BASH_SOURCE[0]} != "$0" ]]; then select_language || return 0; fi
+    fi
+    PANEL_ARCH=$(_arch) || return 1
     for argument in "$@"; do
         if [[ "$argument" == --enable-agh-updates ]]; then
             (( $# == 1 )) || { msg_err 'Use --enable-agh-updates alone.'; return 2; }
@@ -6142,12 +6137,6 @@ entrypoint() {
         fi
     done
     if (( $# )); then run_installation "$@"; return $?; fi
-    if [[ ! -t 0 || ! -t 1 ]]; then
-        printf 'Use an interactive TTY (SSH: ssh -t), or explicit installation flags: bash x-ui-latest.sh -install y\n' >&2
-        return 2
-    fi
-    # Executing this file selected above; a sourced entrypoint selects here.
-    if [[ ${BASH_SOURCE[0]} != "$0" ]]; then select_language || return 0; fi
     manager_menu
 }
 

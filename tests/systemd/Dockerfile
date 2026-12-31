@@ -10,8 +10,7 @@ RUN --mount=type=secret,id=proxy_ca,target=/run/proxy-ca.pem,mode=0444 \
     apt_setup() { \
       ci_image_apt_install yes systemd systemd-sysv systemd-resolved dbus \
         openssh-server fail2ban unattended-upgrades nftables kmod nginx libnginx-mod-stream certbot sqlite3 \
-        python3 python3-systemd python3-cryptography apache2-utils python3-configobj openssl ca-certificates iproute2 curl wget jq procps iptables dpkg-dev tcpdump tar gzip && \
-      if test "$MINIMAL_DNS" = 0; then ci_image_apt_install no qemu-user; fi; \
+        python3 python3-systemd python3-cryptography apache2-utils python3-configobj openssl ca-certificates iproute2 curl wget jq procps iptables dpkg-dev tcpdump tar gzip; \
     } && \
     if test "$DISTRO" = debian:13; then ci_retry ci_image_apt apt_setup; else ci_image_apt apt_setup; fi && \
     rm -f /etc/apt/apt.conf.d/99test-proxy && mkdir -p /run/sshd && ssh-keygen -A
