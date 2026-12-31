@@ -15,7 +15,13 @@ Before installing VPS PREMIUM MANAGER or one of the standalone xPROMSx projects,
 
 A VPS (virtual private server) is a virtual server you rent from a hosting provider. Your apps will run on it, and you can manage it remotely from your computer or phone.
 
-If you need a server in Russia, see [my recommendation for choosing a Beget VPS](../beget/index.md).
+<div class="vps-suggestion" markdown="span">
+  <a class="vps-choice" href="../beget/index.md">
+    <span class="vps-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="vps-choice-copy"><strong>VPS in Russia</strong><small>I chose Beget for my server in Moscow. For a lower price, consider HSVDS.</small></span>
+    <span class="vps-choice-action">Compare VPS plans<span aria-hidden="true">→</span></span>
+  </a>
+</div>
 
 For VPS PREMIUM MANAGER, choose:
 

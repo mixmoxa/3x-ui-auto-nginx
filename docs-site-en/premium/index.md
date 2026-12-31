@@ -30,13 +30,6 @@ tags:
 <a href="#apps">Apps</a>
 <a href="guide/index.md">User guide</a>
 </div>
-<div class="highlights">
-<a data-xray href="#xray"><span>Set up each device separately<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
-<a href="#telegram"><span>Connect your family to Telegram<small>Share a personal link with each person and set a traffic limit.</small></span></a>
-<a href="guide/transfer.md#auto"><span>Bring your clients from AUTO NGINX<small>Keep the panel domain so you can reuse subscription links.</small></span></a>
-<a href="#cascade"><span>Switch the exit country<small>Replace the second VPS for all devices at once.</small></span></a>
-<a href="#updates"><span>Choose what to update<small>Update one app or replace websites without reinstalling.</small></span></a>
-</div>
 </div>
 <div class="fit">
 <div id="demo">
@@ -63,6 +56,13 @@ tags:
 <dialog id="demoModal" aria-label="VPM"></dialog>
 </div>
 </div>
+</div>
+<div class="wrap highlights">
+<a data-xray href="#xray"><span>Set up each device separately<small>Use REALITY and XHTTP on your phone and just REALITY on your router.</small></span></a>
+<a href="#telegram"><span>Connect your family to Telegram<small>Share a personal link with each person and set a traffic limit.</small></span></a>
+<a href="guide/transfer.md#auto"><span>Bring your clients from AUTO NGINX<small>Keep the panel domain so you can reuse subscription links.</small></span></a>
+<a href="#cascade"><span>Switch the exit country<small>Replace the second VPS for all devices at once.</small></span></a>
+<a href="#updates"><span>Choose what to update<small>Update one app or replace websites without reinstalling.</small></span></a>
 </div>
 <section id="compare">
 <div class="wrap">

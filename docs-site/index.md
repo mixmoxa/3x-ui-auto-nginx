@@ -13,6 +13,10 @@ tags:
 
 <section class="landing-intro" markdown>
 
+<div class="landing-art" aria-hidden="true">
+  <img src="assets/auto-stack.png" width="768" height="768" alt="" fetchpriority="high">
+</div>
+
 <div class="landing-intro-copy" markdown>
 
 <p class="landing-eyebrow">3X-UI AUTO NGINX · Открытый код</p>
@@ -23,25 +27,27 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 
 </div>
 
-[Установить AUTO](start.md){ .md-button .md-button--primary }
+[Установить AUTO →](start.md){ .md-button .md-button--primary }
 [Обслуживание](guides/update.md){ .md-button }
 [Инструкции](guides/index.md){ .md-button }
 
 <div class="landing-setup" markdown="span">
   <a href="guides/vps-domain.md">
-    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-book-open:</span>
     <span class="landing-hub-copy"><strong>Как подготовить VPS и домен</strong><small>Ubuntu 24.04/26.04 LTS или Debian 13 · amd64</small><small>Достаточно одного домена</small></span>
     <span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span>
+  </a>
+  <a class="setup-hosting" href="beget/index.md">
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    Выбрать VPS в России<span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span>
   </a>
 </div>
 
 </section>
 
-<div class="landing-side" markdown>
-
 <section class="landing-vpm" aria-label="VPS Premium Manager" markdown>
   <div class="landing-vpm-heading" markdown="span">
-    <a href="premium/index.md"><span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span><strong>VPS PREMIUM MANAGER</strong><span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span></a>
+    <a href="premium/index.md"><span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span><strong>VPS Premium Manager</strong><span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span></a>
   </div>
   <p>Управляй 3X-UI, Xray, Telegram Proxy и личным DNS из одного меню. Обновляй приложения по отдельности и переноси их на другой VPS одним архивом.</p>
   <div class="landing-vpm-actions" markdown="span">
@@ -56,19 +62,16 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 </section>
 
 <aside markdown class="landing-hub" aria-label="Сообщество, хостинг и поддержка">
-  <div class="landing-hub-heading">
-    <strong>Сообщество и полезные ссылки</strong>
-  </div>
   <div class="landing-hub-items" markdown="span">
+    <a class="vps-choice" href="beget/index.md">
+      <span class="vps-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="vps-choice-copy"><strong>VPS в России</strong><small><span>Beget на AMD EPYC</span> <span>HSVDS от 205,92 ₽/мес.</span></small></span>
+      <span class="vps-choice-action">Выбрать VPS<span aria-hidden="true">→</span></span>
+    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Telegram проекта</strong><small>Новости, релизы и обсуждения</small></span>
       <span class="landing-hub-arrow" aria-hidden="true">↗</span>
-    </a>
-    <a class="landing-hub-card" href="beget/">
-      <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
-      <span class="landing-hub-copy"><strong>VPS в России</strong><small>Beget на AMD EPYC · HSVDS от 205,92 ₽/мес.</small></span>
-      <span class="landing-hub-arrow" aria-hidden="true">→</span>
     </a>
     <a class="landing-hub-card" href="support/">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-heart:</span>
@@ -80,82 +83,76 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 
 </div>
 
-</div>
-
 ## Возможности AUTO NGINX {#capabilities}
 
-<div class="grid cards landing-capabilities" markdown>
+<nav class="landing-capabilities" aria-label="Возможности AUTO NGINX" markdown="span">
+  <a href="#vps-security">
+    <span aria-hidden="true">:lucide-shield-check:</span>
+    <span><strong>Защита VPS</strong><small>При установке включи защиту SSH, шифрованный DNS сервера и автообновления безопасности.</small></span>
+    <span aria-hidden="true">:lucide-arrow-up-right:</span>
+  </a>
+  <a href="#personal-dns">
+    <span aria-hidden="true">:lucide-shield:</span>
+    <span><strong>Личный DNS</strong><small>Настрой фильтрацию рекламы в AdGuard Home и подключи устройства по зашифрованному каналу.</small></span>
+    <span aria-hidden="true">:lucide-arrow-up-right:</span>
+  </a>
+  <a href="#client-transfer">
+    <span aria-hidden="true">:lucide-archive:</span>
+    <span><strong>Резервные копии и переезд</strong><small>Восстанови весь проект на другом VPS или перенеси только клиентов в новую установку.</small></span>
+    <span aria-hidden="true">:lucide-arrow-up-right:</span>
+  </a>
+  <a href="#cascade">
+    <span aria-hidden="true">:lucide-git-branch:</span>
+    <span><strong>Каскад из двух VPS</strong><small>Подключайся к одному серверу, а выходи в интернет через другой, например в другой стране.</small></span>
+    <span aria-hidden="true">:lucide-arrow-up-right:</span>
+  </a>
+  <a href="guides/telegram-web-proxy.md">
+    <span aria-hidden="true">:lucide-send:</span>
+    <span><strong>Telegram через HTTPS</strong><small>Запусти Telemt и сайт на одном домене. Для прокси можно использовать уже настроенный каскад.</small></span>
+    <span aria-hidden="true">:lucide-arrow-up-right:</span>
+  </a>
+  <a href="#project-update">
+    <span aria-hidden="true">:lucide-refresh-cw:</span>
+    <span><strong>Обслуживание сервера</strong><small>Меняй домены, создавай резервные копии и обновляй панель 3X-UI и ядро Xray по отдельности.</small></span>
+    <span aria-hidden="true">:lucide-arrow-up-right:</span>
+  </a>
+</nav>
 
--   :material-shield-check:{ .lg .middle } **Защита VPS и автообновления**
+## Два бесплатных проекта для VPS {#choose-project}
 
-    Дополнительная защита SSH, шифрованный DNS сервера и установка обновлений безопасности по расписанию. Настройку можно включить при установке.
-
-    [Что именно защищается](#vps-security)
-
--   :material-shield-lock:{ .lg .middle } **Личный DNS без лишней рекламы**
-
-    При желании можно развернуть AdGuard Home, настроить фильтрацию DNS-запросов и подключить устройства по зашифрованному каналу.
-
-    [Зачем нужен личный DNS](#personal-dns)
-
--   :material-backup-restore:{ .lg .middle } **Полный Backup и перенос клиентов**
-
-    Восстанавливай полностью работающий стек на другом VPS или переноси только клиентов в свежую установку проекта.
-
-    [Как устроено восстановление](#client-transfer)
-
--   :material-source-branch:{ .lg .middle } **Каскад из двух VPS**
-
-    Подключайся к одному серверу, а выходи в интернет через другой, например в другой стране. Настройка доступна из меню.
-
-    [Как устроен каскад](#cascade)
-
--   :material-send:{ .lg .middle } **Telegram WEB-прокси с HTTPS**
-
-    Установи собственный Telegram-прокси через меню: настоящий HTTPS, Telemt и полноценный многостраничный сайт на том же nginx. Для российского VPS можно использовать уже настроенный каскад.
-
-    [Как настроить Telegram WEB-прокси](guides/telegram-web-proxy.md)
-
--   :material-update:{ .lg .middle } **Обслуживание сервера**
-
-    Меняй домены и создавай резервные копии без переустановки. Панель 3x-ui и ядро Xray можно обновлять по отдельности.
-
-    [Как обновить панель и Xray](#project-update)
-
+<div class="project-pair">
+  <div class="project-option">
+    <div class="project-view panel-view" aria-hidden="true"><span><i></i><i></i><i></i></span></div>
+    <div class="project-info">
+      <small>Веб-панель</small>
+      <h3>3X-UI AUTO NGINX</h3>
+      <p>Управляй клиентами и маршрутами в браузере. Панель поддерживает REALITY, XHTTP и Hysteria2. Настройки и клиентов можно сохранить в резервной копии.</p>
+      <a href="start.md">Установить AUTO NGINX <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <div class="project-option">
+    <div class="project-view shell-view" aria-hidden="true"><span><i></i><i></i><i></i></span></div>
+    <div class="project-info">
+      <small>Терминал</small>
+      <h3>XRAY AUTO LITE</h3>
+      <p>Управляй Xray-core и Nginx без веб-панели. Выбирай один или два домена, выдавай подписки REALITY Vision и XHTTP, обновляй LITE без переустановки.</p>
+      <a href="guides/xray-auto-lite.md">Подробнее о LITE <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
 </div>
 
-## Два бесплатных проекта для твоего VPS {#choose-project}
-
-3X-UI AUTO NGINX остаётся нашим основным проектом. Если тебе не нужна веб-панель, у нас есть компактная альтернатива на базе Xray-core.
-
-![Два проекта: полноценная веб-панель AUTO NGINX и компактный XRAY AUTO LITE](assets/readme/project-choice.png)
-
-<div class="grid cards landing-two-columns" markdown>
-
--   :material-monitor-dashboard:{ .lg .middle } **3X-UI AUTO NGINX**
-
-    **Основной проект.** Веб-панель 3x-ui, REALITY, XHTTP и Hysteria2, гибкая маршрутизация, резервное копирование и дополнительные возможности. Для тех, кому важны удобство управления и контроль над сервером.
-
-    [Установить AUTO NGINX](start.md){ .md-button .md-button--primary }
-
--   :material-console:{ .lg .middle } **XRAY AUTO LITE**
-
-    **Лёгкая альтернатива.** Xray-core и Nginx без веб-панели, один или два домена, REALITY Vision и XHTTP, персональные подписки, защита VPS и обновление без переустановки.
-
-    [Подробнее о XRAY AUTO LITE](guides/xray-auto-lite.md){ .md-button }
-
-</div>
-
-Оба проекта бесплатны. [Сравнить возможности и выбрать свой вариант](guides/xray-auto-lite.md#compare-projects).
+[Сравнить возможности проектов →](guides/xray-auto-lite.md#compare-projects){ .compare-projects }
 
 <section class="vpm-feature" id="premium-manager">
   <div>
     <strong class="vpm-wordmark">VPS PREMIUM MANAGER</strong>
-    <h2>Один менеджер для прокси, Telegram и DNS</h2>
+    <h2>Прокси, Telegram и DNS в одном меню</h2>
     <p>Выбери 3X-UI с веб-панелью или XRAY с управлением через терминал. Выдавай личные ссылки, меняй выходной сервер для всех устройств и обновляй приложения из одного меню.</p>
-    <p>Уже пользуешься AUTO NGINX? Перенеси клиентов из резервной копии. Сохрани домен панели и направь его на новый VPS. Пользователям останется обновить подписки.</p>
-    <a href="premium/index.md#demo" class="vpm-action">Попробовать VPM в демо →</a>
-    <a href="premium/guide/transfer.md" class="vpm-move">Как перенести клиентов →</a>
+    <p>Переходишь с AUTO NGINX? Перенеси клиентов из копии и направь домен панели на новый VPS. Пользователям останется обновить подписки.</p>
+    <div class="vpm-links">
+      <a href="premium/index.md#demo" class="vpm-action">Попробовать в демо →</a>
+      <a href="premium/guide/transfer.md" class="vpm-move">Как перенести клиентов →</a>
+    </div>
     <a class="vpm-test-mini" href="https://t.me/VPManagerApp">
       <span><strong>Проверь подключение к новому VPS</strong><small>Бесплатный тест до установки VPM.</small></span>
       <b>Проверить VPS ↗</b>
@@ -169,11 +166,13 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
     </details>
     <details name="vpm-tour" open>
       <summary>Клиенты XRAY</summary>
-      <p>Найди клиента по имени, выбери REALITY, XHTTP или оба подключения. Если ссылка попала к посторонним, замени ключи только у этого клиента. <a href="premium/index.md#xray">Открыть карточку клиента →</a></p>
+      <p>Найди клиента по имени, выбери REALITY, XHTTP или оба подключения. Если ссылка попала к посторонним, замени ключи только у этого клиента.</p>
+      <a href="premium/index.md#xray">Открыть карточку клиента →</a>
     </details>
     <details name="vpm-tour">
       <summary>Telegram Proxy</summary>
-      <p>Выдай каждому свою ссылку, задай лимиты и смотри расход трафика. <a href="premium/index.md#telegram">Попробовать в демо →</a></p>
+      <p>Выдай каждому свою ссылку, задай лимиты и смотри расход трафика.</p>
+      <a href="premium/index.md#telegram">Попробовать в демо →</a>
     </details>
     <details name="vpm-tour">
       <summary>Центр обновлений</summary>
@@ -190,9 +189,17 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
   </div>
 </section>
 
+<section class="auto-chapter" markdown>
+
+<div class="chapter-title" markdown>
+
 ## Расширенная безопасность VPS {#vps-security}
 
 <small class="landing-section-note">Необязательная настройка · Рекомендована при первом запуске</small>
+
+</div>
+
+<div class="chapter-copy" markdown>
 
 Арендовать VPS легко. Сложнее разобраться, как защитить вход по SSH, куда уходят DNS-запросы, какие обновления нужно ставить и почему после обновления ядра может понадобиться перезагрузка. Мы включили эти задачи в установщик, чтобы новичку не пришлось собирать защиту из десятка разрозненных инструкций.
 
@@ -214,7 +221,19 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 [Всё о защите VPS](guides/security.md){ .md-button }
 [Настроить SSH-ключ](guides/ssh-keys.md){ .md-button }
 
+</div>
+
+</section>
+
+<section class="auto-chapter" markdown>
+
+<div class="chapter-title" markdown>
+
 ## Защита и личный DNS {#personal-dns}
+
+</div>
+
+<div class="chapter-copy" markdown>
 
 Когда ты открываешь сайт, устройство сначала обращается к DNS-серверу, чтобы узнать его IP-адрес. Такие запросы могут раскрывать список посещаемых доменов, а настройки обычного DNS-сервера могут включать нежелательную фильтрацию. В проекте предусмотрены **два разных уровня DNS-защиты**.
 
@@ -235,7 +254,19 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 [Подробная настройка личного DNS](guides/dns.md){ .md-button }
 [Настроить ClientID (необязательно)](guides/dns.md#doh-clientid){ .md-button }
 
-## Полный Backup и сохранение клиентов {#client-transfer}
+</div>
+
+</section>
+
+<section class="auto-chapter" markdown>
+
+<div class="chapter-title" markdown>
+
+## Резервная копия и перенос клиентов {#client-transfer}
+
+</div>
+
+<div class="chapter-copy" markdown>
 
 **Перенести весь проект AUTO NGINX.** Восстанови Backup v3 на VPS с той же версией ОС и архитектурой. Направь домены на новый IP. В архиве сохраняются настройки проекта, клиенты и сертификаты.
 
@@ -247,7 +278,19 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 [Перенос клиентов и подписок](guides/backup.md#import-clients){ .md-button }
 [Переход с 2.x на новую версию](guides/update.md#client-reinstall){ .md-button }
 
+</div>
+
+</section>
+
+<section class="auto-chapter" markdown>
+
+<div class="chapter-title" markdown>
+
 ## Как обслуживать работающий VPS {#project-update}
+
+</div>
+
+<div class="chapter-copy" markdown>
 
 Если сервер работает стабильно, переустанавливать его ради нового релиза не нужно. В AUTO NGINX 3.4.0 пункт **[7] VPS PREMIUM MANAGER** помогает подготовить перенос клиентов в Premium. Встроенное обновление проекта осталось в [версии 3.3.0](guides/update.md#why-no-update).
 
@@ -257,7 +300,19 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 
 [Обслуживание и переход на новую версию](guides/update.md){ .md-button }
 
-## Домен можно сменить, сервер не обязательно переустанавливать {#domain-change}
+</div>
+
+</section>
+
+<section class="auto-chapter" markdown>
+
+<div class="chapter-title" markdown>
+
+## Смена доменов без переустановки {#domain-change}
+
+</div>
+
+<div class="chapter-copy" markdown>
 
 Домен может перестать работать, оказаться заблокированным или перейти другому владельцу, если не удалось вовремя продлить регистрацию. В такой ситуации совсем не хочется терять созданных клиентов, настройки и статистику.
 
@@ -267,15 +322,27 @@ AUTO бесплатно настроит 3X-UI, Xray, Nginx и HTTPS. Выбер
 
 [Пошаговая смена доменов](guides/domains.md){ .md-button }
 
+</div>
+
+</section>
+
+<section class="auto-chapter" markdown>
+
+<div class="chapter-title" markdown>
+
 ## Подключения под разные условия {#connections}
+
+</div>
+
+<div class="chapter-copy" markdown>
 
 Твой интернет-провайдер, мобильная сеть и доступность сервера могут влиять на работу отдельных протоколов. Поэтому вместо одного варианта подключения установщик создаёт **REALITY, XHTTP и Hysteria2**. Дополнительно можно включить XTLS Vision, WebSocket, Trojan gRPC, AmneziaWG и отдельный профиль XHTTP для CDN. Последний потребует самостоятельной настройки CDN-провайдера.
 
 **nginx здесь выполняет конкретную работу:** принимает HTTPS-трафик панели и подписок, обслуживает сайт-прикрытие и маршрутизирует TCP-подключения REALITY и других компонентов. Hysteria2 использует UDP/443. Сертификаты Let's Encrypt выпускаются и продлеваются автоматически через Certbot без остановки nginx.
 
-<div class="landing-route" aria-label="Пример маршрута каскада">Твоё устройство <span aria-hidden="true">→</span> Входной VPS <span aria-hidden="true">→</span> Выходной VPS <span aria-hidden="true">→</span> Интернет</div>
-
 ### Каскад из двух VPS {#cascade}
+
+<div class="landing-route" aria-label="Пример маршрута каскада">Твоё устройство <span aria-hidden="true">→</span> Входной VPS <span aria-hidden="true">→</span> Выходной VPS <span aria-hidden="true">→</span> Интернет</div>
 
 Если удобнее подключаться к близкому серверу, но нужен выход в интернет через другую страну, можно использовать **каскад**. Устройства подключаются к входному VPS, а выбранный по правилам трафик идёт на выходной. Настройка выполняется в меню, без самостоятельного написания маршрутов Xray. Оба VPS должны быть установлены с нашим проектом.
 
@@ -300,19 +367,23 @@ Telegram WEB Proxy использует настоящий HTTPS для пере
 [Установить Telegram WEB-прокси](guides/telegram-web-proxy.md){ .md-button }
 [Настроить на российском каскаде](guides/telegram-web-proxy.md#cascade-socks){ .md-button }
 
+</div>
+
+</section>
+
 ## От чистого VPS до своего подключения {#getting-started}
 
 <div class="grid cards landing-steps" markdown>
 
--   **01. Подготовь сервер**
+-   **Подготовь сервер**
 
     Нужен чистый VPS на Ubuntu 24.04/26.04 LTS или Debian 13, SSH-доступ и домены для панели и REALITY.
 
--   **02. Ответь на вопросы**
+-   **Ответь на вопросы**
 
     Установщик предложит семь основных настроек. В руководстве объяснено, что выбирать и почему.
 
--   **03. Подключи устройство**
+-   **Подключи устройство**
 
     По желанию скрипт создаст первого клиента и покажет HTTPS-ссылку подписки для совместимого приложения.
 

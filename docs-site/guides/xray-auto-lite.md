@@ -17,7 +17,18 @@ hide:
 
 Ты получаешь компактный сервер на Xray-core и Nginx без веб-панели, базы данных и Docker с современными подключениями, персональными подписками, полноценными сайтами-прикрытиями и консольным менеджером.
 
-![Два варианта личного прокси-сервера: AUTO NGINX с веб-панелью и XRAY AUTO LITE с консольным менеджером](../assets/readme/project-choice.png)
+<div class="project-pair lite-choice">
+  <div>
+    <div class="project-view panel-view" aria-hidden="true"><span><i></i><i></i><i></i></span></div>
+    <strong>3X-UI AUTO NGINX</strong>
+    <small>Управление через веб-панель</small>
+  </div>
+  <div>
+    <div class="project-view shell-view" aria-hidden="true"><span><i></i><i></i><i></i></span></div>
+    <strong>XRAY AUTO LITE</strong>
+    <small>Управление через терминал</small>
+  </div>
+</div>
 
 [XRAY AUTO LITE на GitHub](https://github.com/xPROMSx/Xray-Auto-Lite){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer" }
 [Сравнить проекты](#compare-projects){ .md-button }

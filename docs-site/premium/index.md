@@ -30,13 +30,6 @@ tags:
 <a href="#apps">Приложения</a>
 <a href="guide/index.md">Руководство</a>
 </div>
-<div class="highlights">
-<a data-xray href="#xray"><span>Настрой каждое устройство отдельно<small>На телефоне оставь REALITY и XHTTP, на роутере только REALITY.</small></span></a>
-<a href="#telegram"><span>Подключи семью к Telegram<small>Выдай каждому личную ссылку и задай лимит трафика.</small></span></a>
-<a href="guide/transfer.md#auto"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, чтобы не раздавать ссылки заново.</small></span></a>
-<a href="#cascade"><span>Смени страну выхода<small>Замени второй VPS сразу для всех устройств.</small></span></a>
-<a href="#updates"><span>Обнови только то, что нужно<small>Выбери приложение или замени сайты без переустановки.</small></span></a>
-</div>
 </div>
 <div class="fit">
 <div id="demo">
@@ -63,6 +56,13 @@ tags:
 <dialog id="demoModal" aria-label="VPM"></dialog>
 </div>
 </div>
+</div>
+<div class="wrap highlights">
+<a data-xray href="#xray"><span>Настрой каждое устройство отдельно<small>На телефоне оставь REALITY и XHTTP, на роутере только REALITY.</small></span></a>
+<a href="#telegram"><span>Подключи семью к Telegram<small>Выдай каждому личную ссылку и задай лимит трафика.</small></span></a>
+<a href="guide/transfer.md#auto"><span>Перенеси клиентов из AUTO NGINX<small>Сохрани домен панели, чтобы не раздавать ссылки заново.</small></span></a>
+<a href="#cascade"><span>Смени страну выхода<small>Замени второй VPS сразу для всех устройств.</small></span></a>
+<a href="#updates"><span>Обнови только то, что нужно<small>Выбери приложение или замени сайты без переустановки.</small></span></a>
 </div>
 <section id="compare">
 <div class="wrap">

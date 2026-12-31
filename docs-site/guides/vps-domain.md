@@ -15,7 +15,13 @@ hide:
 
 VPS (Virtual Private Server) представляет собой виртуальный сервер, который ты арендуешь у хостинг-провайдера. На нём будут работать твои приложения. Управлять сервером можно удалённо через компьютер или телефон.
 
-Если нужен сервер в России, посмотри [мою рекомендацию по выбору VPS в Beget](../beget/index.md).
+<div class="vps-suggestion" markdown="span">
+  <a class="vps-choice" href="../beget/index.md">
+    <span class="vps-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="vps-choice-copy"><strong>VPS в России</strong><small>Для своего сервера в Москве я выбрал Beget. Если ищешь вариант подешевле, посмотри HSVDS.</small></span>
+    <span class="vps-choice-action">Сравнить VPS<span aria-hidden="true">→</span></span>
+  </a>
+</div>
 
 Для VPS PREMIUM MANAGER выбирай следующие параметры:
 

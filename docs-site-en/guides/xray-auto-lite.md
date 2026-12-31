@@ -17,7 +17,18 @@ That is why we developed **XRAY AUTO LITE**. It builds on our experience with 3X
 
 You get a compact server built on Xray-core and Nginx without a web panel, database or Docker, with modern connections, individual subscriptions, fully functional cover websites and a command-line manager.
 
-![Two ways to run your own proxy server: AUTO NGINX with a web panel and XRAY AUTO LITE with a command-line manager](../assets/readme/project-choice.png)
+<div class="project-pair lite-choice">
+  <div>
+    <div class="project-view panel-view" aria-hidden="true"><span><i></i><i></i><i></i></span></div>
+    <strong>3X-UI AUTO NGINX</strong>
+    <small>Manage users in a browser</small>
+  </div>
+  <div>
+    <div class="project-view shell-view" aria-hidden="true"><span><i></i><i></i><i></i></span></div>
+    <strong>XRAY AUTO LITE</strong>
+    <small>Manage users in a terminal</small>
+  </div>
+</div>
 
 [XRAY AUTO LITE on GitHub](https://github.com/xPROMSx/Xray-Auto-Lite){ .md-button .md-button--primary target="_blank" rel="noopener noreferrer" }
 [Compare the projects](#compare-projects){ .md-button }
