@@ -1,6 +1,10 @@
 ---
 title: "Set up SSH keys on Ubuntu with Termius or PowerShell"
 description: "Create an SSH key, add it to a VPS running Ubuntu 24.04 or 26.04, and verify a new login without losing existing access."
+tags:
+  - VPS
+hide:
+  - tags
 ---
 
 # SSH keys for Ubuntu 24.04 and 26.04

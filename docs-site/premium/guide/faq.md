@@ -1,6 +1,10 @@
 ---
 title: "Частые вопросы"
 description: "Ответы на вопросы об активации VPM, выборе приложений, переносе клиентов 3X-UI, обновлениях и резервных копиях."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Частые вопросы {.vpm-guide}
@@ -12,6 +16,24 @@ description: "Ответы на вопросы об активации VPM, вы
 <vpm-faq></vpm-faq>
 
 ## Установка и подписка
+
+<details class="vpm-question" id="paid" markdown="1">
+<summary>Оплатил Premium, а бот не даёт установить VPM. Что делать?</summary>
+
+Проверь, что вступил в закрытую группу с аккаунта, с которого оформил подписку. В VPM Assistant нажми **🔄 Проверить доступ**. [Проверка после оплаты](troubleshooting.md#payment).
+
+[Ссылка на вопрос](#paid)
+
+</details>
+
+<details class="vpm-question" id="join-group" markdown="1">
+<summary>Где найти приглашение в закрытую группу?</summary>
+
+Открой свою подписку в Tribute с того же аккаунта Telegram. Если не получается вступить, [обратись в поддержку Tribute](troubleshooting.md#payment). Платить повторно не нужно.
+
+[Ссылка на вопрос](#join-group)
+
+</details>
 
 <details class="vpm-question" id="choose" markdown="1">
 <summary>Что выбрать, 3X-UI или XRAY?</summary>
@@ -299,6 +321,33 @@ VPM проверяет версию по запросу. Открой Центр
 </details>
 
 ## Резервные копии и помощь
+
+<details class="vpm-question" id="restore-version" markdown="1">
+<summary>Можно ли восстановить копию на другой версии VPM?</summary>
+
+Копия из 2.9.2 требует VPM 2.9.2 или новее. В 2.9.2 можно восстановить и прежние копии VPM 2.x. Версия Ubuntu на обоих серверах должна совпадать. [Что сверить перед переездом](backup.md#migrate).
+
+[Ссылка на вопрос](#restore-version)
+
+</details>
+
+<details class="vpm-question" id="missing-file" markdown="1">
+<summary>Почему загруженного архива нет в списке?</summary>
+
+Дождись конца загрузки и нажми **r** в списке. Полное восстановление и перенос клиентов используют разные списки. [Проверь каталог и тип архива](troubleshooting.md#archive).
+
+[Ссылка на вопрос](#missing-file)
+
+</details>
+
+<details class="vpm-question" id="restore-stuck" markdown="1">
+<summary>Что делать, если восстановление не завершилось?</summary>
+
+Сохрани исходный VPS и копию. Запиши последнее сообщение VPM. [Проверь, на каком шаге прервалось восстановление](troubleshooting.md#restore).
+
+[Ссылка на вопрос](#restore-stuck)
+
+</details>
 
 <details class="vpm-question" id="keep-connections" markdown="1">
 <summary>Можно ли сохранить подключения при переезде?</summary>

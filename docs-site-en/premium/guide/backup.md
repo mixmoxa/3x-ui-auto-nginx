@@ -1,6 +1,10 @@
 ---
 title: "Backup, restore, and migration"
 description: "Save a VPM backup, restore apps, or move them to another VPS. Learn when to transfer just your 3X-UI clients."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Backup, restore, and migration {.vpm-guide}
@@ -14,6 +18,10 @@ description: "Save a VPM backup, restore apps, or move them to another VPS. Lear
 
 **Full restore requires your own VPM 2.x backup.** It contains the installed apps, settings, clients, data, and certificates. Recent backups also include the inbound IPv6 mode. This is an app backup, not an OS image. VPM 1.x and free project archives cannot restore the full setup.
 
+<a id="versions"></a>
+
+**Check the version before moving.** A backup from 2.9.2 requires VPM 2.9.2 or later on the destination. [Update VPM](updates.md#manager) before creating a new backup and on the destination server. VPM 2.9.2 can also restore valid backups from VPM 2.0 onward.
+
 The backup includes the current website files. For Telegram Proxy it also preserves profiles, keys, access settings, limits, and saved quota usage. After restoring, check the [client cards](telegram.md#clients). If the archive contains older sites, [update them without reinstalling](updates.md#sites).
 
 **For XRAY**, a backup preserves each client's name, keys, subscription, allowed connections, and access status. Restoring the backup brings back the [XRAY statistics setting](xray.md#stats). Traffic counters start over. Restoring a backup made before a key change brings back the old links. If those links may have leaked, [reissue the keys again](xray.md#reissue) and share the new subscriptions with their owners.
@@ -26,6 +34,8 @@ The backup includes the current website files. For Telegram Proxy it also preser
 2. When you see **Backup created**, note the filename and size. The original stays in `/var/backups/vpm/`.
 
 ### Download the archive to your computer
+
+**If you sign in as root**, open SFTP in your SSH client on your computer. Download the file from `/var/backups/vpm/` to a private folder. Keep its name, avoid overwriting an existing file and check the size. For a move, [continue at step 2](#migrate). The SCP alternative is below.
 
 Use your SSH login. If you sign in as a regular user and then run `sudo -i`, [follow the sudo steps](#download-sudo).
 
@@ -62,7 +72,9 @@ rm -- "$HOME/${archive:?}"
 
 ## Restore apps on the same VPS {#restore}
 
-You need your own VPM 2.x archive and an activated VPM on the same Ubuntu version and amd64 architecture used for the backup. The original domain names must still point to this VPS. If your archive is only on your computer, [upload it with SCP](#upload) using this VPS's address.
+You need your own VPM 2.x archive and an activated VPM on the same Ubuntu version and amd64 architecture used for the backup. The original domain names must still point to this VPS. If your archive is only on your computer, [upload it to the VPS](#upload) using this VPS's address.
+
+[Check backup compatibility](#versions) first. VPM restores **the app versions in the backup**, even older ones. The destination keeps its swap and automatic updates. UFW will be enabled and deny incoming connections by default. SSH access and independent rules are preserved. After the restore, [check UFW rules](settings.md#firewall).
 
 1. **This VPS, SSH as root.** Run `vpm` → **[6] Backup** → **[3] Restore from backup**. Select the archive by filename and UTC time.
 2. Review the app and removal lists. **Confirmation replaces apps and their data with the backup. Apps absent from the backup are removed.** Save any current data you need before confirming. The target's registration, Manager version, and SSH access remain in place. Restoring over an existing installation preserves its current inbound IPv6 mode. Confirm and avoid dashboard changes until restoration finishes.
@@ -70,48 +82,58 @@ You need your own VPM 2.x archive and an activated VPM on the same Ubuntu versio
 
 ## Move apps to a new VPS {#migrate}
 
-You need a source backup, a clean new VPS with the **same Ubuntu release** on **amd64**, access to the original names' DNS dashboard, and an active subscription. First [install and activate VPM](setup.md#activate) on the new VPS. Leave its app list empty. Keep the source VPS available until you've verified the move.
+Use a **fresh amd64 VPS with the same Ubuntu version**, access to DNS for the original domains, and an active subscription. Keep the source VPS online until you test the connections.
 
-1. **Source VPS and your computer.** [Create and download a fresh backup](#create). Where possible, avoid data changes between the backup and switchover.
-2. **New VPS and your computer.** [Upload the archive with SCP](#upload). Verify the name, size, and permissions in the new VPS's backup folder.
-3. **DNS dashboard.** Point the A records for all original names to the new IPv4 address. Remove obsolete AAAA records or replace them with working IPv6 addresses on the new VPS. On a clean VPS, VPM restores the enabled IPv6 mode from the backup when supported. Otherwise it restores over IPv4 and warns about AAAA records. If the mode was disabled, it remains disabled. VPM stays compatible with older archives that do not store the mode. VPM leaves DNS records to you. Wait until [the DNS check](troubleshooting.md#dns) shows the new address. Switching DNS may interrupt service briefly. If the saved certificate has expired, the new VPS needs reachable TCP/80 for issuance.
-4. **New VPS, SSH as root.** Open `vpm` → **[6] Backup** → **[3] Restore from backup** and pick the uploaded archive. If it contains Telegram Proxy and VPM asks for IPv4, use the new VPS's public address from your provider's dashboard.
-5. Review the app list. **Confirmation replaces the target's apps and data. Apps absent from the archive are removed.** Save any target data you need before confirming. Registration, SSH, and the Manager version stay with the new VPS. Confirm and wait for the result.
-6. **Browser and client devices.** Sign in to the dashboards using the old names, refresh subscriptions, and test existing connections, Telegram, and DNS as applicable. If a profile used the old IP directly, update its address. Check services and the [inbound IPv6 mode](settings.md#network) in VPM. Then create a new backup. Retire the old VPS only after these checks.
+1. **Source VPS.** [Create a fresh backup and download it to your computer](#create). Avoid changing settings during the move.
+2. **New VPS.** [Install and activate VPM](setup.md#activate). Backups from 2.9.2 require VPM 2.9.2 or later. Leave the app list empty.
+
+    [Upload the archive and refresh the list](#upload). Check the filename and size. If the file is missing, [check the upload](troubleshooting.md#archive). **Keep DNS unchanged until the file is ready.**
+
+3. **DNS dashboard.** Warn users about possible downtime. Point every original A record to the new IPv4 address. Remove stale AAAA records or replace them with the new VPS's working IPv6 address. VPM leaves DNS changes to you.
+
+    Wait for [the DNS check](troubleshooting.md#dns) to show the new address. If a saved certificate has expired, make sure TCP port 80 on the new VPS is reachable for issuance.
+
+4. **New VPS, SSH as root.** In **[6] Backup → [3] Restore from backup**, select the uploaded file. If you left the menu, run `vpm` to reopen it. If prompted for a Telegram Proxy IPv4 address, enter the new public IPv4 from your hosting dashboard.
+5. **Before confirming**, review the apps and the removal list. Save any data you need from the destination first.
+
+    !!! warning "What VPM replaces"
+        VPM replaces apps and data with the contents of the backup, even if the versions are older. **Apps absent from the backup will be removed.**
+
+    The new VPS keeps its registration, Manager version, SSH access, swap, and automatic update settings. VPM enables UFW with a default deny policy for incoming connections and preserves independent rules.
+
+    Confirm and wait for the success message. VPM may offer automatic Ubuntu updates after the first restore. Press Enter to keep the current settings. Declining leaves restored apps in place.
+
+6. **Check the result.** Check services and [UFW rules](settings.md#firewall) in VPM. Sign in to dashboards using the original names. Refresh subscriptions on client devices and test your proxy, Telegram, and DNS as applicable. Update profiles that use the old IP directly.
+
+    **If you use IPv6**, check the [inbound IPv6 setting](settings.md#network). On a fresh VPS, VPM restores the saved mode if supported. Otherwise it restores over IPv4 and warns about AAAA records. If the mode was off, it stays off. Older backups without this setting also work.
+
+    Create a new backup. Retire the source VPS only after all these checks.
+
+**If the move fails**, [check the restore status](troubleshooting.md#restore). Keep the original VPS.
 
 ## Upload the archive to a VPS {#upload}
 
-**Target VPS, SSH as root.** Prepare the backup directory if it does not exist, then check its contents. For a client transfer, use the exact AUTO NGINX filename in place of the sample VPM filename throughout.
+1. **Destination VPS, SSH as root.** Run `vpm` and open **[6] Backup**. Select **[3] Restore from backup** for a full restore or **[4] Check client transfer compatibility** to transfer 3X-UI clients. VPM 2.9.2 prepares `/var/backups/vpm/`. Keep the list open.
+2. **Computer.** Connect to the destination VPS over SFTP as root. Open `/var/backups/vpm/` and check that it has no file with the same name. Upload your own backup without unpacking or renaming it. Never overwrite an existing copy. Wait for the upload to finish and compare sizes.
+3. **Destination VPS.** Press **r** in the VPM list. Look for your filename. When you select a safe file owned by `root:root`, VPM restricts its permissions for you. [Verify the upload](#verify-upload).
 
-```bash
-test -d /var/backups/vpm || mkdir -m 700 /var/backups/vpm
-ls -l /var/backups/vpm/
-```
+Prefer a terminal? Complete step 1, then use [SCP as root](#scp-root) or [a regular account with sudo](#upload-sudo). Substitute the original filename of your own backup in the examples.
 
-**Stop if the name already exists.** Uploading to the same path overwrites the file. Check whether you already have the right backup.
-
-If you use `sudo -i`, [follow the regular account steps](#upload-sudo).
+<a id="scp-root"></a>
 
 ### SSH login as root
 
-**On your computer**, open a terminal in the backup folder. Use your filename and destination IP. For a custom port, add `-P 2222` after `scp` with your port number.
+**Check the name first.** SCP overwrites an existing file with the same name. **On your computer**, open a terminal in the backup folder. Use your filename and destination IP. For a custom port, add `-P 2222` after `scp` with your port number.
 
 ```bash
-scp -p vpm-20261216-153000.tar.gz root@192.0.2.20:/var/backups/vpm/
+scp vpm-20261216-153000.tar.gz root@192.0.2.20:/var/backups/vpm/
 ```
 
-**On the target VPS**, use the same filename and restrict access to root.
-
-```bash
-archive=/var/backups/vpm/vpm-20261216-153000.tar.gz
-chown root:root "$archive" && chmod 600 "$archive" && ls -l "$archive"
-```
-
-[Check the upload](#verify-upload).
+**In the VPS terminal**, press **r** in the list. [Verify the upload](#verify-upload).
 
 ### Regular SSH account with sudo {#upload-sudo}
 
-**Target VPS.** Run `exit` to leave the `sudo -i` shell. As your regular user, create a private folder. Copy the path printed below.
+Exit VPM using **[0]**. **Target VPS.** Run `exit` to leave the `sudo -i` shell. As your regular user, create a private folder. Copy the path printed below.
 
 ```bash
 mktemp -d
@@ -135,7 +157,7 @@ sudo test ! -e "/var/backups/vpm/$archive" &&
 
 ### Check the upload {#verify-upload}
 
-Compare the filename and size with the original. The line should start with `-rw-------` and show `root` as owner. If the file is missing or the size differs, do not restore.
+Compare the filename and size with the original. For sudo uploads, check the `ls` output for owner `root` and permissions `-rw-------`. If the file is missing or the size differs, [check the upload](troubleshooting.md#archive) before restoring.
 
 Only if you used sudo, remove the temporary copy after verification in the same SSH session and return to the root shell.
 

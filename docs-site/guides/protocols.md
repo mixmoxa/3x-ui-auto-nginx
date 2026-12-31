@@ -1,6 +1,10 @@
 ---
 title: "VLESS REALITY, XHTTP или Hysteria2: что выбрать"
 description: "Сравнение VLESS REALITY, XHTTP и Hysteria2 для обхода блокировок. Особенности технологий, маскировка трафика, производительность и реализация в 3X-UI AUTO NGINX."
+tags:
+  - VPS
+hide:
+  - tags
 ---
 
 # VLESS REALITY, XHTTP или Hysteria2: что выбрать и почему

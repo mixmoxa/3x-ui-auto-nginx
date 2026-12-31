@@ -1,6 +1,10 @@
 ---
 title: "AdGuard Home"
 description: "Как установить AdGuard Home на VPS, настроить шифрованный DNS и проверить запросы устройств."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # AdGuard Home {.vpm-guide}

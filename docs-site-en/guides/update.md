@@ -1,9 +1,15 @@
 ---
 title: "Update 3x-ui and Xray or migrate clients"
 description: "Maintain AUTO NGINX 3.4.0, update the panel and core, recover an interrupted update, or transfer clients to a fresh installation."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Update the project or migrate to a new version
+
+**Using VPM?** Open the [Update center](../premium/guide/updates.md) to update an individual app or replace websites without reinstalling.
 
 !!! warning "Already running AUTO NGINX?"
     You can keep a working server as it is. Starting with v3.4.0, **[7] VPS PREMIUM MANAGER** helps you [prepare a client transfer](../premium/guide/transfer.md#auto). Downloading a new manager replaces only the script. Confirming **1. Installation** replaces your panel database and project settings.

@@ -2,7 +2,10 @@
 title: "VPS в России: Beget и HSVDS"
 description: "Мой выбор для VPS в Москве и бюджетная альтернатива для каскада. Сравни характеристики серверов Beget и HSVDS и условия оплаты."
 hide:
+  - tags
   - toc
+tags:
+  - VPS
 ---
 
 # VPS в России {#vps-beget}

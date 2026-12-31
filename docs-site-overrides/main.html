@@ -60,6 +60,78 @@ customElements.define('vpm-init', class extends HTMLElement {
   }
 })
 
+// Use the generated search index and tag buttons. Keep keyboard behavior and
+// full-site search native, even if a future theme no longer exposes this UI.
+function enhanceSearch(host) {
+  const root = host.shadowRoot
+  if (!root) return
+  const ru = document.documentElement.lang === 'ru'
+  const labels = {
+    'Search':'Поиск', 'Close search':'Закрыть поиск', 'Search results':'Результаты поиска',
+    'Filters':'Фильтры', 'Tags':'Разделы', 'No results':'Ничего не найдено'
+  }
+  const scope = document.createElement('button')
+  scope.type = 'button'
+  scope.style.cssText = 'font-family:inherit; font-size:13px; font-weight:600; color:inherit;' +
+    'background:transparent; border:1px solid currentColor; border-radius:9px;' +
+    'margin:0 4px; padding:6px 9px; white-space:nowrap; cursor:pointer'
+  let initialized = false
+  const tagButtons = dialog => [...dialog.querySelectorAll('[role="toolbar"] button[aria-pressed]')]
+  const isVpm = button => button.firstElementChild?.textContent === 'VPM'
+  function sync() {
+    const dialog = root.querySelector('dialog[open]')
+    const input = dialog?.querySelector('input[role="combobox"]')
+    const filters = dialog?.querySelector('button[aria-controls$="-filters"]')
+    if (!input || !filters) { initialized = false; return }
+    if (ru) {
+      for (const element of [dialog, ...dialog.querySelectorAll('[aria-label]')]) {
+        const title = labels[element.getAttribute('aria-label')]
+        if (title) element.setAttribute('aria-label', title)
+      }
+      if (input.placeholder === 'Search') input.placeholder = 'Поиск'
+      for (const node of dialog.querySelectorAll('h3, h4, [role="status"], span[id$="-hint"]')) {
+        const value = node.textContent
+        const count = value.match(/^(\d+) results?$/)
+        const label = count ? 'Найдено: ' + count[1] : labels[value] ||
+          (value.startsWith('Use Up and Down arrow keys') ? 'Стрелки вверх и вниз выбирают раздел, пробел или Enter переключают его.' : '')
+        if (label && node.firstChild) node.firstChild.nodeValue = label
+      }
+    }
+    const tags = tagButtons(dialog)
+    const selected = tags.find(button => button.getAttribute('aria-pressed') === 'true')
+    const premium = tags.find(isVpm)
+    const here = Boolean(document.querySelector('main .vpm2, main h1.vpm-guide'))
+    if (!initialized && tags.length) {
+      initialized = true
+      if (here && premium && !selected && !input.value) {
+        premium.click()
+        return
+      }
+    }
+    if (!selected && !premium) { scope.remove(); return }
+    const section = selected?.firstElementChild?.textContent
+    const caption = selected ? section + ' ×' : (ru ? 'Только VPM' : 'VPM only')
+    const label = selected ? (ru ? 'Искать по всему сайту' : 'Search the whole site') : caption
+    if (scope.textContent !== caption) {
+      scope.textContent = caption
+      scope.setAttribute('aria-label', label)
+      scope.title = label
+    }
+    if (!scope.isConnected) filters.before(scope)
+    scope.onclick = () => { (selected || premium).click(); input.focus() }
+  }
+  new MutationObserver(sync).observe(root, {
+    childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['open','aria-pressed']
+  })
+  sync()
+}
+document.addEventListener('DOMContentLoaded', () => {
+  for (const child of document.body.children) enhanceSearch(child)
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) enhanceSearch(node)
+  }).observe(document.body, {childList:true})
+})
+
 // Zensical can replace the article without reloading the page.
 function openVpmQuestion() {
   const question = document.querySelector('.vpm-question:target, details#test:target')
@@ -248,7 +320,76 @@ function setupPremium(root) {
   const modal = byId('demoModal')
   const expand = byId('expandDemo')
   const servers = byId('servers')
-  const version = 'v2.9'
+  const version = 'v2.9.2'
+  const task = byId('task')
+  const guide = byId('demoGuide')
+  const hint = byId('demoHint')
+  const freeHint = hint.textContent
+  // Guided examples run on their own data. Switching tabs returns to the saved servers.
+  let example
+  function leaveTask() {
+    task.value = ''
+    example = null
+    hint.textContent = freeHint
+  }
+  function startTask() {
+    const id = task.value
+    if (!id) {
+      leaveTask()
+      render()
+      return
+    }
+    const [server, page, view, tip] = {
+      start: [0, 2, '', t('Установи XRAY на учебном VPS и получи пример ссылки для подключения.','Install XRAY on the demo VPS to see a sample connection link.')],
+      domains: [1, 1, 'domains', t('Смени домен панели и проверь, какие ссылки нужно выдать заново.', 'Change the panel domain and see which links you need to replace.')],
+      family: [3, 3, 'clients', t('Добавь клиента. Открой его карточку и выбери «Лимиты».','Add a client. Open the client card and choose Limits.')],
+      sites: [2, 5, '', t('Выбери XRAY, проверь домены и примени обновление сайтов.','Choose XRAY, review the domains, and apply the website update.')],
+      move: [1, 6, '', t('Создай копию и восстанови приложения на другом VPS.','Create a backup and restore the apps on another VPS.')],
+      exit: [1, 7, '', t('Выбери [3], подтверди замену и проверь связь через [1].','Select [3], confirm the change, then test the connection with [1].')]
+    }[id]
+    profile = server
+    example = fresh(server)
+    if (id === 'exit') Object.assign(example, {connected:true, mode:1})
+    if (id === 'start') example.xray.clients[0].mode = 1
+    example.tip = tip
+    render(page, modal.open, view)
+    if (!modal.open) openDemo()
+  }
+  task.onchange = startTask
+  function guidePath(page, view, state, detail) {
+    if ((page === 1 && state.apps[1]) || (page === 2 && state.apps[0])) return 'setup/#choose-apps'
+    if (page === 1) {
+      if (!state.apps[0]) return '3x-ui/#install'
+      return '3x-ui/#' + (['domains','review','changed'].includes(view) ? 'domains' : 'clients')
+    }
+    if (page === 2) {
+      if (task.value === 'start' && (!state.apps[1] || ['sub','qr'].includes(view)))
+        return 'first/#' + (state.apps[1] ? 'connect' : 'install')
+      if (!state.apps[1]) return 'xray/#install'
+      const target = {stats:'stats', check:'check', routing:'routing', rule:'routing',
+        reissue:'reissue', sub:'links', format:'links', single:'links', qr:'links', links:'links', toggle:'access'}
+      return 'xray/#' + (target[view] || 'clients')
+    }
+    if (page === 3) {
+      if (!state.apps[2]) return 'telegram/#install'
+      if (task.value === 'family' && view === 'card') return 'telegram/#limits'
+      const target = {stats:'stats', limits:'limits', ips:'ip', traffic:'traffic', apply:'limits',
+        rotate:'access', delete:'access', disable:'access', link:'connect'}
+      return 'telegram/#' + (target[view] || 'clients')
+    }
+    if (page === 4) return 'adguard/#' + (view === 'details' ? 'doh' : 'install')
+    if (page === 5) {
+      const component = detail && detail.index
+      if (component === 'nginx' || component === 'vpm') return 'updates/#' + (component === 'vpm' ? 'manager' : 'nginx')
+      if (component === 3) return 'updates/#adguard'
+      if (component === 0 && view !== 'applied' && !state.sites[0]) return 'updates/#panel'
+      return 'updates/' + (task.value === 'sites' || detail ? '#sites' : '')
+    }
+    if (page === 6) return view === 'check' ? 'transfer/#check' : 'backup/#' + (state.archive ? 'migrate' : 'create')
+    if (page === 7) return 'cascade/#' + (state.connected ? 'change' : 'connect')
+    if (page === 8) return 'settings/' + (view === 'ipv6' ? '#inbound-ipv6' : view === 'automatic' ? '#automatic' : view === 'swap' ? '#swap' : '')
+    return ''
+  }
   const sample = (id, key) => ({
     id, key, enabled:true, connected:false, used:0, traffic:0, quota:0, ips:0
   })
@@ -268,7 +409,8 @@ function setupPremium(root) {
       Object.assign(xray.clients[0], {online:true, received:384, sent:24})
       Object.assign(xray.clients[1], {received:128, sent:8})
     } else { xray.clients.length = 1; xray.next = 2 }
-    return {apps, clients, xray, client:true, nextKey:3, nginx:!!i, sites:apps.slice(0, 3)}
+    const panel = {domains:['panel.example.com', 'reality.example.com'], stopped:false}
+    return {apps, clients, xray, panel, nextKey:3, nginx:!!i, sites:apps.slice(0, 3)}
   }
   const profiles = [0, 1, 2, 3].map(fresh)
   let profile = 2
@@ -302,6 +444,7 @@ function setupPremium(root) {
     for (const who of x.clients.slice(0, 4)) {
       const status = who.enabled ? types[who.mode] : t('Отключён','Disabled')
       const row = button(preview, '<span class="line"><span></span><span class="gold">' + status + ' ↗</span></span>', () => {
+        leaveTask()
         profile = 2
         x.links = false
         x.query = ''
@@ -313,6 +456,7 @@ function setupPremium(root) {
     }
     button(preview, t('Все клиенты','All clients') + ' · ' + x.clients.length + ' ↗', openXray).className = 'detail'
     button(preview, t('Статистика','Statistics') + ' ↗', () => {
+      leaveTask()
       profile = 2
       render(2, false, 'stats')
       openDemo()
@@ -320,6 +464,7 @@ function setupPremium(root) {
   }
 
   function openXray() {
+    leaveTask()
     profile = 2
     Object.assign(profiles[2].xray, {links:false, query:'', page:0})
     render(2, false, 'clients')
@@ -336,6 +481,7 @@ function setupPremium(root) {
         + '</strong><span>' + access(c, t) + ' ↗</span></span>'
         + '<span class="line"><span>' + t('Квота','Quota') + '</span><span>' + allowance(c, t)
         + '</span></span>', () => {
+          leaveTask()
           profile = 3
           render(3, false, 'card', c)
           openDemo()
@@ -350,7 +496,36 @@ function setupPremium(root) {
   }
 
   function render(page = 0, focus = true, view = '', client, detail) {
-    const state = profiles[profile]
+    if (!page && example) leaveTask()
+    const state = example || profiles[profile]
+    guide.href = 'guide/' + guidePath(page, view, state, detail)
+    if (example) hint.textContent = example.tip
+    if (task.value === 'domains' && view === 'changed') {
+      hint.textContent = detail.includes(0)
+        ? tr('Адрес панели изменился. Нажми [0], затем [1], чтобы найти новый адрес.',
+          'The panel URL has changed. Press [0], then [1] to find the new URL.')
+        : tr('Изменился только домен REALITY. Адрес панели остался прежним.',
+          'Only the REALITY domain changed. The panel URL stayed the same.')
+    } else if (task.value === 'sites' && view === 'applied' && detail.index === 1) {
+      hint.textContent = tr('Сверь список доменов. Версия приложения не изменилась.',
+        'Check the list of domains. The app version stayed the same.')
+    } else if (task.value === 'move' && view === 'restored') {
+      hint.textContent = tr('Теперь проверь работу приложений на новом VPS.', 'Now check the apps on the new VPS.')
+    } else if (task.value === 'exit' && state.connected && state.replaced && !view) {
+      hint.textContent = state.tested
+        ? tr('Проверка прошла. Все устройства в каскаде используют новый выход.',
+          'The connection test passed. All devices on the cascade use the new exit.')
+        : tr('Выход изменился. Нажми [1], чтобы проверить связь.', 'The exit has changed. Press [1] to test the connection.')
+    } else if (task.value === 'family' && view === 'card' && (client.quota || client.ips)) {
+      hint.textContent = tr('Лимиты действуют только для этого клиента. Посмотри их в карточке.',
+        'These limits apply only to this client. Review them on the client card.')
+    } else if (task.value === 'start' && state.apps[1]) {
+      hint.textContent = view === 'qr'
+        ? tr('QR-код удобен, если приложение открыто на другом устройстве.',
+          'A QR code is useful when your app is on a different device.')
+        : tr('Прокси создан в демо. Для подключения можно использовать ссылку или её QR-код.',
+          'Your demo proxy is ready. You can use a link or its QR code to add a connection.')
+    }
     const pending = state.sites.filter(Boolean).length + Number(state.nginx)
     let goBack = () => render()
     const apps = state.apps
@@ -386,6 +561,105 @@ function setupPremium(root) {
         byId(id).scrollIntoView({block:'center'})
       }).className = 'detail'
     }
+    function panel() {
+      const {domains, stopped} = state.panel
+      const open = (next = '', data) => render(1, true, next, null, data)
+      const details = tr('Данные сервера и диагностика','Server details and diagnostics')
+      const changeDomains = tr('Изменить домены','Change domains')
+      const panelHost = tr('Домен панели и подписок','Panel and subscription domain')
+      const realityHost = tr('Домен REALITY','REALITY domain')
+      const service = stopped ? tr('Запустить 3X-UI','Start 3X-UI') : tr('Остановить 3X-UI','Stop 3X-UI')
+      const restart = tr('Перезапустить 3X-UI','Restart 3X-UI')
+      const base = 'https://' + domains[0] + '/demo/'
+      const sample = tr('Пример','Sample')
+      if (!view) {
+        note(tr('Состояние','Status'), stopped ? tr('Остановлена','Stopped') : running, stopped ? 'gold' : 'ok')
+        note(domains[0])
+        note('VLESS REALITY Vision + VLESS XHTTP')
+        rule()
+        option(1, details, () => open('details'))
+        option(2, service, () => open('service'))
+        if (!stopped) option(3, restart, () => open('restart'))
+        option(stopped ? 3 : 4, changeDomains, () => open('domains'))
+        option(stopped ? 4 : 5, tr('Обновить 3X-UI','Update 3X-UI'),
+          () => render(5, true, 'panel', null, {index:0}),
+          state.sites[0] ? tr('Сайты','Sites') : current, state.sites[0] ? 'gold' : 'ok')
+        rule()
+        if (detail) note(detail, '✓', 'ok')
+        note(stopped ? tr('Запусти 3X-UI, чтобы открыть веб-панель и возобновить подключения.',
+          'Start 3X-UI to access the web panel and resume connections.') :
+          tr('Управляй доступом в разделе «Клиенты» веб-панели 3X-UI. Адрес и логин смотри в [1].',
+            'Manage access under Clients in the 3X-UI web panel. Select [1] for the URL and username.'))
+        more('tabs', 0)
+        return
+      }
+      goBack = () => open()
+      if (view === 'details') {
+        note(tr('Веб-панель 3X-UI','3X-UI web panel'), sample, 'gold')
+        note(base)
+        note(tr('Логин','Username'), 'demo')
+        note(realityHost, domains[1])
+        note(tr('Активных подписок','Active subscriptions'), '1')
+        rule()
+        note(tr('Диагностика после входа','Diagnostics after sign-in'))
+        note(base + 'diag')
+        rule()
+        note(stopped ? tr('Для входа сначала запусти 3X-UI.', 'Start 3X-UI before signing in.') :
+          tr('На своём VPS скопируй адрес панели и открой его в браузере. В разделе «Клиенты» можно добавить пользователя, выдать ссылку или отключить доступ.',
+            'Open the panel URL from your VPS in a browser. In Clients you can add a user, share a subscription link, or disable access.'))
+      } else if (view === 'domains') {
+        note(changeDomains, sample, 'gold')
+        note(tr('Выбери, какой домен сменить. В демо DNS уже настроен.',
+          'Choose which domain to change. DNS is already set up in this demo.'))
+        rule()
+        option(1, panelHost, () => open('review', [0]))
+        option(2, realityHost, () => open('review', [1]))
+        option(3, tr('Оба домена','Both domains'), () => open('review', [0, 1]))
+      } else if (view === 'review') {
+        goBack = () => open('domains')
+        back = tr('Отмена без изменений','Cancel without changes')
+        const next = domains.slice()
+        note(tr('Смена доменов','Domain change'), sample, 'gold')
+        for (const i of detail) {
+          next[i] = domains[i].startsWith('new-') ? domains[i].slice(4) : 'new-' + domains[i]
+          note(i ? realityHost : panelHost)
+          note(domains[i] + ' → ' + next[i])
+        }
+        rule()
+        note(tr('Возможен короткий перерыв связи.', 'Connections may briefly drop.'))
+        if (detail.includes(0)) note(tr('Изменятся адрес панели и ссылки подписок. Выдай пользователям новые ссылки.',
+          'The panel URL and subscription links will change. Send users their new links.'))
+        if (detail.includes(1)) note(tr('Обнови подписки и укажи новый SNI в ручных настройках REALITY.',
+          'Refresh subscriptions and update the SNI in manual REALITY configurations.'))
+        option(1, tr('Изменить в демо','Apply in demo'), () => {
+          state.panel.domains = next
+          open('changed', detail)
+        })
+      } else if (view === 'changed') {
+        note(tr('Домены обновлены','Domains updated'), '✓', 'ok')
+        note(tr('Адрес панели','Panel URL'), sample, 'gold')
+        note(base)
+        note(realityHost, domains[1])
+        rule()
+        if (detail.includes(0)) note(tr('Выдай новые ссылки подписок в веб-панели 3X-UI → «Клиенты» → «Sub-ссылки».',
+          'Share new subscription links from the 3X-UI web panel under Clients → Sub links.'))
+        note(tr('Обнови подписку в приложении и проверь подключение.', 'Refresh the subscription in your app and test the connection.'))
+      } else {
+        const restarting = view === 'restart'
+        note(restarting ? restart : service, sample, 'gold')
+        note(restarting ? tr('Подключения ненадолго прервутся.', 'Connections will briefly drop.') : stopped ?
+          tr('Панель и встроенный Xray снова запустятся.', 'The panel and its built-in Xray will start.') :
+          tr('Панель, подписки и подключения всех пользователей 3X-UI станут недоступны до запуска.',
+            'The panel, subscriptions, and all 3X-UI connections will be unavailable until you start 3X-UI again.'))
+        back = tr('Отмена без изменений','Cancel without changes')
+        option(1, tr('Подтвердить в демо','Confirm in demo'), () => {
+          if (!restarting) state.panel.stopped = !stopped
+          open('', restarting ? tr('3X-UI перезапущена','3X-UI restarted') :
+            stopped ? tr('3X-UI запущена','3X-UI started') : tr('3X-UI остановлена','3X-UI stopped'))
+        })
+      }
+    }
+
     function xray() {
       const x = state.xray
       const c = client
@@ -627,7 +901,8 @@ function setupPremium(root) {
       } else if (view === 'sub' || view === 'single' || view === 'format' || view === 'qr') {
         const sub = () => go('sub')
         const fromList = x.links ? (x.clients.length === 1 ? home : list) : card
-        goBack = fromList
+        goBack = task.value === 'start' ? startTask : fromList
+        if (task.value === 'start' && view === 'sub') back = tr('Начать заново','Start over')
         identify()
         if (!c.enabled) { note(tr('Сначала включи клиента.', 'Enable this client first.')); return }
         if (x.stopped) note(tr('Ссылки заработают после запуска XRAY.', 'Start XRAY to use these links.'))
@@ -663,6 +938,8 @@ function setupPremium(root) {
           }))
           screen.append(qr)
           note(tr('В коде только текст «VPM DEMO».', 'This code contains only the text "VPM DEMO".'))
+          if (task.value === 'start') note(tr('Для подключения открой VPM на своём VPS и добавь его ссылку или QR-код в клиент Xray.',
+            'To connect, open VPM on your VPS and import its link or QR code into an Xray client.'))
         } else {
           const main = view === 'sub'
           const label = main ? tr('Основная подписка (RAW)','Main subscription (RAW)') : detail.label
@@ -670,7 +947,8 @@ function setupPremium(root) {
           if (!main) goBack = detail.parent
           note(label, 'DEMO-' + c.key, 'gold')
           const filename = main ? 'raw.txt' : label === 'Clash' ? 'clash.yaml' : label === 'Xray JSON' ? 'xray.json' : ''
-          note(filename ? 'https://xhttp.example.com/demo-' + c.key + '/' + filename : 'vless://demo-' + c.key + '@' + (label.includes('XHTTP') ? 'xhttp' : 'reality') + '.example.com')
+          const host = task.value === 'start' ? 'edge.example.com' : 'xhttp.example.com'
+          note(filename ? 'https://' + host + '/demo-' + c.key + '/' + filename : 'vless://demo-' + c.key + '@' + (label.includes('XHTTP') ? 'xhttp' : 'reality') + '.example.com')
           note(tr('Пример для демо. Подключиться по нему нельзя.', 'Demo only. These details cannot connect you.'))
           item(tr('Показать QR-код','Show QR code'), () => go('qr', c, {label, parent:main ? sub : () => go('format', c, detail)}))
           if (main) {
@@ -764,7 +1042,7 @@ function setupPremium(root) {
         if (detail) note(detail, '✓', 'ok')
         if (edit && nextId !== undefined) option(1, tr('Добавить клиента','Add client'), () => go('add'))
         clients.forEach((who, i) => option(i + (edit ? 2 : 1), name(who),
-          () => go(edit ? 'card' : 'link', who, view), status(who), tone(who)))
+          () => edit ? go('card', who) : go('link', who, 'links'), status(who), tone(who)))
         if (edit && nextId === undefined) note(tr('Все примеры добавлены. В VPM доступно до 32 профилей.',
           'All samples added. VPM supports up to 32 profiles.'))
       } else if (view === 'add') {
@@ -790,13 +1068,14 @@ function setupPremium(root) {
           'This is a sample. On your VPS, share the private link or QR code only with this client.'))
         if (c.enabled && !exhausted(c)) {
           if (c.connected) note(tr('Telegram подключён','Telegram connected'), '✓', 'ok')
-          else option(1, tr('Подключиться в демо','Connect in demo'), () => {
+          else option(1, tr('Показать пример подключения в Telegram','Simulate a connection in Telegram'), () => {
             c.connected = true
             c.traffic += 1
             go('card', c, tr('Telegram подключён','Telegram connected'))
           })
         }
-        if (detail === 'links' || detail === 'home') option(2, tr('Открыть карточку','Open client card'), card)
+        if (detail === 'links' || detail === 'home' || detail === 'new') option(2, tr('Открыть карточку','Open client card'), card)
+        if (detail === 'new') option(5, tr('Задать лимиты','Set limits'), () => go('limits', c))
       } else if (view === 'card') {
         goBack = list
         clientRow()
@@ -909,7 +1188,7 @@ function setupPremium(root) {
       const nginx = tr('Конфигурация Nginx','Nginx configuration')
       const replacement = i => i === 2 ? tr('Замена сайта','Replace site') : tr('Замена сайтов','Replace sites')
       const done = tr('Обновлено','Updated')
-      const domains = [['panel.example.com','reality.example.com'], ['reality.example.com','xhttp.example.com'], ['tg.example.com']]
+      const domains = [state.panel.domains, ['reality.example.com','xhttp.example.com'], ['tg.example.com']]
       const center = () => render(5)
       const name = i => i === 'vpm' ? 'VPM ' + version : i === 'nginx' ? nginx : names[i]
       const available = i => i === 'nginx' ? state.nginx : Boolean(state.sites[i])
@@ -948,7 +1227,8 @@ function setupPremium(root) {
       const {index:i, shared} = detail
       const isNginx = i === 'nginx'
       const applied = view === 'applied'
-      goBack = view === 'proxy' ? () => render(3) : view === 'xray' ? () => render(2) : center
+      const origin = {panel:1, xray:2, proxy:3}[view] || detail.origin
+      goBack = origin ? () => render(origin) : center
       const heading = '<strong>' + name(i) + '</strong>'
       if (!applied && !available(i)) {
         note(heading, current, 'ok')
@@ -993,7 +1273,7 @@ function setupPremium(root) {
           const shared = i === 2 && state.nginx
           if (isNginx || shared) state.nginx = false
           if (!isNginx) state.sites[i] = false
-          render(5, true, 'applied', null, {index:i, shared})
+          render(5, true, 'applied', null, {index:i, shared, origin})
         })
         back = tr('Отмена без изменений','Cancel without changes')
       }
@@ -1003,7 +1283,7 @@ function setupPremium(root) {
     if (profile === 3 || !byId('clientPreview').childElementCount) previewClients()
     servers.replaceChildren()
     ;[t('Чистый VPS','Clean VPS'), '3X-UI', 'XRAY', 'Telegram'].forEach((label, i) =>
-      button(servers, label, () => { profile = i; render(i === 2 ? 2 : 0) }, profile === i))
+      button(servers, label, () => { leaveTask(); profile = i; render(i) }, profile === i))
     actions.clear()
     screen.lang = en ? 'en' : 'ru'
     screen.innerHTML = summary('<strong>' + title + '</strong>', page ? 'VPM' : version)
@@ -1012,9 +1292,9 @@ function setupPremium(root) {
       note(tr('Обновление менеджера','Manager update'), current, 'ok')
       note('<b>' + tr('Приложения','Applications') + '</b>')
       names.forEach((name, i) => {
-        const stopped = i === 1 && state.xray.stopped
+        const stopped = (i === 0 && state.panel.stopped) || (i === 1 && state.xray.stopped)
         const status = stopped ? tr('Остановлен','Stopped') : apps[i] ? running
-          : blocked(i) ? tr('Недоступно','Unavailable') : tr('Не установлен','Not installed')
+          : blocked(i) ? tr('Выбран ','Using ') + names[1-i] : tr('Не установлен','Not installed')
         option(i+1, name, () => render(i+1), status, stopped ? 'gold' : apps[i] ? 'ok' : 'dim')
       })
       rule()
@@ -1029,6 +1309,8 @@ function setupPremium(root) {
     } else if (page === 10) {
       screen.innerHTML = '<strong>VPS PREMIUM MANAGER</strong><hr>'
       option(1, tr('Открыть меню','Open menu'), () => render())
+    } else if (page === 1 && apps[0]) {
+      panel()
     } else if (page === 2 && apps[1]) {
       xray()
     } else if (page === 3 && apps[2]) {
@@ -1038,36 +1320,67 @@ function setupPremium(root) {
       if (blocked(i)) {
         note(tr('В 3X-UI уже есть Xray. На одном VPS выбери один вариант.',
           '3X-UI includes Xray. Choose one setup per VPS.'))
-        option(1, tr('Посмотреть другой VPS','View other VPS'), () => { profile = page; render(page) })
+        option(1, tr('Посмотреть другой VPS','View other VPS'), () => { leaveTask(); profile = page; render(page) })
       } else if (!apps[i]) {
         note(tr('Пример установки','Sample setup'))
-        note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
+        if (i === 0) {
+          note('VLESS REALITY Vision + VLESS XHTTP')
+          note(tr('Панель и подписки','Panel and subscriptions'), state.panel.domains[0])
+          note('REALITY', state.panel.domains[1])
+          note(tr('В этом примере VPM создаст первого клиента и подписку. Остальных пользователей добавишь в веб-панели 3X-UI.',
+            'In this example VPM creates the first client and subscription. Add more users in the 3X-UI web panel.'))
+        } else if (i === 1 && task.value === 'start') {
+          note('VLESS REALITY Vision', 'edge.example.com', 'gold')
+          note(tr('Домен уже настроен. Нажми [1], чтобы создать прокси и получить ссылку.',
+            'The domain is ready. Select [1] to set up the proxy and get a link.'))
+        } else {
+          note(i === 1 ? 'REALITY + XHTTP' : i === 2 ? 'Telemt · WEB' : 'DNS-over-HTTPS')
+        }
         option(1, tr('Установить в демо','Install in demo'), () => {
           apps[i] = true
           if (i === 1) { state.xray.links = true; render(2, true, 'sub', state.xray.clients[0]) }
           else render(page)
         })
       } else {
-        note(names[i], running, 'ok')
-        note(['panel.example.com','proxy.example.com','tg.example.com','dns.example.com'][i])
-        note(['REALITY + XHTTP','REALITY + XHTTP','Telemt · WEB','DNS-over-HTTPS'][i])
+        note('AdGuard Home', running, 'ok')
+        note('dns.example.com', 'DNS-over-HTTPS')
         rule()
-        if (i === 0) {
-          note(tr('Клиент в панели','Panel client'), 'demo')
-          note(tr('Доступ','Access'), state.client ? tr('Включён','Enabled') : tr('Отключён','Disabled'), state.client ? 'ok' : 'dim')
-          option(1, state.client ? tr('Отключить в панели','Disable in panel') : tr('Включить в панели','Enable in panel'),
-            () => { state.client = !state.client; render(page) })
-          option(2, labels[6], () => render(7))
-        } else {
-          option(1, tr('Адрес DNS','DNS address'), () => { state.details = page; render(page) })
-          if (state.details === page) note('https://dns.example.com/dns-query')
-        }
+        if (view === 'details') {
+          goBack = () => render(4)
+          note(tr('Веб-панель','Web panel'), tr('Пример','Sample'), 'gold')
+          note('https://dns.example.com/adg-demo/')
+          note(tr('Адрес DoH','DoH URL'), tr('Пример','Sample'), 'gold')
+          note('https://dns.example.com/dns-demo')
+          rule()
+          note(tr('Скопируй полный адрес DoH из VPM на своём VPS и укажи его в настройках DNS браузера.',
+            "Copy the full DoH URL from VPM on your VPS and paste it into your browser's DNS settings."))
+        } else option(1, tr('Данные подключения','Connection details'), () => render(4, true, 'details'))
       }
       more('tabs', i)
     } else if (page === 5) {
       updates()
     } else if (page === 6) {
-      if (state.checked) {
+      if (view === 'restore' || view === 'restored') {
+        goBack = () => render(6)
+        note(tr('Новый VPS · пример','New VPS · sample'), 'Ubuntu 24.04 · amd64')
+        note(tr('Копия и целевой менеджер','Backup and target Manager'), version)
+        note(state.archive)
+        rule()
+        if (view === 'restore') {
+          note(tr('В примере на чистом VPS уже активирован VPM. Архив загружен и проверен, прежние домены направлены на новый IP.',
+            'In this example, VPM is active on a fresh VPS. The backup is uploaded and checked. The original names point to the new IP.'))
+          note(tr('Восстановление заменит приложения и данные получателя. Приложения вне копии будут удалены.',
+            'Restore replaces target apps and data. Apps missing from the backup will be removed.'))
+          option(1, tr('Восстановить в демо','Restore in demo'), () => render(6, true, 'restored'))
+          back = tr('Отмена без изменений','Cancel without changes')
+        } else {
+          note(tr('Приложения восстановлены','Apps restored'), '✓', 'ok')
+          note(tr('Проверь службы, прежние подключения и правила UFW. До проверки сохрани исходный VPS.',
+            'Check services, existing connections, and UFW rules. Keep the original VPS until these checks pass.'))
+          option(1, tr('Вернуться к исходному VPS','Return to the source VPS'), () => render())
+        }
+      } else if (view === 'check') {
+        goBack = () => render(6)
         note(tr('Пример загруженного архива','Sample uploaded backup'), '3X-UI AUTO NGINX')
         note(tr('Клиентов можно перенести','Clients can be transferred'), '✓', 'ok')
         note(tr('Всего клиентов','Total clients'), '30')
@@ -1093,17 +1406,17 @@ function setupPremium(root) {
             note(state.archive)
             note(tr('На реальном VPS скачай архив и храни его в защищённом месте.',
               'On a real VPS, download the archive and store it securely.'))
+            option(3, tr('Переезд на новый VPS · пример','Move to a new VPS · sample'), () => render(6, true, 'restore'))
           }
         }
         rule()
-        option(4, tr('Проверить возможность переноса клиентов','Check client transfer compatibility'), () => {
-          state.checked = true
-          render(6)
-        })
+        option(4, tr('Проверить возможность переноса клиентов','Check client transfer compatibility'),
+          () => render(6, true, 'check'))
         more('backup')
       }
     } else if (page === 7) {
       if (!apps[0] && !apps[1]) note(tr('Сначала установи 3X-UI или XRAY.','Install 3X-UI or XRAY first.'))
+      else if (apps[0] && state.panel.stopped) note(tr('Сначала запусти 3X-UI.', 'Start 3X-UI first.'))
       else if (apps[1] && state.xray.stopped) note(tr('Сначала запусти XRAY.', 'Start XRAY first.'))
       else if (view === 'mode') {
         goBack = () => render(7)
@@ -1135,18 +1448,28 @@ function setupPremium(root) {
             render(7)
           })
         }
-      } else {
-        note('entry.example.com → ' + (state.replaced ? 'new-exit.example.com' : 'exit.example.com'), '✓', 'ok')
-        note(modes[state.mode], '✓', 'ok')
-        option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
-        if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
-        option(2, tr('Изменить маршрутизацию','Change routing'), () => render(7, true, 'mode'))
-        option(3, tr('Заменить выходной сервер','Replace exit server'), () => {
+      } else if (view === 'replace') {
+        goBack = () => render(7)
+        note(tr('Ключ REALITY нового выхода','New exit REALITY key'), tr('Проверен','Verified'), 'ok')
+        note(state.replaced ? tr('Нидерланды → Германия','Netherlands → Germany') : tr('Германия → Нидерланды','Germany → Netherlands'))
+        note(tr('Изменится выход для всех устройств в каскаде. Ссылки на входной VPS останутся прежними.',
+          'The exit changes for all devices in the cascade. Entry VPS links stay the same.'))
+        if (apps[1]) note(tr('Xray перезапустится, счётчики обнулятся.', 'Xray will restart and counters will reset.'))
+        option(1, tr('Подтвердить замену','Confirm replacement'), () => {
           resetTraffic()
           state.replaced = !state.replaced
           state.tested = false
           render(7)
         })
+        back = tr('Отмена без изменений','Cancel without changes')
+      } else {
+        note(tr('Страна выхода','Exit country'), state.replaced ? tr('Нидерланды','Netherlands') : tr('Германия','Germany'), 'ok')
+        note('entry.example.com → ' + (state.replaced ? 'new-exit.example.com' : 'exit.example.com'), '✓', 'ok')
+        note(modes[state.mode], '✓', 'ok')
+        option(1, tr('Проверить соединение','Check connection'), () => { state.tested = true; render(7) })
+        if (state.tested) note(tr('Связь есть · пример','Connected · sample'), tr('42 мс','42 ms'), 'ok')
+        option(2, tr('Изменить маршрутизацию','Change routing'), () => render(7, true, 'mode'))
+        option(3, tr('Заменить выходной сервер','Replace exit server'), () => render(7, true, 'replace'))
         if (state.replaced) note(tr('Пример замены по новому ключу. Профили устройств сохранены.',
           'Sample switch with a new key. Device profiles stay the same.'))
         option(4, tr('Отключить каскад','Disconnect cascade'), () => {
@@ -1156,24 +1479,67 @@ function setupPremium(root) {
         })
       }
       more('cascade')
+    } else if (page === 8 && view === 'swap') {
+      goBack = () => render(8)
+      const size = n => n ? volume(n, tr) : tr('Нет','None')
+      note(tr('Файл подкачки VPM','VPM swap file'), size(state.swap))
+      if (detail === undefined) {
+        for (const n of [1, 2]) {
+          if (n !== state.swap) option(n, state.swap ? tr('Изменить размер','Resize swap') : tr('Создать Swap','Create swap'),
+            () => render(8, true, 'swap', null, n), size(n))
+        }
+        if (state.swap) option(3, tr('Удалить файл подкачки','Delete swap file'), () => render(8, true, 'swap', null, 0))
+      } else {
+        goBack = () => render(8, true, 'swap')
+        back = tr('Отмена без изменений','Cancel without changes')
+        note(tr('После изменения','After change'), size(detail), 'gold')
+        note(tr('В примере памяти и места на диске достаточно.', 'This sample VPS has enough free memory and disk space.'))
+        option(1, tr('Подтвердить в демо','Confirm in demo'), () => { state.swap = detail; render(8) })
+      }
+    } else if (page === 8 && view === 'ipv6') {
+      goBack = () => render(8)
+      note(tr('Входящий IPv6','Inbound IPv6'), tr('Пример','Sample'), 'gold')
+      if (!installed.length) {
+        note(tr('Сначала установи приложение. VPM создаст общую конфигурацию Nginx.',
+          'Install an app first. VPM will set up the shared Nginx configuration.'))
+      } else {
+        note('Nginx', state.ipv6 ? 'IPv4 + IPv6' : 'IPv4')
+        note(state.ipv6 ? tr('Перед отключением проверь записи AAAA всех доменов VPM.',
+          'Check AAAA records for all VPM domains before disabling IPv6.') :
+          tr('В примере VPS поддерживает IPv6. Добавь записи AAAA для доменов, которые будут принимать подключения по IPv6. IPv4 продолжит работать.',
+            'The sample VPS supports IPv6. Add AAAA records for domains that should accept IPv6 connections. IPv4 stays available.'))
+        option(1, state.ipv6 ? tr('Выключить IPv6 в демо','Disable IPv6 in demo') : tr('Включить IPv6 в демо','Enable IPv6 in demo'),
+          () => { state.ipv6 = !state.ipv6; render(8) })
+      }
+    } else if (page === 8 && view === 'automatic') {
+      goBack = () => render(8)
+      note(tr('Автоматические обновления','Automatic updates'))
+      note(tr('Проверка обновлений','Check for updates'), '02:00')
+      note(tr('Установка Ubuntu и Nginx Stable','Ubuntu and Nginx Stable updates'), '02:10')
+      note(tr('Перезагрузка при необходимости','Restart if required'), '03:30')
+      note(tr('В примере указано время VPS. Перезагрузка прервёт подключения, включая SSH.',
+        'Times are local to the sample VPS. A restart interrupts connections, including SSH.'))
+      if (state.auto) note(tr('Отключение не отменит уже назначенную перезагрузку.',
+        'Disabling updates does not cancel an already scheduled restart.'))
+      option(1, state.auto ? tr('Отключить в демо','Disable in demo') : tr('Включить в демо','Enable in demo'),
+        () => { state.auto = !state.auto; render(8) })
     } else if (page === 8) {
+      option(2, tr('Автообновления','Automatic updates'), () => render(8, true, 'automatic'),
+        state.auto ? tr('Включены','Enabled') : tr('Отключены','Disabled'), state.auto ? 'ok' : 'dim')
       note('UFW', tr('Включён','Enabled'), 'ok')
-      note('Swap', state.swap ? '1 GiB' : tr('Нет','None'))
-      option(4, state.swap ? tr('Удалить Swap','Remove swap') : tr('Создать Swap · 1 ГиБ','Create swap · 1 GiB'),
-        () => { state.swap = !state.swap; render(8) })
-      option(5, tr('Входящий IPv6','Inbound IPv6'),
-        () => { state.ipv6 = !state.ipv6; render(8) }, state.ipv6 ? 'IPv4 + IPv6' : 'IPv4', state.ipv6 ? 'ok' : 'dim')
-      note(tr('Пример: VPS поддерживает IPv6','Sample: VPS supports IPv6'))
+      option(4, tr('Файл подкачки Swap','Swap file'), () => render(8, true, 'swap'),
+        state.swap ? volume(state.swap, tr) : tr('Нет','None'))
+      option(5, tr('Входящий IPv6','Inbound IPv6'), () => render(8, true, 'ipv6'),
+        !installed.length ? tr('Нет Nginx','No Nginx') : state.ipv6 ? 'IPv4 + IPv6' : 'IPv4', state.ipv6 ? 'ok' : 'dim')
       more('settings')
     }
     if (page && page !== 10) {
+      if (task.value === 'start' && !view) {
+        back = tr('В главное меню','Main menu')
+        goBack = () => { leaveTask(); render() }
+      }
       rule()
-      option(0, back, () => {
-        if (page === 6 && state.checked) {
-          state.checked = false
-          render(6)
-        } else goBack()
-      })
+      option(0, back, goBack)
     }
     if (modal.open) modal.scrollTop = 0
     else if (focus && demo.getBoundingClientRect().top < 0) demo.scrollIntoView({block:'start'})
@@ -1187,8 +1553,11 @@ function setupPremium(root) {
     event.stopPropagation()
     actions.get(event.key)()
   }
-  byId('tryXray').onclick = openXray
   byId('resetDemo').onclick = () => {
+    if (example) {
+      en = english
+      return startTask()
+    }
     profiles[profile] = fresh(profile)
     en = english
     render()
@@ -1212,13 +1581,14 @@ function setupPremium(root) {
   root.querySelectorAll('[data-demo]').forEach(link => {
     link.onclick = () => {
       if (link.hasAttribute('data-clients')) return openXray()
+      leaveTask()
       const page = Number(link.dataset.demo)
       if (link.hasAttribute('data-telegram')) profile = 3
       else if (page === 2) profile = 2
       else if (page === 1 || (page === 4 && profile === 3) || (page && !profile) || (page === 7 && profile === 3)) profile = 1
-      if (link.hasAttribute('data-check')) profile = 0
-      if (page === 6) profiles[profile].checked = link.hasAttribute('data-check')
-      render(page, false)
+      const check = link.hasAttribute('data-check')
+      if (check) profile = 0
+      render(page, false, check ? 'check' : '')
       openDemo()
     }
   })

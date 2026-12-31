@@ -1,9 +1,15 @@
 ---
 title: "Set up a two-VPS cascade in 3x-ui"
 description: "Step-by-step setup of a 3X-UI AUTO NGINX cascade across two VPS instances: prepare servers, connect them, verify routing and maintain the setup."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Cascade across two VPS instances: step-by-step setup
+
+**Using VPM?** [Link your servers in the Cascades menu](../premium/guide/cascade.md#connect). You can also switch the exit server for all devices there.
 
 This guide uses the latest stable manager. The main cascade rules and panel forms were checked against the project and 3x-ui 3.12.0 source code on November 30, 2026. You need to test the connection between your VPS instances on your own network.
 

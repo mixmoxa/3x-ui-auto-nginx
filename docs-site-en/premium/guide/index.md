@@ -1,6 +1,10 @@
 ---
 title: "VPM guide"
 description: "Install VPM, move from AUTO NGINX, configure apps and cascades, update components, or restore a backup."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # *VPM* guide {.vpm-guide .vpm-index}
@@ -10,9 +14,11 @@ description: "Install VPM, move from AUTO NGINX, configure apps and cascades, up
 ## Get started
 
 - [:lucide-server: Install and activate VPM on a clean VPS](setup.md)
+- [:lucide-terminal: Set up an XRAY proxy from scratch](first.md)
 - [:lucide-users: Move clients from 3X-UI AUTO NGINX](transfer.md)
 - [:lucide-archive: Restore all VPM apps on a new VPS](backup.md#migrate)
 - [:lucide-activity: Test a new VPS before installing (optional)](setup.md#test)
+- [:lucide-life-buoy: Get access after payment](troubleshooting.md#payment)
 
 ## Choose your apps
 

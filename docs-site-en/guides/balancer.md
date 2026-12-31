@@ -1,6 +1,10 @@
 ---
 title: "3x-ui balancer: a backup VPS for your cascade"
 description: "Add a backup exit server, configure the Xray balancer and Observatory in 3x-ui, test failover and restore the original route."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # A backup server abroad: failover for your cascade

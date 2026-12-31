@@ -2,7 +2,10 @@
 title: "VPS in Russia: Beget and HSVDS"
 description: "Why I use Beget in Moscow and when to choose a lower-cost VPS from HSVDS. Compare billing options and pick a server for your proxy or cascade."
 hide:
+  - tags
   - toc
+tags:
+  - VPS
 ---
 
 # VPS in Russia {#vps-in-russia-beget}

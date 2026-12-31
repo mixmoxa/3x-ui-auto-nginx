@@ -1,6 +1,10 @@
 ---
 title: "Cascade across two VPS instances"
 description: "Connect two VPS instances with 3X-UI or XRAY, check the route, and change exit servers without editing device profiles."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Cascade across two VPS instances {.vpm-guide}
@@ -45,7 +49,7 @@ If the exit server goes offline, traffic assigned to the cascade will not switch
 
 **Check the result.** On the entry VPS, choose **[7] Cascades** → **[1] Check connection**. A successful result means HTTPS responded through the exit. The check shows the external IP and country when available. Then connect a device with its existing entry VPS profile. Open a site that should use the cascade and check the external IP through that connection.
 
-## Change the mode or exit VPS {#change}
+## How to change the exit server or route {#change}
 
 - **Entry VPS.** In **[7] Cascades**, select **[2] Change routing**, choose the mode, confirm, and verify on your device again.
 - **New exit VPS.** Prepare a working REALITY connection and create a key using the exit VPS instructions. **On the entry VPS**, select **[3] Replace exit server**, paste the new link, check the connection, and review the replacement. If the check fails, the previous exit stays in place. After applying, check the new external IP through the entry VPS.

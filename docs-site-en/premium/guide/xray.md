@@ -1,6 +1,10 @@
 ---
 title: "Standalone XRAY"
 description: "Install XRAY, share a subscription, see client traffic, check connections, and change routing for Russian destinations and BitTorrent."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Standalone XRAY {.vpm-guide}

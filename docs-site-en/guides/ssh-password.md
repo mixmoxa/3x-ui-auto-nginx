@@ -1,6 +1,10 @@
 ---
 title: "How to disable SSH password login on Ubuntu"
 description: "Safely disable SSH password authentication on Ubuntu 24.04 or 26.04: verify key-based access, configure the server and roll back if needed."
+tags:
+  - VPS
+hide:
+  - tags
 ---
 
 # Disable SSH password login

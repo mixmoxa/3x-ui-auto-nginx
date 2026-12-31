@@ -1,6 +1,10 @@
 ---
 title: "How to add a VLESS outbound connection in 3x-ui"
 description: "Import a VLESS REALITY link into 3x-ui outbounds, test the new exit and configure routing through a second server."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Add an outbound server

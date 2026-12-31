@@ -1,6 +1,10 @@
 ---
 title: "VLESS REALITY, XHTTP и Hysteria2 в 3x-ui"
 description: "Какие подключения создаёт 3X-UI AUTO NGINX, зачем нужен nginx, как работают подписки, дополнительные протоколы, каскад и Cloudflare WARP."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Подключения, nginx и каскад

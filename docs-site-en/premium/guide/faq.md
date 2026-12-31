@@ -1,6 +1,10 @@
 ---
 title: "Frequently asked questions"
 description: "Quick answers about VPM activation, choosing apps, moving 3X-UI clients, updates, and backups."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Frequently asked questions {.vpm-guide}
@@ -12,6 +16,24 @@ Pick a question to see the answer and a link to the relevant instructions.
 <vpm-faq></vpm-faq>
 
 ## Installation and subscription
+
+<details class="vpm-question" id="paid" markdown="1">
+<summary>I paid for Premium. Why can't I install VPM?</summary>
+
+Join the private group with the Telegram account you used to subscribe. In VPM Assistant, select **🔄 Check access**. [Check access after payment](troubleshooting.md#payment).
+
+[Link to this question](#paid)
+
+</details>
+
+<details class="vpm-question" id="join-group" markdown="1">
+<summary>Where can I find the group invite?</summary>
+
+Open your subscription in Tribute with the same Telegram account. If you can't join, [contact Tribute support](troubleshooting.md#payment). You don't need to pay again.
+
+[Link to this question](#join-group)
+
+</details>
 
 <details class="vpm-question" id="choose" markdown="1">
 <summary>What should I choose, 3X-UI or XRAY?</summary>
@@ -299,6 +321,33 @@ Within VPM 2.x, use the version offered in the center. For Nginx, apply the curr
 </details>
 
 ## Backups and support
+
+<details class="vpm-question" id="restore-version" markdown="1">
+<summary>Can I restore a backup with another VPM version?</summary>
+
+Backups from 2.9.2 require VPM 2.9.2 or later. You can also restore earlier VPM 2.x backups in 2.9.2. The Ubuntu versions must match. [Check before moving](backup.md#migrate).
+
+[Link to this question](#restore-version)
+
+</details>
+
+<details class="vpm-question" id="missing-file" markdown="1">
+<summary>Why is my uploaded backup missing?</summary>
+
+Wait for the upload to finish, then press **r** in the list. Full restore and client transfer use separate lists. [Check the directory and backup type](troubleshooting.md#archive).
+
+[Link to this question](#missing-file)
+
+</details>
+
+<details class="vpm-question" id="restore-stuck" markdown="1">
+<summary>What if the restore didn't finish?</summary>
+
+Keep your source VPS and backup. Note the last message VPM displayed. [Check where the restore stopped](troubleshooting.md#restore).
+
+[Link to this question](#restore-stuck)
+
+</details>
 
 <details class="vpm-question" id="keep-connections" markdown="1">
 <summary>Can I keep connections when moving servers?</summary>

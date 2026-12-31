@@ -1,6 +1,10 @@
 ---
 title: "Telegram Proxy"
 description: "Set up Telegram Proxy, share personal links and QR codes, check traffic, limit concurrent IPs, and revoke access for one client."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Telegram Proxy {.vpm-guide}

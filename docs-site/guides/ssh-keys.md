@@ -1,6 +1,10 @@
 ---
 title: "Настройка SSH-ключей на Ubuntu через Termius и PowerShell"
 description: "Как создать SSH-ключ, добавить его на VPS с Ubuntu 24.04 или 26.04 и проверить новый вход, не потеряв существующий доступ."
+tags:
+  - VPS
+hide:
+  - tags
 ---
 
 # SSH-ключи для Ubuntu 24.04 и 26.04

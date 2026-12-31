@@ -1,6 +1,10 @@
 ---
 title: "Telegram WEB proxy on your own VPS: Telemt and HTTPS"
 description: "Install Telegram Web Proxy Manager on Ubuntu alongside 3X-UI AUTO NGINX: standalone VPS or cascade, Telegram connections, updates and Backup."
+tags:
+  - TWPM
+hide:
+  - tags
 ---
 
 # Telegram WEB proxy: HTTPS, Telemt and your own website

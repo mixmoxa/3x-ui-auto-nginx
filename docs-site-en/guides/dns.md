@@ -1,6 +1,10 @@
 ---
 title: "AdGuard Home on a VPS with 3x-ui: DoH and DoT"
 description: "Set up personal DNS with AdGuard Home in 3X-UI AUTO NGINX: connect devices through DNS-over-HTTPS and DNS-over-TLS, configure filtering and verify the setup."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Personal DNS and AdGuard Home

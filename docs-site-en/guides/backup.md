@@ -1,9 +1,15 @@
 ---
 title: "3x-ui Backup: move to another VPS and restore clients"
 description: "Create a Backup v3, restore the managed 3X-UI AUTO NGINX stack or transfer only clients and their existing subscription links."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Backups, recovery, and client transfer {#backup-full-restore-and-client-transfer}
+
+**Using VPM?** Use a [VPM backup](../premium/guide/backup.md) for all your apps. To move from AUTO to Premium, [transfer your 3X-UI clients](../premium/guide/transfer.md#auto).
 
 ## Which option do you need? {#two-ways-to-preserve-your-server}
 

@@ -1,6 +1,10 @@
 ---
 title: "VLESS REALITY, XHTTP and Hysteria2 in 3x-ui"
 description: "Connections configured by 3X-UI AUTO NGINX, the role of nginx, subscriptions, optional protocols, cascading servers and Cloudflare WARP."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Connections, nginx and cascade

@@ -1,6 +1,10 @@
 ---
 title: "Безопасность VPS с 3x-ui: SSH, Fail2ban и автообновления"
 description: "Что настраивает расширенная безопасность 3X-UI AUTO NGINX: firewall, Fail2ban, шифрованный DNS, обновления системы и проверка защиты VPS."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Расширенная безопасность VPS

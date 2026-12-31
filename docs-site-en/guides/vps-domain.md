@@ -1,6 +1,10 @@
 ---
 title: "Prepare your VPS and domain"
 description: "Choose a VPS, register one domain, create subdomains, point DNS records to your server, and connect over SSH."
+tags:
+  - VPS
+hide:
+  - tags
 ---
 
 # Prepare your VPS and domain

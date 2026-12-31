@@ -1,10 +1,11 @@
 nav = [
   { "Home" = "index.md" },
-  { "Getting started" = "start.md" },
+  { "Install AUTO" = "start.md" },
   { "VPS PREMIUM MANAGER" = "premium/index.md" },
   { "VPM guide" = [
     { "Start here" = "premium/guide/index.md" },
     { "Install and activate" = "premium/guide/setup.md" },
+    { "Set up an XRAY proxy" = "premium/guide/first.md" },
     { "3X-UI" = "premium/guide/3x-ui.md" },
     { "Transfer 3X-UI clients" = "premium/guide/transfer.md" },
     { "XRAY" = "premium/guide/xray.md" },
@@ -19,7 +20,7 @@ nav = [
   ] },
   { "VPS in Russia" = "beget/index.md" },
   { "Support the project" = "support/index.md" },
-  { "Guides" = [
+  { "AUTO & VPS guides" = [
     { "All guides" = "guides/index.md" },
     { "Add a second VPS as a node" = "guides/nodes.md" },
     { "Add an outbound server" = "guides/import-reality.md" },

@@ -2,7 +2,10 @@
 title: "3x-ui, Xray and VPS setup guides"
 description: "Guides to installation, updates, backups, connections, routing and VPS security with 3X-UI AUTO NGINX."
 hide:
+  - tags
   - toc
+tags:
+  - AUTO
 ---
 
 # Guides and tutorials

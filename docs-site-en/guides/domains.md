@@ -1,6 +1,10 @@
 ---
 title: "How to change domains in 3x-ui without reinstalling"
 description: "Change the panel domain, the REALITY domain or both using the 3X-UI AUTO NGINX manager, while keeping clients, settings and traffic statistics."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Change domains without reinstalling

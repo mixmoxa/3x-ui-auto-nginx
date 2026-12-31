@@ -1,6 +1,10 @@
 ---
 title: "VPS security with 3x-ui: SSH, Fail2ban and automatic updates"
 description: "What enhanced security in 3X-UI AUTO NGINX configures: firewall, Fail2ban, encrypted DNS, system updates and VPS security checks."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Enhanced VPS security

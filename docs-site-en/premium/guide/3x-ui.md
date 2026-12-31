@@ -1,6 +1,10 @@
 ---
 title: "3X-UI"
 description: "Install 3X-UI in VPM, select connections, create or transfer clients, and test a subscription on your device."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # 3X-UI {.vpm-guide}

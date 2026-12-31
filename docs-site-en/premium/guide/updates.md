@@ -1,6 +1,10 @@
 ---
 title: "Update center"
 description: "Update VPM, apps, proxy websites, and Nginx rules without reinstalling. Learn what to select in the Update center and how to check the result."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Update center {.vpm-guide}
@@ -8,6 +12,11 @@ description: "Update VPM, apps, proxy websites, and Nginx rules without reinstal
 [VPM guide](index.md) · [Premium overview](../index.md)
 
 Connect to your VPS over SSH as root, run `vpm`, and open **[5] Update center**. For routine maintenance, check the Manager first, then return to the center and update apps one at a time as needed. Before changing apps, [save a backup](backup.md#create) and pick a time when a brief interruption is acceptable.
+
+**After upgrading to 2.9.2**, check the following.
+
+- If automatic updates were already enabled, [decide whether to include stable Ubuntu updates](settings.md#automatic). Updating VPM leaves the existing policy in place.
+- Before a move, [check the VPM version on your destination VPS](backup.md#migrate). Backups from 2.9.2 require VPM 2.9.2 or later.
 
 **Moving from VPM 2.8 to 2.9?** [Update the manager](#manager). Your apps keep running without a restart. Enabling XRAY statistics and updating Telegram Proxy are separate, optional steps.
 

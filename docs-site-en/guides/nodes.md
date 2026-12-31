@@ -1,6 +1,10 @@
 ---
 title: "How to add a second VPS as a node in 3x-ui"
 description: "Connect a remote 3x-ui panel as a node, create an API token, add the server and combine connections in existing client subscriptions."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Add a second VPS running 3x-ui as a node

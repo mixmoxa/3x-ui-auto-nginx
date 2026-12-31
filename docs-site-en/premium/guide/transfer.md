@@ -1,6 +1,10 @@
 ---
 title: "Transfer clients from 3X-UI AUTO NGINX to VPM"
 description: "Check a Backup v3 archive, move your 3X-UI clients to VPM, and keep subscription links. Includes steps for reinstalling the panel in Premium."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Move your clients to VPM {.vpm-guide}
@@ -28,10 +32,10 @@ You need a Backup v3 archive from 3X-UI AUTO NGINX 3.1.0 or later, DNS access, a
 
 1. **Source VPS.** In AUTO NGINX, select **[3] Backups → [1] Create backup**. Wait for confirmation that the archive was created and verified. [Download the file](../../guides/backup.md#download-backup) from `/var/backups/x-ui/` to your computer. Check the name and size. Keep the archive intact.
 
-    In AUTO NGINX 3.4.0 you can also start with **[7] VPS PREMIUM MANAGER → [1] Prepare to transfer clients from AUTO NGINX**. If you have a recent backup, you can use it.
+    In AUTO NGINX 3.4.0 and later you can also start with **[7] VPS PREMIUM MANAGER → [1] Prepare to transfer clients from AUTO NGINX**. If you have a recent backup, you can use it.
 
 2. **Choose the destination.** On a new VPS you can check the archive before switching DNS. Keep the old server running until you verify the result. To reuse the same VPS, save everything you need elsewhere first. **Reinstalling Ubuntu erases the data on that VPS.** To check the archive in VPM before reinstalling Ubuntu, you need a separate VPS with VPM.
-3. **Clean VPS.** [Install and activate VPM](setup.md#activate). Leave the apps uninstalled. [Upload the archive](backup.md#upload) to `/var/backups/vpm/`. Substitute the original AUTO NGINX filename in the examples. Both the file and directory must belong to `root:root`. Use mode `0600` for the archive and `0700` for the directory.
+3. **Clean VPS.** [Install and activate VPM](setup.md#activate). Leave the apps uninstalled. [Upload the archive](backup.md#upload) to `/var/backups/vpm/`. Substitute the original AUTO NGINX filename in the examples. Open **[6] → [4]** in VPM 2.9.2 to prepare the folder.
 4. [Check the archive](#check), then [set up DNS and install the panel](#install). Do not run a full restore with an AUTO NGINX archive.
 
 ## Reinstall 3X-UI in Premium {#reinstall}
@@ -53,7 +57,7 @@ This optional check leaves your installation unchanged. The transfer happens lat
 1. In the destination VPS terminal as root, open `vpm` → **[6] Backup → [4] Check client transfer compatibility**. Select the archive by name.
 2. Look for **Clients can be transferred**. Check the source and total client count against the old panel. A client can have several restrictions, so the individual counts may overlap.
 
-If the file is missing, check the directory, ownership, and permissions. If the check fails or the total differs, verify the filename and create a fresh backup if necessary. Keep the working panel and existing DNS until you resolve the issue.
+If the file is missing, [check the directory and permissions](troubleshooting.md#archive). If the check fails or the total differs, verify the filename and create a fresh backup if necessary. Keep the working panel and existing DNS until you resolve the issue.
 
 [Continue from AUTO NGINX](#install) · [Resume the Premium reinstall](#reinstall)
 

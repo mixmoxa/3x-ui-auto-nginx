@@ -1,6 +1,10 @@
 ---
 title: "Xray routing in 3x-ui: rules and examples"
 description: "Choose an outbound server for traffic by domain, client and inbound. Understand 3x-ui routing rule priority and follow configuration examples."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Routing in 3x-ui: choose where traffic goes

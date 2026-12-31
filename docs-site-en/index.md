@@ -2,28 +2,57 @@
 title: "Install 3x-ui and Xray on your VPS"
 description: "Free installer for a self-hosted proxy server on Ubuntu and Debian: 3x-ui, Xray, nginx, HTTPS, VLESS REALITY, XHTTP and Hysteria2."
 hide:
+  - tags
   - navigation
   - toc
+tags:
+  - AUTO
 ---
 
 <div class="landing-hero" markdown>
 
 <section class="landing-intro" markdown>
 
+<div class="landing-intro-copy" markdown>
+
 <p class="landing-eyebrow">3X-UI AUTO NGINX · Open source</p>
 
 # Your own proxy *on your VPS*
 
-The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your connections and share a subscription link with each user.
+AUTO sets up the 3X-UI panel, Xray, Nginx, and HTTPS for free. Choose connection options and give each user a personal subscription link.
 
-[Install](start.md){ .md-button .md-button--primary }
+</div>
+
+[Install AUTO](start.md){ .md-button .md-button--primary }
 [Maintenance](guides/update.md){ .md-button }
 [Guides](guides/index.md){ .md-button }
 
-<p class="landing-intro-foot">Ubuntu 24.04/26.04 LTS and Debian 13 · One domain is enough.</p>
+<div class="landing-setup" markdown="span">
+  <a href="guides/vps-domain.md">
+    <span class="landing-hub-mark" aria-hidden="true">:lucide-server:</span>
+    <span class="landing-hub-copy"><strong>Prepare your VPS and domain</strong><small>Ubuntu 24.04/26.04 LTS or Debian 13 · amd64</small><small>One domain is enough</small></span>
+    <span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span>
+  </a>
+</div>
 
-[Prepare your VPS and domain](guides/vps-domain.md){ .landing-intro-foot }
+</section>
 
+<div class="landing-side" markdown>
+
+<section class="landing-vpm" aria-label="VPS Premium Manager" markdown>
+  <div class="landing-vpm-heading" markdown="span">
+    <a href="premium/index.md"><span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span><strong>VPS PREMIUM MANAGER</strong><span class="landing-next" aria-hidden="true">:lucide-arrow-right:</span></a>
+  </div>
+  <p>Manage 3X-UI, Xray, Telegram Proxy, and private DNS from one menu. Update apps separately and move them to another VPS with a single backup.</p>
+  <div class="landing-vpm-actions" markdown="span">
+    <a class="landing-demo" href="premium/index.md#demo"><span aria-hidden="true">:lucide-play:</span>Try the demo</a>
+    <a href="premium/index.md#compare">Compare with AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+  </div>
+  <nav class="vpm-routes" aria-label="VPM guides" markdown="span">
+      <a href="premium/guide/setup.md"><span aria-hidden="true">:lucide-server:</span>Install VPM<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+      <a href="premium/guide/transfer.md#auto"><span aria-hidden="true">:lucide-arrow-right-left:</span>Switch from AUTO<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+      <a href="premium/guide/index.md"><span aria-hidden="true">:lucide-book-open:</span>VPM guide<span class="landing-next" aria-hidden="true">:lucide-chevron-right:</span></a>
+  </nav>
 </section>
 
 <aside markdown class="landing-hub" aria-label="Community, hosting and support">
@@ -31,10 +60,6 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
     <strong>Community and useful links</strong>
   </div>
   <div class="landing-hub-items" markdown="span">
-    <a class="landing-hub-card landing-hub-card--premium" href="premium/index.md#demo">
-      <span class="landing-hub-mark" aria-hidden="true">:lucide-crown:</span>
-      <span class="landing-hub-copy"><strong>VPS PREMIUM MANAGER</strong><small>Proxies, Telegram, and private DNS in one menu. Manage access, update apps, and back everything up together.</small><small>Try the interactive demo →</small></span>
-    </a>
     <a class="landing-hub-card" href="https://t.me/promsdev" target="_blank" rel="noopener noreferrer">
       <span class="landing-hub-mark" aria-hidden="true">:lucide-send:</span>
       <span class="landing-hub-copy"><strong>Project Telegram channel</strong><small>News, releases and discussions</small></span>
@@ -52,6 +77,8 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
     </a>
   </div>
 </aside>
+
+</div>
 
 </div>
 
@@ -97,7 +124,7 @@ The free installer sets up the 3x-ui panel, Xray, Nginx, and HTTPS. Choose your 
 
 </div>
 
-## Two projects for your VPS {#choose-project}
+## Two free projects for your VPS {#choose-project}
 
 3X-UI AUTO NGINX remains our main project. If you do not need a web panel, we also offer a compact Xray-core alternative.
 

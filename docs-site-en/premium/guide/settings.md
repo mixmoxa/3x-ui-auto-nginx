@@ -1,6 +1,10 @@
 ---
 title: "VPS settings"
 description: "Manage inbound IPv6, firewall settings, automatic Ubuntu updates, and swap in VPM."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # VPS settings {.vpm-guide}
@@ -13,10 +17,14 @@ Connect to your VPS over SSH as root, run `vpm`, and select **[8] VPS settings**
 
 **Automatic updates.** In **[8] → [2] Automatic updates**, choose **Enable** or **Change time**. Enter a time in HH:MM outside the 02:00 to 02:59 maintenance window, using the VPS's local clock. Enter selects 03:30. VPM may offer this mode when you install your first app. Choose [0] on that prompt to keep the OS settings as they are.
 
+**New in VPM 2.9.2.** When you enable automatic updates, Ubuntu gets security fixes and stable packages from Updates. If Ubuntu Pro is active, eligible ESM Apps and ESM Infra security fixes are included. VPM does not subscribe you to Ubuntu Pro.
+
+**Already using automatic updates?** Updating VPM leaves the existing policy in place. To include stable Ubuntu updates, open **[8] → [2] → [3] Expand updates**, review the changes and confirm. Your reboot time stays the same. This option only appears for the previous policy. Return to **[8] → [2]** to check the policy and time.
+
 | VPS local time | Action |
 | --- | --- |
 | 02:00 | Check package indexes and download eligible updates. |
-| 02:10 | Install Ubuntu security updates and nginx.org Stable packages once the shared base is ready. |
+| 02:10 | Install eligible Ubuntu updates and, once the shared Nginx setup is in place, nginx.org Stable packages. |
 | Chosen time | Reboot if Ubuntu requires it. |
 
 **A reboot interrupts active connections, including SSH.** Check the saved time in the menu. The schedule follows the VPS's time zone. A busy APT can delay updates. Changing the time or choosing **Disable** leaves any reboot already scheduled by Ubuntu in place. Use `shutdown --show` to check it. If VPM marks the policy as unverified, check with support before editing OS files.

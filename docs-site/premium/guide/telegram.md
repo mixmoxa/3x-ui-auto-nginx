@@ -1,6 +1,10 @@
 ---
 title: "Telegram Proxy"
 description: "Как установить Telegram Proxy, выдать личные ссылки и QR-коды, посмотреть расход трафика, ограничить число IP и отозвать доступ одного клиента."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # Telegram Proxy {.vpm-guide}

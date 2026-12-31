@@ -1,6 +1,10 @@
 ---
 title: "Best Xray clients for Windows, Android, iOS and macOS"
 description: "Choose a client for VLESS REALITY, XHTTP and Hysteria2. Compare Happ, v2rayN, v2rayNG, INCY, Streisand, Shadowrocket, PassWall2 and XKeen."
+tags:
+  - VPS
+hide:
+  - tags
 ---
 
 # Best Xray clients for Windows, Android, iOS and macOS

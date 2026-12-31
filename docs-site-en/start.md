@@ -1,9 +1,15 @@
 ---
 title: "Install 3x-ui on Ubuntu and Debian: getting started"
 description: "Step-by-step installation of 3X-UI AUTO NGINX on a fresh VPS: prepare domains, connect via SSH, configure Xray and test your first connection."
+tags:
+  - AUTO
+hide:
+  - tags
 ---
 
 # Getting started: from a fresh VPS to your first connection
+
+This guide covers **3X-UI AUTO NGINX**. For Premium, use [the VPM installation guide](premium/guide/setup.md).
 
 Set up 3X-UI AUTO NGINX on a fresh VPS and connect your phone or computer. Need a server or a domain? [Start with VPS and domain setup](guides/vps-domain.md).
 
@@ -18,7 +24,7 @@ If you prefer Xray without a web panel, [compare AUTO NGINX and XRAY AUTO LITE](
 
 ## 1. What you need
 
-- **A fresh VPS** running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS or Debian 13. A VPS (Virtual Private Server) is a virtual server you rent from a hosting provider.
+- **A fresh VPS** running Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, or Debian 13. When renting your virtual server, choose **amd64 (x86_64)**. AUTO NGINX 3.5.0 and later do not support ARM.
 - **SSH access** - a remote terminal. You need to log in as `root` or as a user with `sudo` privileges.
 - **One registered domain and two different subdomains**: one for the panel and subscriptions, and another for the connection. You do not need to buy two domains.
 - **Internet-accessible ports** TCP 80 and 443, UDP 443. Some hosting providers require you to open them in their control panel as well. TCP 853 is needed only if you enable DoT for your devices.

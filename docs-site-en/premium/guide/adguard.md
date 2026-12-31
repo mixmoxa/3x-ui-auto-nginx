@@ -1,6 +1,10 @@
 ---
 title: "AdGuard Home"
 description: "Set up AdGuard Home and encrypted DNS on your VPS and verify device queries."
+tags:
+  - VPM
+hide:
+  - tags
 ---
 
 # AdGuard Home {.vpm-guide}
