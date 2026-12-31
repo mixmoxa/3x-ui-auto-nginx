@@ -29,6 +29,7 @@
 
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
+    <source media="(max-width: 680px)" srcset="docs-site/assets/readme/vpm-en-dark-mobile.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
     <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="VPS PREMIUM MANAGER demosunu tarayıcıda açın">
   </picture>
