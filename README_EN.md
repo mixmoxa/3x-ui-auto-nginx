@@ -1,505 +1,498 @@
-<div align="center">
-
-[🇷🇺 Русский](README.md) · 🇬🇧 **English** · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
+<a id="3x-ui-auto-nginx"></a>
+<a id="-where-to-start"></a>
 
-<img src="docs-site/assets/readme/architecture-en.png" width="900" alt="3X-UI AUTO NGINX. Ready-to-use proxy server on your VPS">
+<p align="center">
+<a href="README.md"><img src="docs-site/assets/readme/horizon/tab-ru.png" width="95" alt="Русский"></a><a href="#3x-ui-auto-nginx"><img src="docs-site/assets/readme/horizon/tab-en.png" width="85" alt="English"></a><a href="README_ZH_CN.md"><img src="docs-site/assets/readme/horizon/lang-zh.png" width="90" alt="简体中文"></a><a href="README_ES.md"><img src="docs-site/assets/readme/horizon/lang-es.png" width="80" alt="Español"></a><a href="README_TR.md"><img src="docs-site/assets/readme/horizon/lang-tr.png" width="69" alt="Türkçe"></a><a href="README_AR.md"><img src="docs-site/assets/readme/horizon/lang-ar.png" width="62" alt="العربية"></a><a href="README_FA.md"><img src="docs-site/assets/readme/horizon/lang-fa.png" width="61" alt="فارسی"></a>
+</p>
 
-<h1 align="center">3X-UI AUTO NGINX</h1>
+<h1 align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><picture><source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-cover-mobile.png" /><img src="docs-site/assets/readme/horizon/en-cover.png" width="100%" alt="3X-UI AUTO NGINX. Your own proxy on your VPS. Installation guide"></picture></a><br>
+<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases"><img src="https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads&amp;style=flat&amp;labelColor=102f2c&amp;color=00745e" width="134" alt="Downloads"></a> <a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest"><img src="https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx?label=Release&amp;style=flat&amp;labelColor=102f2c&amp;color=195a53" width="128" alt="Release"></a>
+</h1>
 
+<p align="center">
+<a href="#installation"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-start-phone.png" /><img src="docs-site/assets/readme/horizon/en-start.png" width="50%" alt="Install on a fresh VPS"></picture></a><a href="#installation-vs-update"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-maintain-phone.png" /><img src="docs-site/assets/readme/horizon/en-maintain.png" width="50%" alt="Maintain an existing VPS"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-guides-phone.png" /><img src="docs-site/assets/readme/horizon/en-guides.png" width="33.3333%" alt="Documentation"></picture></a><a href="https://t.me/promsdev"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/telegram-phone.png" /><img src="docs-site/assets/readme/horizon/telegram.png" width="33.3333%" alt="Telegram"></picture></a><a href="#support-development"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-help-phone.png" /><img src="docs-site/assets/readme/horizon/en-help.png" width="33.3333%" alt="Support the project"></picture></a>
+</p>
+
+<a id="-why-this-project"></a>
 <a id="automated-3x-ui-and-xray-installation-on-your-vps-with-nginx"></a>
+<a id="why-this-project"></a>
 
-<h2>Automated 3x-ui and Xray-core installation on your VPS</h2>
+<a id="three-ways-to-connect-with-one-subscription"></a>
 
-<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
+## Your own proxy on a VPS with 3X-UI
 
-[![Install](https://img.shields.io/badge/INSTALL-F57833?style=for-the-badge)](#installation)
-[![Maintenance](https://img.shields.io/badge/MAINTENANCE-356FA8?style=for-the-badge)](#installation-vs-update)
-[![Documentation](https://img.shields.io/badge/DOCUMENTATION-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
-[![Support project](https://img.shields.io/badge/SUPPORT_PROJECT-EA4AAA?style=for-the-badge)](#support-development)
+The free **AUTO NGINX** manager installs and configures 3X-UI, Xray, Nginx and HTTPS. One subscription link gives you three ways to connect: **VLESS REALITY**, **XHTTP** and **Hysteria2**.
 
-[![Releases](https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Downloads](https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?logo=ubuntu&logoColor=white)](#technical-details)
-[![Debian](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](#technical-details)
+**Need more options?** During installation, you can add **AmneziaWG 3.1**, **XTLS Vision**, **VLESS WebSocket**, **Trojan gRPC** and a preconfigured **XHTTP profile for CDN** with GET requests and an extra layer of VLESS ML-KEM-768 encryption.
 
-[📣 Telegram channel](https://t.me/promsdev) · [📚 All project and 3x-ui guides](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+[Explore protocols and connection options ↗](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
+<p align="center">
+<a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-bridge-phone.png" /><img src="docs-site/assets/readme/horizon/en-bridge.png" width="50%" alt="Cascade. Link two servers and choose a route"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-globe-phone.png" /><img src="docs-site/assets/readme/horizon/en-globe.png" width="50%" alt="Personal DNS with AdGuard Home"></picture></a>
+</p>
+
+<a id="what-you-get"></a>
+
+<details>
+<summary><strong>What else can I do with AUTO NGINX?</strong></summary>
+
+Add users in 3X-UI and set data limits and expiration dates. When you give someone access to another connection, they can refresh their subscription to see it in the app.
+
+From the AUTO NGINX menu, you can change domains without reinstalling, [create backups](#backup--restore) and open [Telegram Web Proxy Manager](#telegram-web-proxy-manager).
+
+</details>
+
+<p align="center">
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
     <source media="(max-width: 680px)" srcset="docs-site/assets/readme/vpm-en-dark-mobile.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
-    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="Try the VPS PREMIUM MANAGER demo in your browser">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="100%" alt="Try VPS PREMIUM MANAGER in your browser">
   </picture>
 </a>
-
-</div>
-
-**3X-UI AUTO NGINX** is a free installer for [3x-ui](https://github.com/MHSanaei/3x-ui) and Xray on your VPS. Start with a clean server and two domains or subdomains. The installer configures Nginx, HTTPS, REALITY, XHTTP, and Hysteria2. If you create the first client during setup, you get a subscription link at the end.
-
-> [!IMPORTANT]
-> **Always download the [latest stable manager](#download-manager) before maintenance.** Running `bash x-ui-latest.sh` does not update the saved script.
->
-> **You can keep your working server as it is.** In v3.3.0, option 7 updates compatible installations to that version. In v3.4.0, it opens VPS PREMIUM MANAGER. [See how to maintain an existing server](#installation-vs-update).
->
-> Disable any preconfigured inbounds you no longer use. Keep the inbounds and their associated Host records.
-
-<a id="-why-this-project"></a>
-<a id="why-this-project"></a>
-
-## ✨ Why this project?
-
-<div align="center">
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><img src="docs-site/assets/readme/install-en.png" alt="Quick start. A working server and subscription in minutes" width="400"></a>
-<a href="#cover-sites"><img src="docs-site/assets/readme/web-en.png" alt="Complete cover websites and HTTP/3" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><img src="docs-site/assets/readme/cascade-en.png" alt="Cascade, flexible routing and failover" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><img src="docs-site/assets/readme/security-en.png" alt="VPS security. HTTPS, firewall and rate limiting" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><img src="docs-site/assets/readme/backup-en.png" alt="Backup and restore. Restore the project or transfer clients and subscription paths" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><img src="docs-site/assets/readme/dns-en.png" alt="Personal DNS. AdGuard Home, DoH and DoT" width="400"></a>
-
-</div>
-
-### What you get
-
-- **A working proxy server without manual setup.** REALITY, XHTTP and Hysteria2 are already configured. At the end of installation, you receive the panel address and, if you create your first client, a subscription link. WebSocket, Trojan gRPC, XTLS Vision, AmneziaWG and CDN-ready XHTTP are optional. Everything runs on nginx and Xray, without Docker or additional web servers.
-- **Full-featured cover websites.** Instead of a default placeholder, your domains serve multi-page websites with navigation, articles and illustrations. At least 2,592 design and text combinations are available. Hysteria2 serves the same website for ordinary HTTP/3 requests.
-- **One menu to manage your server.** Change panel and REALITY domains without reinstalling, create backups, set up Cascade and view service addresses. Let's Encrypt certificates renew automatically without stopping nginx.
-- **Cascade, routing and failover.** Connect VPS instances in different countries, send Russian traffic directly from the entry server and other matching traffic through the exit server. Add your own outbounds, routing rules and balancers.
-- **Backups and client transfer.** Full Backup v3 restores the previous configuration. When upgrading from 2.x or deliberately starting with a fresh installation, transfer clients, expiry dates, limits and previous subscription paths separately. After a successful transfer, users can keep their URLs if you retain the panel domain and relevant subscription types.
-- **VPS security.** The panel and subscriptions use HTTPS without exposing internal service ports. UFW preserves SSH access, and nginx rate-limits excessive requests to public websites without affecting proxy connections. Optionally enable Fail2ban, encrypted server DNS and automatic security updates.
-- **Personal DNS and Telegram WEB proxy.** AdGuard Home helps block ads and tracking on your devices via DoH and optional DoT. The separate Telegram Web Proxy Manager is available directly from the main menu, including setup through a cascade exit.
-
-**The project is completely free.** All features are available without mandatory subscriptions or paid restrictions.
-
-<p align="center">
-<a href="docs/SUPPORT.en.md"><img src="docs-site/assets/readme/support-en.png" alt="Support project development. Your support helps cover test VPS costs, ship new features and keep the documentation up to date." width="586"></a>
 </p>
-
-## 📚 Where to start
-
-| Your goal | Guide |
-| --- | --- |
-| Install the project for the first time | [Getting started](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) |
-| Maintain an existing server | [Component updates and migration](#installation-vs-update) |
-| Back up or transfer your data | [Backup, Restore and clients](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/) |
-| Set up personal DNS and DoH in Happ | [AdGuard Home and personal DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) |
-| Connect two VPS instances in a chain | [Cascade](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| Run your own Telegram proxy | [Telegram WEB proxy](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/) |
-
-[All guides and tutorials](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/) · [Latest release](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
 
 <a id="installation"></a>
 <a id="-quick-start"></a>
 <a id="quick-start"></a>
 
-## 🚀 Quick start
+## <img src="docs-site/assets/readme/horizon/chapter-install.png" width="32" alt=""> Install on a fresh VPS
 
-**You will need:**
-- A clean VPS running Ubuntu 24.04, Ubuntu 26.04 or Debian 13.
-- Two distinct domains or subdomains with DNS records pointing to the VPS IP: one for the panel and one for REALITY.
-- Inbound TCP/80, TCP/443 and UDP/443. TCP/853 is needed only for DoT.
-- SSH access with root privileges. If you logged in as a regular user with sudo access, run `sudo -i` on the VPS.
+You'll need **one domain** and a **fresh VPS** running Ubuntu 24.04, Ubuntu 26.04 or Debian 13 on amd64 (x86_64). [Choose a VPS and set up your domain](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/).
 
-If this is your first server, follow the [step-by-step installation guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/), including domain preparation and your first connection.
+1. Point two subdomains to the server's IP address. For example, use `panel.example.com` for the panel and subscriptions and `edge.example.com` for REALITY. Two separate domains also work.
+2. If your provider filters inbound traffic, allow TCP ports 80 and 443 and UDP port 443. [Check all requirements](#technical-details).
+3. [Connect to the VPS over SSH](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-ssh) as `root`. If you signed in as a sudo user, run `sudo -i` on the VPS.
 
-> [!CAUTION]
-> **After confirmation, option 1 (Installation) deletes the previous managed configuration and the 3X-UI database.** Use it on an existing VPS only for a full reinstall. Save a backup off the VPS first and review [how to transfer clients](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
-
-Run **on the VPS as root**:
-
-<a id="download-manager"></a>
+**Run this command in the VPS terminal.** The manager will ask you to choose a language.
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-Choose your language (**1 - English**) and select **1 - Installation** if the VPS is clean. Once installation finishes, save the panel credentials and subscription link, connect from your device and check internet access.
+> [!CAUTION]
+> **Already running AUTO NGINX? Go to [server maintenance](#installation-vs-update).** Confirming a reinstall deletes the project settings and the 3X-UI database.
 
-### One manager for your server
-
-<p align="center">
-<img src="docs-site/assets/readme/menu-en.png" alt="3X-UI AUTO NGINX main menu with VPS PREMIUM MANAGER as option 7" width="512">
-</p>
-
-*The screenshot shows the v3.4.0 menu on `main`. In v3.3.0, option 7 is Update.*
-
-Run the manager without arguments in an interactive SSH session. You can change the panel and REALITY domains, create and restore backups, configure a cascade, and set up Telegram Web Proxy Manager. Option 6 shows service addresses and usernames. Passwords stay hidden.
-
-<details>
-<summary><strong>Fallback download - if GitHub Releases is unavailable</strong></summary>
-
-The `main` branch contains an alpha version of the project. Installing it is not recommended. For ordinary installation, use the stable release from the main command above.
-
-```bash
-curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
-
-</details>
+On a fresh VPS, choose **1. English**, then **1. Installation**. To connect a device right away, answer `Y` when asked to create a client and subscription. Keep the terminal open until the final report appears.
 
 <a id="installation-options"></a>
-
-### What to choose during installation
-
-The installer asks seven main questions. The following answers suit most users:
-
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | Panel domain | Your first domain |
-| 2 | REALITY domain | Your second domain |
-| 3 | Enhanced VPS security | `Y` |
-| 4 | Additional connections | `N` if not needed |
-| 5 | Russian websites via WARP | `N` for a typical international installation, **`N` for a cascade entry VPS** |
-| 6 | AdGuard Home | `N` unless you need personal DNS |
-| 7 | Client and subscription | `Y` on first installation, `N` when transferring clients |
-
-[Explanation of all installer prompts](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
-
-<details>
-<summary><strong>Domains, startup parameters and additional options</strong></summary>
-
-<a id="1--3x-ui-panel-domain"></a>
-
-### 1. 🌐 3X-UI panel domain
-
-The address of the panel, subscriptions and additional HTTPS services.
-
-Sign in using the full HTTPS URL, including the path shown under **6. My server details**. The domain root opens the cover site.
-
-<a id="2--vless-reality-domain"></a>
-<a id="2-️-vless-reality-domain"></a>
-
-### 2. 🛰️ VLESS REALITY domain
-
-A separate domain for the REALITY connection. Both domains must point to the VPS.
-
-**Warning:** launching with arguments starts Installation immediately. Do not do this on a working VPS without preparing for reinstallation and saving a Backup outside the VPS. On a clean VPS, you can supply the domains in advance:
-
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
-```
-
-Replace the examples with your own domains. The language selection and main menu are skipped; the remaining prompts are interactive.
-
-<a id="3--enhanced-vps-security"></a>
-
-### 3. 🔐 Enhanced VPS security
-
-Answering `Y` enables Fail2ban, encrypted DNS for the VPS itself and automatic security updates. Package lists refresh at 02:30, security updates install at 02:50, and the server reboots at 04:38 if required, all in the VPS's local time, **even if there are active connections**. A 1 GiB swap file is created when conditions permit, independently of this choice. SSH authentication is not changed. [VPS security settings](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/).
-
-### 4. 🧩 Additional connections
-
-REALITY, XHTTP and Hysteria2 are always created. Answer `Y` to select other options individually.
-
-#### 4.1. WebSocket and Trojan gRPC
-
-Both are created and enabled together if you select this option.
-
-<a id="4--vless-xtls-vision"></a>
-
-#### 4.2. 🔗 VLESS XTLS Vision
-
-Requires a third domain with a DNS record pointing to the VPS. Its certificate and nginx configuration are handled automatically.
-
-Disabling Vision in the panel takes its site offline until you enable Vision again. On new installations the REALITY site stays online when REALITY is disabled.
-
-<a id="5--amnezia-wg"></a>
-
-#### 4.3. 🔑 Amnezia WG
-
-AmneziaWG 3.1 uses UDP/8443. The UFW rule is added automatically. Create a separate client in the panel and obtain the configuration for Amnezia. The initial client created by the installer does not include AmneziaWG.
-
-<a id="xhttp-cdn"></a>
-
-#### 4.4. 🌐 VLESS + XHTTP for CDN
-
-> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
-
-Additional VLESS ML-KEM-768 native encryption is enabled by default between the client and Xray, with Vision support. The client core must support VLESS Encryption; encryption can be disabled in the panel.
-
-*Optional connection · Not installed by default (`N`)*
-
-A separate VLESS connection with XHTTP in packet-up mode is prepared for CDN use. It is created disabled in the 3X-UI panel.
-
-It uses the existing HTTPS panel domain, so no additional domain or certificate is needed. Once enabled, it can also be used directly, without a CDN.
-
-To use a CDN, configure your CDN provider separately and adjust the Host settings in 3x-ui. The installer does not configure the CDN itself; it provides a prepared server profile.
-
----
-
-<a id="warp-ru"></a>
-
-### 5. 🌐 Russian websites via Cloudflare WARP
-
-Answering `Y` creates the `warp-masque` outbound and routing rules for Russian destinations and selected services. This is not a system-wide VPN: only matching Xray traffic exits through Cloudflare. The installer registers a device with Cloudflare and accepts its terms of service. **Choose N on a cascade entry VPS**; WARP is allowed on the exit VPS. The default is N in English and Y in Russian. [Connections and WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/).
-
-<a id="7--adguard-home--dns-over-https"></a>
-<a id="6--adguard-home--dns-over-https"></a>
-
-### 6. 🛡️ AdGuard Home + DNS-over-HTTPS and DNS-over-TLS
-
-Personal DNS for your devices with ad filtering. It uses the panel domain, so no additional domain is required. The DoH address and panel credentials are displayed after installation; save the password. Later, addresses are available under **6 - My server details**. For ordinary personal use, the generated random DoH address is sufficient; do not publish it. You can optionally configure ClientID and an allowed-client list, especially on older installations with a predictable `/dns-query` path. DNS for the VPS itself and client apps is not automatically switched to AdGuard Home. [AdGuard Home guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/).
-
-#### 6.1. DNS-over-TLS (DoT)
-
-Suitable for Android's Private DNS feature. It also opens TCP/853. **DoT is available to anyone who knows your server's address:** nginx forwards requests from 127.0.0.1, so ClientID does not work. If you only need DoH, leave this option at N. [Set up or disable DoT](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot).
-
-<a id="7--automatic-client-and-subscription"></a>
+<a id="what-to-choose-during-installation"></a>
+<a id="5--russian-websites-via-cloudflare-warp"></a>
 <a id="8--automatic-client-and-subscription"></a>
 
-### 7. 👤 Automatic client and subscription
+<details>
+<summary><strong>How to answer the seven setup questions</strong></summary>
 
-Choose Y to create your first client, or N if you plan to restore clients from a Backup. Add the subscription link to a compatible app.
+For a first installation on a single VPS, start here.
+
+| Setup question | What to choose |
+| --- | --- |
+| 1. Panel domain | Your first subdomain, e.g. `panel.example.com` |
+| 2. REALITY domain | Your second subdomain, e.g. `edge.example.com` |
+| 3. Enhance VPS security? | `Y` enables Fail2ban, encrypted DNS and automatic security updates. If a reboot is needed, the VPS can restart at 04:38 server time, even with active connections. |
+| 4. Add connections? | `N` keeps the three standard profiles. [See optional profiles](#connection-profiles). |
+| 5. Use Cloudflare WARP? | Leave the default `N` unless you need to route requests to selected Russian sites through Cloudflare. **Choose `N` on a cascade entry server.** |
+| 6. Install AdGuard Home? | `N` for a proxy only. To filter ads on your devices, choose `Y` and configure [personal DNS](#personal-dns). |
+| 7. Create a client and subscription? | `Y` to get a link now. Choose `N` if you plan to import clients from a backup. |
+
+If you enable WARP, the installer registers a device with Cloudflare and accepts its terms. Some sites may slow down or stop loading.
 
 </details>
 
-After installation, store panel credentials, subscriptions and additional service addresses securely. If the installer reports that an initial reboot is required, reboot manually at a convenient time.
+Save the **full panel URL, username and password**, along with the subscription link if you created a client. Keep them private. Reboot the VPS manually if the installer asks you to.
 
+<a id="device-setup"></a>
+
+### Connect your phone or computer
+
+1. [Choose an app for your device](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/clients/). Import the subscription link from the installation report.
+2. Refresh the subscription, pick a profile and connect.
+3. Open a website through the proxy. In 3X-UI, check that the client's traffic counter increases.
+
+<details>
+<summary><strong>Where do I find the panel and subscription link?</strong></summary>
+
+Open the full panel URL, including the path after the domain name. If you see a regular website, check **6. My server details** in AUTO NGINX. It also shows the username, but not the password.
+
+If you skipped client creation, open the client list in 3X-UI and add a client. Enter a name under **Email**, select the inbounds the client can use and save.
+
+Select the client in the list and open the subscription links to copy the URL.
+
+</details>
+
+<details>
+<summary><strong>Installation stopped or I can't connect</strong></summary>
+
+If the report says `PARTIAL`, check **Core stack** and read the warning. Find the cause before trying again. [Check the installation result](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-check).
+
+If the panel opens, make sure Xray is running. Refresh the subscription and try another profile. Check the domains and ports against the [setup guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
+
+</details>
+
+<a id="download-manager"></a>
+<a id="one-manager-for-your-server"></a>
+<a id="-update-the-project-or-migrate-to-a-new-version"></a>
 <a id="installation-vs-update"></a>
 
-## 🔄 Update the project or migrate to a new version
+## <img src="docs-site/assets/readme/horizon/chapter-service.png" width="32" alt=""> Maintain an existing server
 
-**No reinstall is required to keep your server running.** Downloading the manager only replaces the script. Starting with v3.4.0, the project no longer includes an in-place updater. Domain changes, backups, and restores remain available without a subscription.
+Connect over SSH and run the following command as `root` to open the latest menu. Opening the manager leaves your server settings unchanged.
 
-**Maintaining 3x-ui and Xray.** Save a Backup v3 archive off the VPS first. Use the built-in 3x-ui updater for the panel and select the Xray core version in the panel. Compatibility is tested with specific versions, standard paths, and SQLite. Afterward, sign in to the panel and test a client connection.
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
 
-**To keep clients on a fresh installation**, download a Backup v3 archive first. Skip creating the first client during setup. Choose **[3] Backups → [4] Restore clients and subscriptions**. Keep the original panel domain and subscription types to preserve subscription URLs. [Step-by-step guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
+Choose **1. English**. **Skip 1. Installation on an existing server.** Confirming a reinstall deletes the project settings and the 3X-UI database.
+
+
+<details>
+<summary><strong>Find your way around the AUTO NGINX menu</strong></summary>
+
+- **2. Change Domains** changes the panel and REALITY domains.
+- **3. Backups** lets you [save settings or transfer clients](#backup--restore).
+- **4. Telegram Web Proxy Manager** opens the [Telegram proxy manager](#telegram-web-proxy-manager).
+- **5. Cascade** lets you [link two VPS instances](#cascade).
+- **6. My server details** shows service URLs and usernames.
+- **7. VPS PREMIUM MANAGER** helps you [prepare to switch to VPM](#vps-premium-manager).
+
+</details>
 
 <a id="update-in-place"></a>
 <a id="updating-the-project"></a>
+<a id="update-without-reinstalling"></a>
 
-### Update without reinstalling
+<details>
+<summary><strong>Update the 3X-UI panel or Xray core</strong></summary>
 
-**Only for upgrades to [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0).** This is the last release with option 7 (Update). For compatible installations starting with v3.0.0, follow the instructions and command in those release notes. The manager checks compatibility and creates a backup before making changes. This option cannot upgrade a server to v3.4.0. [v3.3.0 compatibility requirements](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
+[Make a backup](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) first and save it off the VPS. Updating may briefly interrupt connections.
 
-> [!CAUTION]
-> Save a backup off the VPS first. Manual changes to managed configurations can be overwritten. If you see `ROLLBACK UNVERIFIED`, keep the backup and recovery files and do not reinstall. If **[R] Recover interrupted Update** appears, read the warning before confirming. Recovery may stop services and roll back data. [Recovery in v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error).
+- **3X-UI panel.** Run `x-ui` as `root` in the VPS terminal and select the panel update option.
+- **Xray core.** Sign in to the 3X-UI web panel and select the core version you want.
 
-<a id="update-from-2x"></a>
+Update one component at a time. After each change, sign in to the panel and open a website through your existing connection.
 
-### Migrate from 2.x
+[Panel and core updates](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#components) · [Interrupted project update](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)
 
-Migrating from an older installation requires a compatible Backup v3 archive, available since v2.4.0. Save routing and cascade settings separately. Reapply them after transferring clients and test the connections.
-
-**[Fresh installation and client recovery](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)**
-
-If you need to recover the previous configuration or move the entire stack to a compatible VPS, use [full Backup Restore](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore).
-
-<a id="cover-sites"></a>
-
-## 🌐 Cover websites and HTTP/3
-
-During installation, the project automatically creates **full-featured multi-page websites** on the panel and REALITY domains, and a separate website for optional XTLS Vision. At least 2,592 design and text combinations are available, with working navigation, illustrations and mobile-friendly layouts. Names, colors and content are personalized during installation.
-
-Ordinary HTTPS requests and unauthenticated Hysteria2 HTTP/3 requests on the REALITY domain receive the same website. The panel and subscriptions are not exposed through the public HTTP/3 cover. The selected website is preserved during Backup/Restore and domain changes.
-
-**Protection against excessive HTTP requests.** On new installations from v2.9.0, nginx rate-limits requests to managed public websites: 20 requests per second per IP per site and 200 per second per site overall, with short bursts allowed. Requests exceeding the limits receive HTTP 429 with a matching error page. These limits do not apply to proxy connections, the panel, subscriptions, AdGuard Home or Telegram WEB proxy. This is not a replacement for full DDoS protection.
-
-<a id="-connection-profiles"></a>
-<a id="connection-profiles"></a>
-
-## 🚀 Connection profiles
-
-| Connection | Created when |
-| --- | --- |
-| VLESS + REALITY | ✅ Always, enabled |
-| VLESS + XHTTP | ✅ Always, enabled |
-| Hysteria2 | ✅ Always, enabled |
-| VLESS + WebSocket (TLS) | Optional |
-| Trojan + gRPC | Optional |
-| VLESS + XTLS Vision | Optional, requires a third domain |
-| AmneziaWG | Optional, separate client |
-| VLESS + XHTTP for CDN | Optional, disabled until configured |
-
-[Understand connections, nginx and WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/). Compatibility depends on your client app and network; you do not need to enable every additional profile.
-
-<a id="subscriptions"></a>
-
-### Subscriptions
-
-One personal HTTPS link contains the client's supported profiles. After changing settings, refresh the subscription in the app. Standard subscriptions, JSON and Mihomo/Clash are available depending on panel settings; `provider=1` returns the original subscription for proxy providers.
-
-<a id="nodes"></a>
-
-## 🌐 Manage multiple VPS servers with 3x-ui nodes
-
-Add other 3x-ui panels as nodes in your main panel. Manage inbounds and clients across multiple servers from one place, and combine connections from different VPS instances in a single subscription. You can add new connections without changing existing subscription URLs.
-
-Nodes manage panels and subscriptions; Cascade determines traffic routes. Add new connections first, verify that client apps have received them and can connect, then remove old assignments if needed. Before updating each panel, create a backup on its VPS and download it.
-
-[Step-by-step guide to adding a second VPS as a node](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/).
+</details>
 
 <a id="change-domains"></a>
+<a id="-change-domains"></a>
 
-## 🌐 Change domains
+<details>
+<summary><strong>Change domains without reinstalling</strong></summary>
 
-In the main menu, select **2 - Change Domains**. Change the panel domain, REALITY domain or both without reinstalling. The new domains must point to the current VPS, and TCP/80 must be reachable for certificates. The previous domains may no longer resolve or may point to a different server.
+Point the new domain to the VPS and make sure TCP port 80 is reachable for certificate issuance. In **2. Change Domains**, choose the panel domain, the REALITY domain or both.
 
-The manager creates a Backup v3 automatically, prepares certificates and updates the configuration while preserving clients, settings and statistics. The Vision domain is unchanged. Afterwards, update affected subscription links, profiles and DNS addresses.
+The manager makes a backup and sets up certificates. Clients and traffic statistics stay intact. Changing the panel domain changes subscription URLs. Check the new addresses in **6. My server details** and update them on your devices.
 
-[Step-by-step domain changes](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/) · [Technical details and recovery](docs/MANAGER.md#change-domains). If you see `ROLLBACK_UNVERIFIED`, stop and preserve the Backup and recovery data.
+If you see `ROLLBACK_UNVERIFIED`, keep the archive and recovery files. Check the server before retrying.
+
+[Change domains step by step](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/) · [Recover from an error](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/#domain-error)
+
+</details>
 
 <a id="backup--restore"></a>
 <a id="backup-restore"></a>
+<a id="backups"></a>
+<a id="-backup--restore"></a>
 
-## 💾 Backup / Restore
+<p align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-stone-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-stone.png" width="100%" alt="Backup and restore guide">
+</picture></a>
+</p>
 
-All operations are available under **3 - Backups**. Backup v3 archives are stored in `/var/backups/x-ui/`. Keep a copy outside the VPS: archives contain passwords, private keys and client data.
-
-| Your goal | Guide |
-| --- | --- |
-| Create and download a Backup | [Create a backup](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) |
-| Return to a previous state or move the entire stack | [Full Restore](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) |
-| Preserve users and subscription paths in a fresh installation | [Client transfer](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) |
+Select **3. Backups → 1. Create backup**. Wait for **Archive created and verified**, then [copy the archive to your computer](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#download-backup). Backups are stored in `/var/backups/x-ui/` on the VPS. Protect them because they contain passwords and keys.
 
 <a id="restore-on-new-vps"></a>
 <a id="recovery-on-a-new-vps"></a>
 
-### Recovery on a new VPS
-
-Full Restore requires the same OS, OS version and architecture as the archive. Upload the Backup to a clean VPS, download the latest manager and choose **3 - Backups → 3 - Restore backup**. Do not install the project beforehand. The manager prepares components and restores the stack. If needed, point the previous domains to the new IP. Save all important data on the destination VPS before a full Restore.
-
-On a clean OS, the manager waits for automatic system updates (up to 60 minutes); do not reboot during this time. Restore only your own trusted archives. TWPM is managed separately; full Restore is blocked on a destination VPS with TWPM installed. The current manager supports Backup v3 (created since project v2.4.0); older archive formats are unsupported. Do not use full Restore as an update to a newer project version.
-
 <details>
-<summary><strong>Commands for experienced users and emergency extraction</strong></summary>
+<summary><strong>Move an entire AUTO NGINX installation to another VPS</strong></summary>
 
-If the utility is already installed, run **on the VPS as root**:
+1. Prepare a fresh VPS with the same OS, version and architecture. **Skip the AUTO NGINX installation.**
+2. Upload your Backup v3 archive to the new VPS, [launch the manager](#download-manager) and select **3. Backups → 3. Restore backup**.
+3. Check the OS, architecture and component list before confirming. Restoring overwrites project data on the target VPS. If the manager is waiting for system updates, leave the VPS running.
+4. Point your domains to the new IP, sign in to the panel and test a connection from your device.
 
-```bash
-x-ui-backup backup
-x-ui-backup list
-```
+A full restore is blocked if Telegram Web Proxy Manager is already installed on the destination VPS. Back up the Telegram proxy separately.
 
-**Warning:** full Restore replaces managed data. Unlike the menu, this command does not enable UFW or configure additional Security settings. To restore a selected trusted archive:
-
-```bash
-x-ui-backup restore /var/backups/x-ui/ARCHIVE_NAME.tar.gz
-```
-
-If Restore is unavailable, extract files into a new directory without starting services or installing packages:
-
-```bash
-x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
-```
-
-Bash, Python 3 and access to the archive and destination are required; root is not necessary. Original paths are preserved under `files/` and links are skipped. Do not copy extracted secrets or old configuration files over a working server without checking them.
+[Full restore](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) · [Restore on the same VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#same-host-restore)
 
 </details>
 
+<a id="update-from-2x"></a>
 <a id="restore-clients"></a>
-
-### Restore clients and subscriptions
-
-A fresh installation generates random RAW and JSON paths. **4 - Restore clients and subscriptions** restores previous paths from Backup v3 and transfers client identifiers, credentials, status, expiry dates, limits and supported counters. If the transfer succeeds and you keep the panel domain and subscription types, the previous URLs work.
-
-Clients are assigned to all eligible active local inbounds of the new installation, rather than their former individual inbounds. Verify their assignments. Server keys, connection settings, outbounds, routing and other components remain new. AmneziaWG uses addresses from the current subnet. Existing clients with matching emails or subscription identifiers are not overwritten; check the report if the result is `PARTIAL`.
-
-[Transfer clients and subscriptions](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) · [Migrate from 2.x to a new version](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)
-
-<a id="cascade"></a>
-
-## 🔗 Cascade between two servers
-
-<p align="center">
-<img src="docs-site/assets/readme/cascade-routing-en.png" width="900" alt="Devices connect to the entry VPS. Solid orange route: through the exit VPS. Dashed blue route: Russian resources directly through the entry VPS.">
-<br><sub>Default routing: solid orange through the exit VPS, dashed blue directly to Russian resources.</sub>
-</p>
-
-Connect two VPS instances in a chain. Devices continue connecting to the entry server, and Xray chooses the onward route. By default, Russian domains and IPs from geodata use direct egress, while other matching traffic goes through the exit VPS. Set it up through **5 - Cascade**.
-
-WARP must be disabled on the entry VPS and is allowed on the exit VPS. AmneziaWG is not routed through Cascade; QUIC over UDP/443 cannot pass through the Vision link. Earlier custom rules may change routing. There is no automatic backup exit if the main exit becomes unavailable unless you configure a balancer.
-
-| Your goal | Guide |
-| --- | --- |
-| Connect two VPS instances | [Cascade across two VPS instances](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| Add another server via REALITY or XHTTP | [Add an outbound server](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/) |
-| Select routes for websites, clients and inbounds | [Traffic routing](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) |
-| Switch to a backup exit on failure | [Balancer and backup VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) |
+<a id="migrate-from-2x"></a>
+<a id="restore-clients-and-subscriptions"></a>
 
 <details>
-<summary><strong>Set up Cascade, check its status, or disconnect</strong></summary>
+<summary><strong>Import clients into a fresh AUTO NGINX installation</strong></summary>
 
-### What you need
+1. Save the Backup v3 archive on your computer. Keep the panel domain and subscription types to reuse existing links.
+2. During the [fresh installation](#installation), answer `N` when asked to create a client. Upload the archive to the VPS.
+3. Select **3. Backups → 4. Restore clients and subscriptions**. Review the report, check each client's access and test the old links.
 
-Two working project VPS instances, access to both panels and the latest manager. Save a Backup before changing anything. WARP must not be configured on the entry VPS.
+Clients get all compatible active local inbounds on the new installation. Review individual assignments in the panel. Reconfigure routing and the cascade separately.
 
-### 1. Create a key on the exit server
+[Prepare to reinstall](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall) · [Import clients step by step](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients)
 
-Open **5 - Cascade → 1 - Create key (exit server)** and enter the panel credentials. The manager creates a dedicated `cascade` client and displays a secret `vless://` link. Copy it; do not publish it.
+</details>
 
-### 2. Connect the entry server
+[Move clients to VPM →](#vps-premium-manager)
 
-On the entry VPS, select **5 - Cascade → 2 - Connect exit server (entry server)**, enter its panel credentials and paste the key. The manager checks connectivity and creates `cascade-exit` and three CASCADE rules. Applying changes may briefly interrupt connections. If an error occurs, the manager reports the rollback result.
+<a id="cascade"></a>
+<a id="-cascade-between-two-servers"></a>
+<a id="what-you-need"></a>
+<a id="1-create-a-key-on-the-exit-server"></a>
+<a id="2-connect-the-entry-server"></a>
+<a id="3-check-the-status"></a>
+<a id="4-disconnect-cascade"></a>
+<a id="what-to-know"></a>
 
-### 3. Check the status
+## <img src="docs-site/assets/readme/horizon/chapter-routes.png" width="32" alt=""> Link two servers in a cascade
 
-On both VPS instances, open **5 - Cascade → 3 - Status**. Then check the public IP address on a device connected through the entry VPS.
+<p align="center">
+<picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-paths-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-paths.png" width="100%" alt="Traffic to Russian sites goes directly from the entry VPS. Other eligible traffic goes through the exit VPS.">
+</picture>
+</p>
 
-### 4. Disconnect Cascade
+Your device connects to the entry VPS. By default, it sends requests to Russian sites directly and routes other eligible traffic through the exit VPS.
 
-Disable the entry role first through **5 - Cascade → 4 - Disable**. If the exit's `cascade` client is no longer needed by other servers, disable the exit role as well. If a balancer depends on Cascade, remove the dependencies first using the [guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/).
+Disable WARP on the **entry VPS**. You can leave it enabled on the exit VPS.
 
-### What to know
+<details>
+<summary><strong>Connect the servers and check the route</strong></summary>
 
-Changing the exit VPS's domains may require reconnecting Cascade. If the exit becomes unavailable, check server status and routing; do not reinstall the entire stack.
 
-### Backups
+Check access to both 3X-UI panels and back up each server. On both VPS instances, [open the manager](#installation-vs-update) and select **5. Cascade**.
 
-A full backup preserves cascade settings. If you transfer clients only, set up the cascade again. After a restore, verify connectivity between the servers.
+1. On the exit VPS, choose **1. Create key (exit server)**. Copy the `vless://` link. Keep it private because it grants access.
+2. On the entry VPS, choose **2. Connect exit server (entry server)** and paste the link. Connections may briefly drop.
+3. Open **3. Status** on both servers. Connect to the entry VPS and check your public IP on a site routed through the exit server.
+
+**Before disconnecting**, [remove the cascade from your load balancer](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) if you use one. Choose **4. Disable** on the entry server. Disable it on the exit server only when no other servers use it.
+
+The cascade excludes AmneziaWG traffic. Custom rules can change the route. Automatic failover requires a backup exit and a load balancer.
+
+[Cascade setup](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) · [Routing](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) · [Use another exit server](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/)
+
+</details>
+
+<a id="services"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-network.png" width="32" alt=""> Connections and services
+
+<a id="-connection-profiles"></a>
+<a id="4--additional-connections"></a>
+<a id="41-websocket-and-trojan-grpc"></a>
+<a id="44--vless--xhttp-for-cdn"></a>
+<a id="connection-profiles"></a>
+<a id="4--vless-xtls-vision"></a>
+<a id="42--vless-xtls-vision"></a>
+<a id="42-vless-xtls-vision"></a>
+<a id="5--amnezia-wg"></a>
+<a id="43--amnezia-wg"></a>
+<a id="43-amnezia-wg"></a>
+<a id="xhttp-cdn"></a>
+<a id="warp-ru"></a>
+<a id="7--automatic-client-and-subscription"></a>
+<a id="subscriptions"></a>
+
+<details>
+<summary><strong>Choose additional connection profiles</strong></summary>
+
+**VLESS REALITY, VLESS XHTTP and Hysteria2** are included by default. Start with these three. After changing the available profiles in the panel, refresh the subscription in your app.
+
+| Optional profile | Requirements |
+| --- | --- |
+| VLESS WebSocket and Trojan gRPC | Enable both together during installation |
+| VLESS XTLS Vision | A third domain pointing to the VPS |
+| AmneziaWG 3.1 | A separate client in the panel and an open UDP port 8443 |
+| XHTTP for CDN | Configure your CDN provider, then enable the profile and assign it to the client. It starts disabled. |
+
+**Disable unused default inbounds in the panel.** Keep them and their Host entries so the manager can change domains later.
+
+[Profiles and WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/) · [What you can change in the panel](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes)
+
+</details>
+
+<a id="cover-sites"></a>
+<a id="-cover-websites-and-http3"></a>
+<a id="1--3x-ui-panel-domain"></a>
+<a id="2--vless-reality-domain"></a>
+<a id="2-️-vless-reality-domain"></a>
+
+<details>
+<summary><strong>Cover sites on the panel and REALITY domains</strong></summary>
+
+Each domain opens a separate multipage website with illustrations and navigation. The installer selects from 2,592 combinations of text and design.
+
+The REALITY domain serves the same site over HTTPS and HTTP/3. For the panel, open the full URL shown in **6. My server details**.
+
+Nginx rate limits apply only to public pages. Proxy traffic, panel access and subscriptions are exempt.
+
+</details>
+
+<a id="nodes"></a>
+<a id="-manage-multiple-vps-servers-with-3x-ui-nodes"></a>
+
+<details>
+<summary><strong>Manage multiple servers from one panel</strong></summary>
+
+[Add the other servers as 3X-UI nodes](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) to manage clients centrally and combine connections from several servers in one subscription. No cascade is required.
+
+Test the new profiles in your app before disabling the old ones.
+
+</details>
+
+<a id="personal-dns"></a>
+<a id="6-️-adguard-home--dns-over-https-and-dns-over-tls"></a>
+<a id="7--adguard-home--dns-over-https"></a>
+<a id="6--adguard-home--dns-over-https"></a>
+<a id="61-dns-over-tls-dot"></a>
+
+<details>
+<summary><strong>Personal DNS with AdGuard Home</strong></summary>
+
+Enable AdGuard Home during installation to filter ads. Save the admin password and personal DNS-over-HTTPS (DoH) URL. Enter the URL in your device or app settings and keep it private.
+
+For Android Private DNS, you can enable DNS-over-TLS (DoT). This opens TCP port 853. **Anyone who knows the server address can send queries.** Leave DoT off if you only need DoH.
+
+[Set up AdGuard Home](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [DoH in Happ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) · [Private DNS on Android](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
+
+</details>
+
+<a id="telemt-web-manager"></a>
+<a id="telegram-web-proxy-manager"></a>
+<a id="️-telegram-web-proxy-manager"></a>
+
+<details>
+<summary><strong>Set up a Telegram proxy</strong></summary>
+
+On Ubuntu 24.04 or 26.04, install AUTO NGINX first. Choose **4. Telegram Web Proxy Manager** from its main menu and confirm to install the latest stable version of [Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager).
+
+Back up Telegram proxy settings separately. The AUTO NGINX archive excludes them.
+
+[Standard setup](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install) · [Russian VPS with an exit abroad](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
+
+</details>
+
+<a id="windows-flag-emojis"></a>
+<a id="️-country-flags-on-windows-11"></a>
+
+<details>
+<summary><strong>Display country flags on Windows 11</strong></summary>
+
+If Chrome, Edge or Brave shows `FI` or `DE` instead of flags, use [Flag Emojis Windows Installer](https://github.com/xPROMSx/flag-emojis-windows-installer) on Windows 11. You can restore the original font later.
 
 </details>
 
 <a id="-security"></a>
 <a id="security"></a>
+<a id="3--enhanced-vps-security"></a>
 
-## 🔐 Security
+## <img src="docs-site/assets/readme/horizon/chapter-security.png" width="32" alt=""> Security and SSH access
 
-Service interfaces are accessed through nginx and HTTPS; internal ports are not exposed directly. UFW accounts for SSH access before it is enabled. Enhanced security configures Fail2ban, encrypted DNS for the VPS itself and automatic security updates; a scheduled reboot when required may interrupt connections. Let's Encrypt certificates renew automatically without stopping nginx.
+AUTO NGINX sets up HTTPS and automatic certificate renewal. You decide how to sign in over SSH.
 
-[Detailed VPS security guide](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/).
-
-**Secure your SSH access.** The installer does not disable password login, to avoid locking you out:
-- [Set up SSH keys](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/) using Termius or PowerShell.
-- Verify a new key-based login before [disabling SSH password login](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/).
-
-### Personal DNS
-
-AdGuard Home blocks queries to known advertising and tracking domains, provides a query log and lets you choose DNS providers. You can enable it during installation. DoH receives a randomized URL, and ClientID can optionally be configured for access control and individual rules. DoT on TCP/853 does not provide the same per-client authorization and is publicly accessible. Devices and proxy apps must be configured separately to use your personal DNS. [Set up personal DNS and Android Private DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [DoH in Happ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh).
-
-<a id="telemt-web-manager"></a>
-<a id="telegram-web-proxy-manager"></a>
-
-## ✈️ Telegram Web Proxy Manager
-
-[Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager) is our separate free project for installing a Telegram WEB proxy on Ubuntu 24.04/26.04. It provides genuine HTTPS, Telemt, a complete cover website and Telemt updates with rollback. Open it through **4 - Telegram Web Proxy Manager** in 3X-UI; press Enter to confirm the first installation.
-
-TWPM is not part of the base installation and is managed separately. Choose your scenario:
-
-- [Standard installation on a VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install).
-- [Installation on a Russian VPS with an exit server abroad](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks).
+1. [Set up SSH key authentication](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/).
+2. Keep your current session open. Test key access in a new terminal window.
+3. After a successful test, [disable password login](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/) if you no longer need it.
 
 <a id="technical-details"></a>
 <a id="-technical-details-and-compatibility"></a>
 <a id="technical-details-and-compatibility"></a>
 <a id="️-technical-details-and-compatibility"></a>
 
-## ⚙️ Technical details and compatibility
+<details>
+<summary><strong>System requirements, ports and protection</strong></summary>
 
-- **OS:** Ubuntu 24.04, Ubuntu 26.04 and Debian 13.
-- **UFW:** allows 80/tcp, 443/tcp and 443/udp (8443/udp if AmneziaWG is selected, 853/tcp if DoT is selected). During installation, UFW is enabled only after checking SSH access; if it cannot be enabled safely, it remains disabled with a warning. After Restore through the menu, UFW can be enabled **only by separate choice** and after safety checks; the ordinary `x-ui-backup restore` command does not enable it.
-- **Certificates:** Let's Encrypt webroot and `certbot.timer` renew certificates automatically without stopping nginx.
-- **3x-ui version.** The installer uses tested versions of the panel and Xray by default. To select a different stable panel release, use `-version <tag>` (minimum v3.8.0). The installer warns you if compatibility has not been verified.
+- **OS.** Ubuntu 24.04, Ubuntu 26.04 or Debian 13 on amd64 (x86_64).
+- **Ports.** Allow TCP 80 and 443 and UDP 443. If your provider filters traffic, also open UDP 8443 for AmneziaWG or TCP 853 for DoT when using those features.
+- **Firewall.** The installer checks SSH access before enabling UFW. If it can't verify continued access, it warns you and leaves UFW off.
+- **Extra protection.** Optional features include Fail2ban, encrypted DNS for the VPS and automatic security updates. A required reboot can interrupt active connections.
+
+[Learn about VPS security](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
+
+</details>
+
+<details>
+<summary><strong>AUTO NGINX guides</strong></summary>
+
+- [First installation and domain setup](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+- [Server maintenance](#installation-vs-update)
+- [Connect a phone or computer](#device-setup)
+- [Backups and client transfers](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/)
+- [Set up a Telegram proxy](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/)
+- [Move clients to VPM](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
+- [All AUTO NGINX and 3X-UI guides](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+
+</details>
+
+<a id="-vps-premium-manager"></a>
+<a id="vps-premium-manager"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-premium.png" width="32" alt=""> Switch from AUTO NGINX to VPM
+
+**VPS PREMIUM MANAGER** brings proxy and DNS management into one menu. Update 3X-UI and Xray separately, issue individual Telegram proxy links and back up all apps in one archive. VPM requires a paid subscription.
+
+[Compare with AUTO](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [Try the browser demo](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo)
+
+<a id="transfer-to-vpm"></a>
+
+### Keep existing subscription links
+
+Import clients from an AUTO NGINX backup while installing 3X-UI in VPM. Access expiration dates and quotas carry over. If you point the same panel domain to the VPM server, users only need to refresh their subscriptions.
+
+[**Transfer clients to VPM →**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#auto)
+
+<details>
+<summary><strong>Before you move</strong></summary>
+
+Use a Backup v3 archive from AUTO NGINX 3.1.0 or later. In the current AUTO NGINX menu, choose **7. VPS PREMIUM MANAGER → 1. Prepare to transfer clients from AUTO NGINX**. Save the archive on your computer.
+
+Prepare a fresh Ubuntu 24.04 or 26.04 VPS on amd64 with a public IPv4 address, access to your domain's DNS settings and SSH access as `root`.
+
+**Record individual access restrictions first.** Initially all clients get the same connections. Review assignments, restore restrictions and reconfigure the cascade and custom routes.
+
+You can only import clients during panel installation. With a second VPS, [test the archive before changing DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#check). Reinstalling Ubuntu on your current VPS erases its data. Save the backup and other files to your computer first.
+
+</details>
+
+<a id="-support-development"></a>
+<a id="support-development"></a>
+<a id="️-support-development"></a>
+
+<p align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/support/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-sail-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-sail.png" width="100%" alt="Support the project. Ways to donate">
+</picture></a>
+</p>
+
+Donations help pay for test servers so we can check each release before it goes live.
+
+- **In Russia**, use [CloudTips](https://pay.cloudtips.ru/p/9f240c8b) with SBP, a Mir card or your banking app.
+- **Elsewhere**, pay by card via [Tribute](https://web.tribute.tg/d/S0p).
+- **Cryptocurrency** [USDT, USDC, GRAM or Bitcoin](docs/SUPPORT.en.md#cryptocurrency).
+
+You can also [star the project on GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx), share it or [report a bug](https://github.com/xPROMSx/3x-ui-auto-nginx/issues).
 
 <a id="-credits--origins"></a>
 <a id="credits--origins"></a>
 
-## 🤝 Credits / Origins
+<details>
+<summary><strong>Credits and licenses</strong></summary>
 
-The project is based on [3x-ui-pro](https://github.com/mozaroc/3x-ui-pro) by mozaroc, which originated from the [x-ui-pro](https://github.com/mozaroc/x-ui-pro) fork and traces back to [x-ui-pro](https://github.com/GFW4Fun/x-ui-pro) by GFW4Fun. The project is now developed independently. Since the fork was created, nginx/SNI routing and XHTTP configuration, TLS certificate issuance and automatic renewal, and Backup / Restore v3 with recovery and rollback have been substantially reworked. Hysteria2 on UDP/443 and in-place project updates that preserve data were added, and identified security issues were fixed.
+AUTO NGINX is an independent project based on [mozaroc/3x-ui-pro](https://github.com/mozaroc/3x-ui-pro), which traces back to [mozaroc/x-ui-pro](https://github.com/mozaroc/x-ui-pro) and the original [GFW4Fun/x-ui-pro](https://github.com/GFW4Fun/x-ui-pro).
 
 The panel is provided by [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui). The rights of third-party component authors and their existing licenses are preserved.
 
@@ -509,48 +502,12 @@ Original xPROMSx developments and changes are licensed under [GNU GPL-3.0-only](
 
 If you want to distribute, translate or adapt our articles, see the [terms of use for project materials](https://xpromsx.github.io/3x-ui-auto-nginx/en/terms/).
 
-<a id="windows-flag-emojis"></a>
+</details>
 
-## 🖥️ Country flags on Windows 11
-
-If Chrome, Edge or Brave on Windows 11 displays country codes (`FI`, `DE`, `US`) instead of flags in the 3x-ui panel, use our small [**Flag Emojis Windows Installer**](https://github.com/xPROMSx/flag-emojis-windows-installer) project. It restores flag display, preserves the original Windows font and supports rollback.
-
-## 💎 VPS PREMIUM MANAGER
-
-Choose 3X-UI with a web panel or standalone Xray. Add Telegram Proxy and AdGuard Home as needed. Manage clients, update apps individually, and back up their settings in one archive from the same menu.
-
-VPM is a subscription service. You can keep using 3X-UI AUTO NGINX for free.
-
-[**Try the demo**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [Compare features](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [Transfer clients from AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
-
-<a id="-support-development"></a>
-<a id="support-development"></a>
-<a id="️-support-development"></a>
-
-## ❤️ Support Development
-
-3X-UI AUTO NGINX and its documentation are completely free. Development includes new features, testing on different operating systems and real VPS instances, bug fixes, component updates and guides. Your support helps keep this work going.
+---
 
 <div align="center">
 
-[![Donate via Tribute](https://img.shields.io/badge/DONATE_VIA_TRIBUTE-EA4AAA?style=for-the-badge)](https://web.tribute.tg/d/S0p)
-[![Donate in Telegram](https://img.shields.io/badge/DONATE_IN_TELEGRAM-356FA8?style=for-the-badge)](https://t.me/tribute/app?startapp=dS0p)
-[![All donation methods](https://img.shields.io/badge/ALL_DONATION_METHODS-355A78?style=for-the-badge)](docs/SUPPORT.en.md)
-
-</div>
-
-- **International:** [Tribute](https://web.tribute.tg/d/S0p), Visa and Mastercard. [Donate in Telegram](https://t.me/tribute/app?startapp=dS0p).
-- **Russia:** SBP, Mir or your banking app through [CloudTips](https://pay.cloudtips.ru/p/9f240c8b).
-- **Cryptocurrency:** [USDT, USDC, GRAM and Bitcoin](docs/SUPPORT.en.md#cryptocurrency).
-
-[Support the project on our English website](https://xpromsx.github.io/3x-ui-auto-nginx/en/support/).
-
-If you cannot contribute financially right now, [give the project a star](https://github.com/xPROMSx/3x-ui-auto-nginx), share it or report a bug. Thank you to everyone who helps develop 3X-UI AUTO NGINX.
-
-<div align="center">
-
-**Two domains. A few minutes. Your own 3x-ui / Xray server.**
-
-[Installation](#installation) · [Maintenance](#installation-vs-update) · [Documentation](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [Releases](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [Issues](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+[Install](#installation) · [Maintenance](#installation-vs-update) · [Documentation](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [Releases](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [Issues](https://github.com/xPROMSx/3x-ui-auto-nginx/issues) · [Back to top](#3x-ui-auto-nginx)
 
 </div>

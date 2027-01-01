@@ -1,669 +1,526 @@
-<div align="center">
-
-[🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · [🇪🇬 العربية](README_AR.md) · 🇮🇷 **فارسی** · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
+<a id="3x-ui-auto-nginx"></a>
+<a id="-از-کجا-شروع-کنیم"></a>
+
+<p dir="ltr" align="center">
+<a href="README.md"><img src="docs-site/assets/readme/horizon/tab-ru.png" width="95" alt="Русский"></a><a href="README_EN.md"><img src="docs-site/assets/readme/horizon/lang-en.png" width="85" alt="English"></a><a href="README_ZH_CN.md"><img src="docs-site/assets/readme/horizon/lang-zh.png" width="90" alt="简体中文"></a><a href="README_ES.md"><img src="docs-site/assets/readme/horizon/lang-es.png" width="80" alt="Español"></a><a href="README_TR.md"><img src="docs-site/assets/readme/horizon/lang-tr.png" width="69" alt="Türkçe"></a><a href="README_AR.md"><img src="docs-site/assets/readme/horizon/lang-ar.png" width="62" alt="العربية"></a><a href="#3x-ui-auto-nginx"><img src="docs-site/assets/readme/horizon/tab-fa.png" width="61" alt="فارسی"></a>
+</p>
+
+<h1 dir="ltr" align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><picture><source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-cover-mobile.png" /><img src="docs-site/assets/readme/horizon/en-cover.png" width="100%" alt="3X-UI AUTO NGINX. Your own proxy on your VPS. Installation guide"></picture></a><br>
+<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases"><img src="https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads&amp;style=flat&amp;labelColor=102f2c&amp;color=00745e" width="134" alt="Downloads"></a> <a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest"><img src="https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx?label=Release&amp;style=flat&amp;labelColor=102f2c&amp;color=195a53" width="128" alt="Release"></a>
+</h1>
+
+<p dir="ltr" align="center">
+<a href="#installation"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-start-phone.png" /><img src="docs-site/assets/readme/horizon/en-start.png" width="50%" alt="Install on a fresh VPS"></picture></a><a href="#installation-vs-update"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-maintain-phone.png" /><img src="docs-site/assets/readme/horizon/en-maintain.png" width="50%" alt="Maintain an existing VPS"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-guides-phone.png" /><img src="docs-site/assets/readme/horizon/en-guides.png" width="33.3333%" alt="Documentation"></picture></a><a href="https://t.me/promsdev"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/telegram-phone.png" /><img src="docs-site/assets/readme/horizon/telegram.png" width="33.3333%" alt="Telegram"></picture></a><a href="#support-development"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-help-phone.png" /><img src="docs-site/assets/readme/horizon/en-help.png" width="33.3333%" alt="Support the project"></picture></a>
+</p>
+
+<a id="-why-this-project"></a>
 <a id="راهاندازی-خودکار-3x-ui--xray-core-روی-vps-شخصی"></a>
-
-<img src="docs-site/assets/readme/architecture-en.png" width="900" alt="نصب خودکار 3x-ui و Xray روی VPS شخصی با nginx">
-
-<h1 align="center">3X-UI AUTO NGINX</h1>
-
 <a id="نصب-خودکار-3x-ui-و-xray-روی-vps-شخصی-با-nginx"></a>
+<a id="-چرا-این-پروژه"></a>
+<a id="why-this-project"></a>
 
-<h2>نصب خودکار 3x-ui و Xray-core روی VPS شخصی</h2>
+<div dir="rtl">
 
-<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
+<a id="یک-اشتراک-سه-روش-اتصال"></a>
 
-[![نصب](https://img.shields.io/badge/%D9%86%D8%B5%D8%A8-F57833?style=for-the-badge)](#installation)
-[![نگهداری](https://img.shields.io/badge/%D9%86%DA%AF%D9%87%D8%AF%D8%A7%D8%B1%DB%8C-356FA8?style=for-the-badge)](#installation-vs-update)
-[![مستندات](https://img.shields.io/badge/%D9%85%D8%B3%D8%AA%D9%86%D8%AF%D8%A7%D8%AA-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
-[![حمایت از پروژه](https://img.shields.io/badge/%D8%AD%D9%85%D8%A7%DB%8C%D8%AA%20%D8%A7%D8%B2%20%D9%BE%D8%B1%D9%88%DA%98%D9%87-EA4AAA?style=for-the-badge)](#support-development)
+## پروکسی اختصاصی روی VPS با پنل 3X-UI
 
-[![Releases](https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Downloads](https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?logo=ubuntu&logoColor=white)](#technical-details)
-[![Debian](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](#technical-details)
+مدیر رایگان **AUTO NGINX** پنل 3X-UI، هسته Xray و Nginx را نصب و تنظیم می‌کند و HTTPS را فعال می‌کند. با یک لینک اشتراک به سه پروفایل آماده دسترسی دارید: **VLESS REALITY**، **XHTTP** و **Hysteria2**.
 
-[📣 کانال تلگرام](https://t.me/promsdev) · [📚 همهٔ راهنماهای پروژه و 3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+**گزینه‌های بیشتری می‌خواهید؟** هنگام نصب می‌توانید **AmneziaWG 3.1**، **XTLS Vision**، **VLESS WebSocket** و **Trojan gRPC** را هم اضافه کنید. پروفایل **XHTTP برای CDN** نیز با درخواست‌های GET و یک لایه رمزگذاری اضافه با VLESS ML-KEM-768 از پیش تنظیم شده است.
 
+[جزئیات پروتکل‌ها و گزینه‌های اتصال ↖](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
+
+<p dir="ltr" align="center">
+<a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-bridge-phone.png" /><img src="docs-site/assets/readme/horizon/en-bridge.png" width="50%" alt="Cascade. Link two servers and choose a route"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-globe-phone.png" /><img src="docs-site/assets/readme/horizon/en-globe.png" width="50%" alt="Personal DNS with AdGuard Home"></picture></a>
+</p>
+
+<a id="چه-امکاناتی-دریافت-میکنید"></a>
+
+<details>
+<summary><strong>با AUTO NGINX چه کارهای دیگری می‌توان انجام داد؟</strong></summary>
+
+در پنل 3X-UI کاربر اضافه کنید و برای هر کاربر سقف مصرف و تاریخ انقضا تعیین کنید. کاربران با به‌روزرسانی اشتراک در برنامه، اتصال‌های جدید را می‌بینند.
+
+از منوی AUTO NGINX می‌توانید بدون نصب مجدد دامنه‌ها را تغییر دهید، [نسخه پشتیبان بگیرید](#backup--restore) و [Telegram Web Proxy Manager](#telegram-web-proxy-manager) را باز کنید.
+
+</details>
+
+<p dir="ltr" align="center">
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
     <source media="(max-width: 680px)" srcset="docs-site/assets/readme/vpm-en-dark-mobile.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
-    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="نسخهٔ نمایشی VPS PREMIUM MANAGER را در مرورگر باز کنید">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="100%" alt="Try VPS PREMIUM MANAGER in your browser">
   </picture>
 </a>
-
-</div>
-
-**3X-UI AUTO NGINX** نصب‌کننده‌ای رایگان برای [3x-ui](https://github.com/MHSanaei/3x-ui) و Xray روی VPS شخصی است. دو دامنه را وارد کنید و یک دستور اجرا کنید. اسکریپت Nginx، گواهی‌های HTTPS، اتصال‌های REALITY و XHTTP و Hysteria2، لینک اشتراک و وب‌سایت پوششی را تنظیم می‌کند. از منو می‌توانید دامنه‌ها و نسخه‌های پشتیبان را مدیریت کنید، دو VPS را به‌صورت زنجیره‌ای متصل کنید و DNS شخصی داشته باشید.
-
-> [!IMPORTANT]
-> **پیش از هر جلسهٔ نگهداری، [مدیر پایدار فعلی](#download-manager) را دانلود کنید.** اجرای تنها `bash x-ui-latest.sh` فایل ذخیره‌شده را باز می‌کند و نسخهٔ تازه را نمی‌گیرد.
->
-> **اگر سرور درست کار می‌کند، نیازی به نصب دوباره نیست.** در نسخهٔ v3.3.0 گزینهٔ ۷ نصب‌های سازگار را به همین نسخه به‌روز می‌کند. در نسخهٔ v3.4.0 این گزینه VPS PREMIUM MANAGER را باز می‌کند. [نگهداری سرور فعلی](#installation-vs-update).
->
-> ورودی‌های از پیش تنظیم‌شده‌ای را که لازم ندارید غیرفعال کنید. خود ورودی‌ها و رکوردهای Host مرتبط را نگه دارید.
-
-<a id="-why-this-project"></a>
-<a id="why-this-project"></a>
-
-## ✨ چرا این پروژه؟
-
-<div align="center">
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><img src="docs-site/assets/readme/install-en.png" alt="نصب پروژه برای اولین بار" width="400"></a>
-<a href="#cover-sites"><img src="docs-site/assets/readme/web-en.png" alt="🌐 وب‌سایت‌های پوششی و HTTP/3" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><img src="docs-site/assets/readme/cascade-en.png" alt="اتصال زنجیره‌ای" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><img src="docs-site/assets/readme/security-en.png" alt="راهنمای امنیت VPS" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><img src="docs-site/assets/readme/backup-en.png" alt="پشتیبان‌گیری، بازیابی و کلاینت‌ها" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><img src="docs-site/assets/readme/dns-en.png" alt="AdGuard Home و DNS شخصی" width="400"></a>
-
-</div>
-
-### چه امکاناتی دریافت می‌کنید؟
-
-- **سرور آماده بدون تنظیم دستی.** REALITY و XHTTP و Hysteria2 خودکار تنظیم می‌شوند. نشانی پنل و در صورت ساخت کلاینت، لینک اشتراک دریافت می‌کنید. Docker یا وب‌سرور اضافی لازم نیست.
-- **وب‌سایت‌های پوششی کامل.** وب‌سایت‌های چندصفحه‌ای با تصویر و ناوبری، حداقل ۲۵۹۲ طرح و پوشش HTTP/3 برای Hysteria2.
-- **مدیریت از یک منو.** تغییر دامنه، پشتیبان‌گیری، اتصال زنجیره‌ای و مشاهدهٔ نشانی خدمات؛ گواهی‌های Let's Encrypt بدون توقف nginx تمدید می‌شوند.
-- **اتصال زنجیره‌ای، مسیرهای منعطف و خروجی پشتیبان.** VPSها را متصل کنید، مسیر سایت‌ها و کلاینت‌ها را انتخاب کنید و متعادل‌کنندهٔ بار اضافه کنید.
-- **پشتیبان‌گیری و انتقال کلاینت‌ها.** Backup v3 مجموعه را بازیابی می‌کند یا کلاینت‌ها و مسیرهای اشتراک را به نصب تازه منتقل می‌کند؛ با حفظ دامنه و انواع اشتراک لازم.
-- **امنیت VPS.** HTTPS، UFW با حفظ دسترسی SSH، محدودسازی درخواست‌های عمومی، و Fail2ban، DNS رمزگذاری‌شده و به‌روزرسانی امنیتی اختیاری.
-- **DNS شخصی و پروکسی Telegram WEB.** AdGuard Home با DoH و DoT اختیاری؛ مدیر مستقل پروکسی تلگرام از منو در دسترس است.
-
-**پروژه کاملاً رایگان است.** همهٔ قابلیت‌ها بدون اشتراک اجباری یا محدودیت پولی در دسترس‌اند.
-
-<p align="center">
-<a href="docs/SUPPORT_FA.md"><img src="docs-site/assets/readme/support-en.png" alt="حمایت از پروژه" width="586"></a>
 </p>
 
-## 📚 از کجا شروع کنیم؟
-
-| هدف | راهنما |
-| --- | --- |
-| نصب پروژه برای اولین بار | [شروع کار](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) |
-| نگهداری سرور فعلی | [به‌روزرسانی اجزا و مهاجرت](#installation-vs-update) |
-| پشتیبان‌گیری و انتقال داده‌ها | [پشتیبان‌گیری، بازیابی و کلاینت‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/) |
-| تنظیم DNS شخصی و DoH در Happ | [AdGuard Home و DNS شخصی](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) |
-| اتصال زنجیره‌ای دو VPS | [اتصال زنجیره‌ای](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| راه‌اندازی پروکسی شخصی تلگرام | [پروکسی Telegram WEB](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/) |
-
-[همهٔ راهنماها به انگلیسی](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/) · [آخرین نسخه](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
-
 <a id="installation"></a>
+<a id="-شروع-سریع"></a>
 <a id="-quick-start"></a>
 <a id="quick-start"></a>
 
-## 🚀 شروع سریع
+## <img src="docs-site/assets/readme/horizon/chapter-install.png" width="32" alt=""> نصب روی سرور تازه
 
-**پیش‌نیازها:**
-- VPS تمیز با Ubuntu 24.04 یا 26.04 یا Debian 13.
-- دو دامنهٔ جداگانه با DNS به IP سرور، برای پنل و REALITY.
-- دسترسی ورودی TCP/80، TCP/443 و UDP/443؛ TCP/853 فقط برای DoT.
-- دسترسی SSH با اختیار root؛ اگر با کاربر عادی و sudo وارد شده‌اید، `sudo -i` را اجرا کنید.
+به **یک دامنه** و **یک VPS با سیستم‌عامل تازه‌نصب‌شده** نیاز دارید. از Ubuntu 24.04، Ubuntu 26.04 یا Debian 13 با معماری amd64 (x86_64) استفاده کنید. اگر اولین بار است، [راهنمای انتخاب سرور و تنظیم دامنه](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/) را بخوانید. راهنماها و نام گزینه‌های منو به انگلیسی هستند.
 
-اگر این اولین سرور شماست، راهنمای نصب گام‌به‌گام را برای آماده‌سازی دامنه‌ها و بررسی اتصال دنبال کنید. [شروع کار](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
+1. دو زیردامنه را به IP سرور متصل کنید. برای نمونه، `panel.example.com` برای پنل و اشتراک‌ها و `edge.example.com` برای REALITY. می‌توانید از دو دامنه جداگانه هم استفاده کنید.
+2. اگر ارائه‌دهنده سرور ترافیک ورودی را محدود می‌کند، پورت‌های 80 و 443 برای TCP و پورت 443 برای UDP را باز کنید. [همه پیش‌نیازها](#technical-details).
+3. با حساب `root` [از طریق SSH به سرور وصل شوید](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-ssh). اگر حساب شما دسترسی sudo دارد، روی سرور `sudo -i` را اجرا کنید.
 
-> [!CAUTION]
-> گزینهٔ **1 - Installation** پس از تأیید، پیکربندی مدیریت‌شدهٔ قبلی و پایگاه دادهٔ 3X-UI را حذف می‌کند. روی VPS فعال، فقط برای نصب مجدد کامل از آن استفاده کنید. [روش انتقال کلاینت‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
->
-> اگر نصب قبلی شناسایی شود، اسکریپت دربارهٔ حذف داده‌های مدیریت‌شده هشدار می‌دهد و تأیید دقیق **YES** می‌خواهد. در نصب مجدد، پایگاه دادهٔ 3X-UI و پیکربندی nginx جایگزین می‌شوند. همچنین:
-> - اگر XTLS Vision قبلاً فعال بوده و در نصب جدید انتخاب نشود یا دامنهٔ دیگری انتخاب کنید، گواهی دامنهٔ قبلی Vision که نصب‌کننده ساخته حذف می‌شود. این مورد پیش از درخواست YES هشدار داده می‌شود؛
-> - اگر AmneziaWG قبلاً فعال بوده و در نصب جدید انتخاب نشود، پورت 8443/udp بسته می‌شود (بدون هشدار جداگانه).
->
-> **از قبل Backup را بیرون از VPS نگه دارید.**
+**دستور زیر را در ترمینال سرور اجرا کنید.** ابتدا منوی انتخاب زبان باز می‌شود.
 
-روی VPS با دسترسی root اجرا کنید (اگر با کاربر دارای مجوز sudo وارد شده‌اید، ابتدا `sudo -i` را اجرا کنید):
-
-<a id="download-manager"></a>
+<div dir="ltr" align="left">
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-**1 — English** را انتخاب کنید تا منوی اصلی باز شود. روی VPS تازه **1 — Installation** را انتخاب کنید. پس از نصب، اطلاعات ورود پنل و نشانی اشتراک را در جای امن نگه دارید، اشتراک را به برنامهٔ کلاینت اضافه کنید و اتصال را آزمایش کنید.
+</div>
 
-### یک مدیر برای سرور
+> [!CAUTION]
+> **اگر AUTO NGINX از قبل روی سرور فعال است، به بخش [نگهداری سرور](#installation-vs-update) بروید.** با تأیید نصب مجدد، تنظیمات پروژه و پایگاه داده 3X-UI حذف می‌شوند.
 
-<p align="center">
-  <img src="docs-site/assets/readme/menu-en.png" alt="منوی اصلی انگلیسی 3X-UI AUTO NGINX" width="512">
-</p>
+روی سرور تازه، ابتدا <strong dir="ltr">1. English</strong> و سپس <strong dir="ltr">1. Installation</strong> را انتخاب کنید. برای اتصال فوری، در پاسخ به پرسش ساخت کاربر و اشتراک، `Y` را بزنید. تا نمایش گزارش نهایی ترمینال را باز نگه دارید.
 
-*تصویر، منوی v3.4.0 را در شاخهٔ `main` نشان می‌دهد. در نسخهٔ v3.3.0 گزینهٔ ۷ همان Update است.*
-
-مدیر را بدون پارامتر در نشست تعاملی SSH اجرا کنید. می‌توانید دامنه‌ها را تغییر دهید، نسخهٔ پشتیبان بگیرید و بازیابی کنید، اتصال زنجیره‌ای و Telegram Web Proxy Manager را تنظیم کنید. گزینهٔ ۶ نشانی سرویس‌ها و نام‌های کاربری را نشان می‌دهد و گذرواژه‌ها را پنهان نگه می‌دارد.
+<a id="installation-options"></a>
+<a id="گزینههای-نصب"></a>
+<a id="1--دامنهٔ-پنل-3x-ui"></a>
+<a id="2-️-دامنهٔ-vless-reality"></a>
+<a id="3--امنیت-پیشرفتهٔ-vps"></a>
+<a id="5--سایتهای-روسی-از-طریق-cloudflare-warp"></a>
+<a id="7--ساخت-خودکار-کلاینت-و-اشتراک"></a>
+<a id="8--ساخت-خودکار-کلاینت-و-اشتراک"></a>
+<a id="8--automatic-client-and-subscription"></a>
 
 <details>
-<summary><strong>دریافت جایگزین — اگر GitHub Releases در دسترس نیست</strong></summary>
+<summary><strong>پاسخ به هفت پرسش نصب</strong></summary>
 
-**شاخهٔ `main` شامل نسخهٔ آلفای پروژه است.** نصب آن توصیه نمی‌شود. از انتشار پایدار با فرمان اصلی بالا استفاده کنید.
+برای اولین نصب روی یک سرور، این گزینه‌ها مناسب‌اند.
 
-```bash
-curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
+| پرسش | پیشنهاد |
+| --- | --- |
+| ۱. دامنه پنل | زیردامنه اول، مثلاً `panel.example.com` |
+| ۲. دامنه REALITY | زیردامنه دوم، مثلاً `edge.example.com` |
+| ۳. امنیت سرور بیشتر شود؟ | با `Y` قابلیت‌های Fail2ban، رمزگذاری DNS و به‌روزرسانی خودکار امنیتی فعال می‌شوند. در صورت نیاز، سرور حتی با وجود اتصال‌های فعال ساعت 04:38 به وقت محلی سرور راه‌اندازی مجدد می‌شود. |
+| ۴. اتصال‌های دیگری اضافه شوند؟ | با `N` سه پروفایل اصلی باقی می‌مانند. [پروفایل‌های اختیاری](#connection-profiles). |
+| ۵. از Cloudflare WARP استفاده شود؟ | گزینه پیش‌فرض `N` را نگه دارید مگر اینکه بخواهید درخواست‌های برخی سایت‌های روسی از Cloudflare عبور کنند. **روی سرور ورودی زنجیره، `N` را انتخاب کنید.** |
+| ۶. AdGuard Home نصب شود؟ | اگر فقط پروکسی می‌خواهید `N` را بزنید. برای فیلتر تبلیغات، `Y` را انتخاب و [DNS شخصی](#personal-dns) را تنظیم کنید. |
+| ۷. کاربر و اشتراک ساخته شود؟ | برای دریافت فوری لینک، `Y` و برای انتقال کاربران از نسخه پشتیبان، `N` را بزنید. |
+
+با فعال‌کردن WARP، برنامه نصب یک دستگاه در Cloudflare ثبت می‌کند و شرایط سرویس را می‌پذیرد. ممکن است بعضی سایت‌ها کند شوند یا باز نشوند.
 
 </details>
 
-<a id="installation-options"></a>
+**نشانی کامل پنل، نام کاربری و رمز عبور** و در صورت ساخت کاربر، لینک اشتراک را ذخیره کنید. این اطلاعات را منتشر نکنید. اگر برنامه نصب درخواست کرد، سرور را به‌صورت دستی راه‌اندازی مجدد کنید.
 
-### گزینه‌های نصب
+<a id="device-setup"></a>
 
-هفت پرسش اصلی برای نصب وجود دارد که بعضی از آن‌ها پرسش‌های فرعی دارند. پاسخ‌های پیش‌فرض برای بیشتر کاربران مناسب‌اند.
+### اتصال گوشی یا رایانه
 
-| شماره | پرسش | پیشنهاد |
-| --- | --- | --- |
-| 1 | دامنهٔ پنل | دامنهٔ اول شما |
-| 2 | دامنهٔ REALITY | دامنهٔ دوم شما |
-| 3 | امنیت پیشرفتهٔ VPS | `Y` |
-| 4 | اتصال‌های اضافی (هر کدام جداگانه) | `N` اگر لازم نیست |
-| 5 | سایت‌های روسی با WARP | `N` برای نصب معمول بین‌المللی و سرور ورودی |
-| 6 | AdGuard Home | `N` اگر DNS شخصی لازم نیست |
-| 7 | مشتری و اشتراک | `Y` برای نصب اول، `N` هنگام انتقال کلاینت‌ها |
-
-[شروع کار](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+1. [برنامه مناسب دستگاهتان را انتخاب کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/clients/) و لینک اشتراک را از گزارش نصب به آن اضافه کنید.
+2. اشتراک را به‌روز کنید، یک پروفایل را انتخاب کنید و وصل شوید.
+3. سایتی را از طریق پروکسی باز کنید. در پنل 3X-UI بررسی کنید که شمارنده ترافیک کاربر افزایش یابد.
 
 <details>
-<summary><strong>دامنه‌ها، پارامترهای اجرا و گزینه‌های اضافی</strong></summary>
+<summary><strong>نشانی پنل و لینک اشتراک کجاست؟</strong></summary>
 
+نشانی کامل پنل را با مسیر بعد از دامنه وارد کنید. اگر یک سایت معمولی باز شد، نشانی را در <strong dir="ltr">6. My server details</strong> بررسی کنید. این بخش نام کاربری را هم نشان می‌دهد، اما رمز عبور را نمایش نمی‌دهد.
+
+اگر هنگام نصب کاربر نساختید، در فهرست کاربران 3X-UI یک کاربر اضافه کنید. در قسمت **Email** یک نام بنویسید، ورودی‌های مجاز کاربر را انتخاب و ذخیره کنید.
+
+کاربر را در فهرست انتخاب کنید و از بخش لینک‌های اشتراک، نشانی را کپی کنید.
+
+</details>
+
+<details>
+<summary><strong>نصب کامل نشده یا اتصال برقرار نمی‌شود</strong></summary>
+
+اگر وضعیت `PARTIAL` است، سطر **Core stack** و متن هشدار را بخوانید. تا مشخص‌شدن علت، نصب را تکرار نکنید. [بررسی نتیجه نصب](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-check).
+
+اگر پنل باز می‌شود، مطمئن شوید Xray در حال اجراست. اشتراک را به‌روز کنید و پروفایل دیگری را امتحان کنید. دامنه‌ها و پورت‌ها را با [راهنمای نصب](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) تطبیق دهید.
+
+</details>
+
+<a id="download-manager"></a>
+<a id="یک-مدیر-برای-سرور"></a>
+<a id="-بهروزرسانی-یا-مهاجرت-به-نسخهٔ-تازه"></a>
+<a id="installation-vs-update"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-service.png" width="32" alt=""> نگهداری سرور فعال
+
+از طریق SSH وصل شوید و دستور زیر را با حساب `root` اجرا کنید تا جدیدترین منو باز شود. بازکردن مدیر به‌تنهایی تنظیمات سرور را تغییر نمی‌دهد.
+
+<div dir="ltr" align="left">
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+</div>
+
+گزینه <strong dir="ltr">1. English</strong> را انتخاب کنید. **روی سرور فعال از گزینه <span dir="ltr">1. Installation</span> بگذرید.** تأیید نصب مجدد، تنظیمات پروژه و پایگاه داده 3X-UI را حذف می‌کند.
+
+
+<details>
+<summary><strong>هر گزینه در منوی AUTO NGINX چه کاری انجام می‌دهد؟</strong></summary>
+
+- گزینه <strong dir="ltr">2. Change Domains</strong> برای تغییر دامنه‌های پنل و REALITY.
+- گزینه <strong dir="ltr">3. Backups</strong> برای [ذخیره تنظیمات یا انتقال کاربران](#backup--restore).
+- گزینه <strong dir="ltr">4. Telegram Web Proxy Manager</strong> برای بازکردن [مدیر پروکسی تلگرام](#telegram-web-proxy-manager).
+- گزینه <strong dir="ltr">5. Cascade</strong> برای [اتصال زنجیره‌ای دو سرور](#cascade).
+- گزینه <strong dir="ltr">6. My server details</strong> برای مشاهده نشانی سرویس‌ها و نام‌های کاربری.
+- گزینه <strong dir="ltr">7. VPS PREMIUM MANAGER</strong> برای [آماده‌سازی انتقال به VPM](#vps-premium-manager).
+
+</details>
+
+<a id="update-in-place"></a>
+<a id="بهروزرسانی-پروژه"></a>
+<a id="updating-the-project"></a>
+<a id="بهروزرسانی-بدون-نصب-مجدد"></a>
+
+<details>
+<summary><strong>به‌روزرسانی پنل 3X-UI یا هسته Xray</strong></summary>
+
+ابتدا [نسخه پشتیبان بگیرید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) و فایل را خارج از سرور ذخیره کنید. ممکن است اتصال برای مدت کوتاهی قطع شود.
+
+- **پنل 3X-UI.** در ترمینال سرور با حساب `root` دستور `x-ui` را اجرا و گزینه به‌روزرسانی پنل را انتخاب کنید.
+- **هسته Xray.** وارد پنل وب 3X-UI شوید و نسخه هسته را انتخاب کنید.
+
+هر بار یک بخش را به‌روز کنید. پس از هر تغییر وارد پنل شوید و با اتصال قبلی یک سایت را باز کنید.
+
+[به‌روزرسانی پنل و هسته](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#components) · [اگر به‌روزرسانی پروژه نیمه‌کاره ماند](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)
+
+</details>
+
+<a id="change-domains"></a>
+<a id="-تغییر-دامنهها"></a>
+
+<details>
+<summary><strong>تغییر دامنه بدون نصب مجدد</strong></summary>
+
+دامنه جدید را به سرور متصل کنید و برای صدور گواهی از بازبودن پورت TCP 80 مطمئن شوید. در <strong dir="ltr">2. Change Domains</strong> دامنه پنل، دامنه REALITY یا هر دو را انتخاب کنید.
+
+مدیر نسخه پشتیبان می‌گیرد و گواهی‌ها را تنظیم می‌کند. کاربران و آمار حفظ می‌شوند. تغییر دامنه پنل، نشانی اشتراک‌ها را تغییر می‌دهد. نشانی‌های جدید را در <strong dir="ltr">6. My server details</strong> بررسی و روی دستگاه‌ها به‌روز کنید.
+
+اگر `ROLLBACK_UNVERIFIED` را دیدید، آرشیو و فایل‌های بازیابی را نگه دارید. پیش از تلاش دوباره، وضعیت سرور را بررسی کنید.
+
+[مراحل تغییر دامنه](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/) · [بازیابی پس از خطا](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/#domain-error)
+
+</details>
+
+<a id="backup--restore"></a>
+<a id="backup-restore"></a>
+<a id="-پشتیبانگیری-و-بازیابی"></a>
+<a id="نسخههای-پشتیبان"></a>
+<a id="-backup--restore"></a>
+
+<p dir="ltr" align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-stone-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-stone.png" width="100%" alt="Backup and restore guide">
+</picture></a>
+</p>
+
+گزینه <strong dir="ltr">3. Backups → 1. Create backup</strong> را انتخاب کنید. پس از نمایش **Archive created and verified**، [آرشیو را روی رایانه کپی کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#download-backup). نسخه‌ها روی سرور در `/var/backups/x-ui/` قرار دارند. چون حاوی رمزها و کلیدها هستند، آن‌ها را در جای امن نگه دارید.
+
+<a id="restore-on-new-vps"></a>
+<a id="بازیابی-روی-vps-جدید"></a>
+<a id="recovery-on-a-new-vps"></a>
+
+<details>
+<summary><strong>انتقال کامل AUTO NGINX به یک سرور دیگر</strong></summary>
+
+1. سرور تازه‌ای با همان سیستم‌عامل، نسخه و معماری آماده کنید. **نیازی به نصب قبلی AUTO NGINX نیست.**
+2. آرشیو Backup v3 را روی سرور جدید بارگذاری کنید، [مدیر را باز کنید](#download-manager) و <strong dir="ltr">3. Backups → 3. Restore backup</strong> را انتخاب کنید.
+3. پیش از تأیید، سیستم‌عامل، معماری و فهرست اجزا را بررسی کنید. بازیابی، داده‌های پروژه روی سرور مقصد را جایگزین می‌کند. اگر مدیر منتظر پایان به‌روزرسانی سیستم است، سرور را راه‌اندازی مجدد نکنید.
+4. دامنه‌ها را به IP جدید متصل کنید. ورود به پنل و اتصال از دستگاهتان را امتحان کنید.
+
+اگر Telegram Web Proxy Manager روی سرور مقصد نصب باشد، بازیابی کامل امکان‌پذیر نیست. از تنظیمات پروکسی تلگرام جداگانه نسخه پشتیبان بگیرید.
+
+[بازیابی کامل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) · [بازیابی روی همان سرور](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#same-host-restore)
+
+</details>
+
+<a id="update-from-2x"></a>
+<a id="restore-clients"></a>
+<a id="مهاجرت-از-نسخهٔ-2x"></a>
+<a id="بازیابی-کلاینتها-و-اشتراکها"></a>
+
+<details>
+<summary><strong>انتقال کاربران به نصب جدید AUTO NGINX</strong></summary>
+
+1. آرشیو Backup v3 را روی رایانه ذخیره کنید. برای کارکردن لینک‌های قبلی، دامنه پنل و نوع اشتراک‌ها را حفظ کنید.
+2. هنگام [نصب جدید](#installation) به پرسش ساخت اولین کاربر، `N` پاسخ دهید. آرشیو را روی سرور بارگذاری کنید.
+3. گزینه <strong dir="ltr">3. Backups → 4. Restore clients and subscriptions</strong> را انتخاب کنید. گزارش، ورودی‌های در دسترس هر کاربر و عملکرد لینک‌های قبلی را بررسی کنید.
+
+همه ورودی‌های محلی فعال و سازگار در نصب جدید به کاربران اختصاص می‌یابند. دسترسی هر کاربر را در پنل بازبینی کنید. مسیریابی و زنجیره سرورها را دوباره تنظیم کنید.
+
+[آمادگی برای نصب مجدد](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall) · [مراحل انتقال کاربران](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients)
+
+</details>
+
+[انتقال کاربران به VPM ←](#vps-premium-manager)
+
+<a id="cascade"></a>
+<a id="-اتصال-زنجیرهای-دو-سرور"></a>
+<a id="پیشنیازها"></a>
+<a id="1-ساخت-کلید-روی-سرور-خروجی"></a>
+<a id="2-اتصال-سرور-ورودی"></a>
+<a id="3-بررسی-وضعیت"></a>
+<a id="4-قطع-اتصال-زنجیرهای"></a>
+<a id="محدودیتها"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-routes.png" width="32" alt=""> اتصال زنجیره‌ای دو سرور
+
+<p dir="ltr" align="center">
+<picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-paths-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-paths.png" width="100%" alt="Traffic to Russian sites goes directly from the entry VPS. Other eligible traffic goes through the exit VPS.">
+</picture>
+</p>
+
+دستگاه شما به سرور ورودی وصل می‌شود. به‌طور پیش‌فرض، این سرور درخواست‌های سایت‌های روسی را مستقیم می‌فرستد و بقیه ترافیک مشمول قوانین زنجیره را از سرور خروجی عبور می‌دهد.
+
+روی **سرور ورودی**، WARP را خاموش کنید. روی سرور خروجی می‌تواند روشن بماند.
+
+<details>
+<summary><strong>اتصال دو سرور و بررسی مسیر</strong></summary>
+
+
+دسترسی به هر دو پنل 3X-UI را بررسی کنید و از هر سرور نسخه پشتیبان بگیرید. در هر دو سرور [مدیر را باز کنید](#installation-vs-update) و <strong dir="ltr">5. Cascade</strong> را انتخاب کنید.
+
+1. در سرور خروجی <strong dir="ltr">1. Create key (exit server)</strong> را انتخاب کنید. لینک `vless://` را کپی کنید و محرمانه نگه دارید، چون امکان اتصال می‌دهد.
+2. در سرور ورودی <strong dir="ltr">2. Connect exit server (entry server)</strong> را انتخاب و لینک را وارد کنید. اتصال ممکن است لحظه‌ای قطع شود.
+3. روی هر دو سرور <strong dir="ltr">3. Status</strong> را باز کنید. به سرور ورودی وصل شوید و IP عمومی خود را در سایتی بررسی کنید که باید از سرور خروجی عبور کند.
+
+**پیش از قطع اتصال**، اگر از متعادل‌کننده بار استفاده می‌کنید، [زنجیره را از تنظیمات آن حذف کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/). روی سرور ورودی <strong dir="ltr">4. Disable</strong> را انتخاب کنید. فقط زمانی زنجیره را روی سرور خروجی غیرفعال کنید که سرور دیگری از آن استفاده نکند.
+
+ترافیک AmneziaWG از زنجیره عبور نمی‌کند. قوانین سفارشی می‌توانند مسیر را تغییر دهند. جابه‌جایی خودکار در زمان خرابی به خروجی پشتیبان و متعادل‌کننده بار نیاز دارد.
+
+[تنظیم زنجیره](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) · [مسیریابی](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) · [انتخاب خروجی دیگر](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/)
+
+</details>
+
+<a id="services"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-network.png" width="32" alt=""> اتصال‌ها و سرویس‌ها
+
+<a id="-connection-profiles"></a>
+<a id="4--اتصالهای-اضافی"></a>
+<a id="41-websocket-و-trojan-grpc"></a>
+<a id="44--vless--xhttp-برای-cdn"></a>
+<a id="-پروفایلهای-اتصال"></a>
+<a id="اشتراکها"></a>
+<a id="connection-profiles"></a>
+<a id="4--vless-xtls-vision"></a>
+<a id="42--vless-xtls-vision"></a>
+<a id="42-vless-xtls-vision"></a>
+<a id="5--amnezia-wg"></a>
+<a id="43--amnezia-wg"></a>
+<a id="43-amnezia-wg"></a>
+<a id="xhttp-cdn"></a>
+<a id="warp-ru"></a>
+<a id="7--automatic-client-and-subscription"></a>
+<a id="subscriptions"></a>
+
+<details>
+<summary><strong>انتخاب پروفایل‌های بیشتر</strong></summary>
+
+اشتراک پایه شامل **VLESS REALITY، VLESS XHTTP و Hysteria2** است. برای شروع همین سه مورد کافی است. پس از تغییر پروفایل‌ها در پنل، اشتراک را در برنامه به‌روز کنید.
+
+| پروفایل اختیاری | پیش‌نیاز |
+| --- | --- |
+| VLESS WebSocket و Trojan gRPC | هنگام نصب با هم فعال می‌شوند |
+| VLESS XTLS Vision | دامنه سومی که به سرور متصل باشد |
+| AmneziaWG 3.1 | کاربر جداگانه در پنل و پورت باز UDP 8443 |
+| XHTTP برای CDN | سرویس را نزد ارائه‌دهنده CDN تنظیم کنید. پروفایل ابتدا غیرفعال است. آن را فعال و به کاربر متصل کنید. |
+
+ورودی‌های پیش‌فرضی را که لازم ندارید **در پنل غیرفعال کنید**. ورودی‌ها و رکوردهای Host مربوط به آن‌ها را نگه دارید. مدیر هنگام تغییر دامنه به آن‌ها نیاز دارد.
+
+[پروفایل‌ها و WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/) · [تنظیمات قابل تغییر در پنل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes)
+
+</details>
+
+<a id="cover-sites"></a>
+<a id="-وبسایتهای-پوششی-و-http3"></a>
 <a id="1--3x-ui-panel-domain"></a>
-
-### 1. 🌐 دامنهٔ پنل 3X-UI
-
-دامنه‌ای را وارد کنید که پنل مدیریت، اشتراک‌ها و سرویس‌های وب اضافی از طریق آن در دسترس خواهند بود.
-
-برای ورود از نشانی کامل HTTPS همراه با مسیر نمایش‌داده‌شده در **6. My server details** استفاده کنید. نشانی اصلی دامنه سایت پوششی را باز می‌کند.
-
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
-### 2. 🛰️ دامنهٔ VLESS REALITY
+<details>
+<summary><strong>سایت‌های پوششی روی دامنه‌های پنل و REALITY</strong></summary>
 
-دامنهٔ دوم را برای REALITY وارد کنید. رکوردهای DNS هر دو دامنه باید به نشانی IP سرور VPS شما اشاره کنند.
+با بازکردن هر دامنه یک سایت چندصفحه‌ای مجزا با تصویر و منو می‌بینید. برنامه نصب از میان ۲٬۵۹۲ ترکیب متن و طراحی انتخاب می‌کند.
 
-**هشدار:** اجرای اسکریپت با پارامترهای نصب، بدون انتخاب زبان و ورود به منوی اصلی مستقیماً Installation را شروع می‌کند. فقط روی VPS تازه یا برای نصب مجدد آگاهانه پس از ذخیرهٔ Backup خارج از VPS از آن استفاده کنید. می‌توانید هر دو دامنه را در فرمان وارد کنید:
+دامنه REALITY در HTTPS و HTTP/3 همان سایت را نمایش می‌دهد. برای ورود به پنل، نشانی کامل را از <strong dir="ltr">6. My server details</strong> بردارید.
 
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
-```
-
-به‌جای `panel.example.com` و `reality.example.com` دامنه‌های خودتان را بگذارید. قابلیت‌های اختیاری همچنان هنگام نصب پرسیده می‌شوند.
-
-<a id="3--enhanced-vps-security"></a>
-
-### 3. 🔐 امنیت پیشرفتهٔ VPS
-
-نصب‌کننده Fail2ban را برای حفاظت SSH، DNS رمزگذاری‌شدهٔ سیستم (DoT) و به‌روزرسانی‌های امنیتی خودکار تنظیم می‌کند. اگر شرایط مناسب باشد، مستقل از انتخاب حفاظت اضافی، فایل swap با اندازهٔ ۱ GiB نیز می‌سازد.
-
-- **به‌روزرسانی‌های امنیتی خودکار.** فهرست بسته‌ها ساعت 02:30 به‌روز و به‌روزرسانی‌های امنیتی ساعت 02:50 نصب می‌شوند.
-- **راه‌اندازی مجدد خودکار — 04:38.** اگر پس از به‌روزرسانی نیاز به راه‌اندازی مجدد باشد، در ساعت تعیین‌شده انجام می‌شود، **حتی اگر کاربران اتصال فعال داشته باشند**. در نتیجه ممکن است ارتباط‌ها قطع شوند.
-
-این ساعت‌ها براساس منطقهٔ زمانی محلی VPS هستند.
-
-**مهم:** این گزینه ورود SSH با رمز عبور را غیرفعال نمی‌کند و جای مدیریت درست سرور را نمی‌گیرد. ابتدا ورود با کلید SSH را تنظیم و سپس احراز هویت با رمز عبور را خودتان غیرفعال کنید.
-
-[تنظیمات امنیت VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
-
-### 4. 🧩 اتصال‌های اضافی
-
-اتصال‌های REALITY و XHTTP و Hysteria2 به‌طور خودکار نصب می‌شوند. می‌توانید WebSocket و Trojan gRPC و XTLS Vision و AmneziaWG و XHTTP برای CDN را نیز جداگانه انتخاب کنید.
-
-پاسخ `N` هیچ اتصال اضافی نمی‌سازد و پرسش‌های 4.1 تا 4.4 نمایش داده نمی‌شوند. با `y` هر کدام جداگانه پرسیده می‌شود.
-
-#### 4.1. WebSocket و Trojan gRPC
-
-با `y` هر دو اتصال به‌شکل فعال ساخته می‌شوند؛ با `N` هیچ‌کدام ساخته نمی‌شوند.
-
-<a id="4--vless-xtls-vision"></a>
-
-#### 4.2. 🔗 VLESS XTLS Vision
-
-**XTLS Vision به دامنهٔ سوم و مجزا نیاز دارد** که با دامنه‌های پنل و REALITY متفاوت باشد. رکورد DNS آن باید به IP سرور اشاره کند. گواهی HTTPS و مسیریابی nginx خودکار تنظیم می‌شوند.
-
-اگر Vision را در پنل غیرفعال کنید، سایت آن تا فعال‌سازی دوباره در دسترس نخواهد بود. در نصب‌های جدید سایت REALITY پس از غیرفعال کردن REALITY همچنان در دسترس است.
-
-<a id="5--amnezia-wg"></a>
-
-#### 4.3. 🔑 Amnezia WG
-
-نصب‌کننده AmneziaWG 3.1 را روی **UDP/8443** تنظیم می‌کند و قانون لازم UFW را خودکار اضافه می‌کند.
-
-پس از نصب، کلاینت را در پنل 3X-UI بسازید و پیکربندی یا لینک `vpn://` را برای برنامهٔ سازگار Amnezia دریافت کنید.
-
-نصب‌کننده اتصال سمت سرور را می‌سازد، اما کلاینت‌های AmneziaWG را خودکار ایجاد نمی‌کند.
-
-<a id="xhttp-cdn"></a>
-
-#### 4.4. 🌐 VLESS + XHTTP برای CDN
-
-> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
-
-رمزنگاری اضافی VLESS ML-KEM-768 native بین کلاینت و Xray به‌طور پیش‌فرض فعال است و از Vision پشتیبانی می‌کند. هستهٔ کلاینت باید از VLESS Encryption پشتیبانی کند؛ می‌توان آن را در پنل غیرفعال کرد.
-
-*اتصال اضافی · به‌صورت پیش‌فرض نصب نمی‌شود (`N`)*
-
-یک اتصال مستقل VLESS با انتقال XHTTP در حالت packet-up ساخته می‌شود که تنظیمات سرور آن برای استفاده از CDN آماده شده است. این اتصال در پنل 3X-UI به‌صورت غیرفعال ساخته می‌شود.
-
-از دامنهٔ HTTPS فعلی پنل استفاده می‌شود و نیازی به دامنه یا گواهی اضافی نیست. پس از فعال‌سازی، اتصال بدون CDN نیز به‌صورت مستقیم قابل استفاده است.
-
-برای استفاده از CDN، کاربر باید سرویس‌دهندهٔ خود را تنظیم کند و پارامترهای Host را در 3X-UI تغییر دهد. نصب‌کننده CDN را تنظیم نمی‌کند؛ فقط یک پروفایل آمادهٔ سرور برای استفاده و تنظیمات بعدی ارائه می‌دهد.
-
-<a id="warp-ru"></a>
-
-### 5. 🌐 سایت‌های روسی از طریق Cloudflare WARP
-
-*مسیریابی اختیاری · در منوی روسی به‌صورت پیش‌فرض فعال (`Y`) و در منوی انگلیسی غیرفعال (`N`)*
-
-اگر می‌خواهید از این VPS به‌عنوان سرور ورودی اتصال زنجیره‌ای استفاده کنید، `N` را انتخاب کنید. WARP روی سرور ورودی سازگار نیست، اما روی سرور خروجی مجاز است.
-
-با فعال‌سازی این قابلیت، نصب‌کننده یک دستگاه را در Cloudflare ثبت می‌کند و شرایط استفاده از سرویس را می‌پذیرد.
-
-نصب‌کننده یک اتصال خروجی با نام `warp-masque` و سه قانون مسیریابی به تنظیمات Xray اضافه می‌کند:
-
-- **WARP - RU:** دامنه‌های روسی در `geosite:category-ru`.
-- **WARP - RU2:** آدرس‌های IP در `geoip:ru`.
-- **WARP - RU3:** `ipify.org`، `ifconfig.me`، `checkip.amazonaws.com`، `ipapi.is`، `iplocate.io`، `ip.sb` و `2gis.com`.
-
-این قوانین به انتهای فهرست مسیریابی اضافه می‌شوند و قوانین قبلی اولویت خود را حفظ می‌کنند. این قابلیت یک پروفایل اتصال جداگانه برای کلاینت یا VPN سراسری سیستم نیست؛ مسیریابی درون Xray انجام می‌شود.
-
-[اتصال‌ها، nginx و WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
-
-<a id="7--adguard-home--dns-over-https"></a>
-<a id="6--adguard-home--dns-over-https"></a>
-
-### 6. 🛡️ AdGuard Home + DNS-over-HTTPS وDNS-over-TLS
-
-DNS شخصی برای مسدود کردن تبلیغ و ردیابی، مدیریت کلاینت‌ها و رمزگذاری درخواست‌های DNS. دستگاه‌ها می‌توانند از DoH یا DoT اختیاری (مثل «DNS خصوصی» Android) استفاده کنند.
-
-دامنهٔ اضافی لازم نیست.
-
-نشانی‌ها در گزارش پایان نصب و سپس گزینهٔ **6 - My server details** نمایش داده می‌شوند. رمز AdGuard Home دوباره نمایش داده نمی‌شود؛ آن را موقع نصب ذخیره کنید.
-
-AdGuard Home از DNS خود سیستم VPS مستقل است. نصب آن DNS سرور، Xray یا برنامه‌های کلاینت را خودکار به آن منتقل نمی‌کند. DNS دستگاه یا برنامهٔ موردنظر را تنظیم کنید و سپس گزارش درخواست‌های AdGuard Home را بررسی کنید.
-
-برای استفادهٔ شخصی، اگر فهرست کلاینت‌های مجاز تنظیم نشده باشد مسیر تصادفی DoH کافی است. نشانی را خصوصی نگه دارید؛ حدس زدن آن دشوار است اما احراز هویت محسوب نمی‌شود.
-
-استفاده از [ClientID](https://adguard-dns.io/kb/adguard-home/clients/#clientid) اختیاری است. برای تشخیص دستگاه‌ها، تعیین قواعد جداگانه و محدود کردن دسترسی، به‌ویژه در نصب‌های قدیمی با مسیر قابل‌پیش‌بینی `/dns-query`، مفید است. کلاینت‌های دائمی با شناسه‌های تصادفی طولانی ایجاد کنید و در صورت نیاز به محدود کردن دسترسی، آن‌ها را در **Settings → DNS settings → Access settings → Allowed clients** اضافه کنید. سایر ورودی‌های لازم را حفظ کنید.
-
-[AdGuard Home و DNS شخصی](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/)
-
-#### 6.1. DNS-over-TLS (DoT)
-
-این قابلیت بیشتر برای گزینهٔ «DNS خصوصی» Android است که فقط نام میزبان را می‌پذیرد. اگر نیاز ندارید `N` را انتخاب کنید.
-
-- سرور DoT در `panel.example.com` و پورت **853** پاسخ می‌دهد. قانون UFW خودکار اضافه می‌شود و از گواهی دامنهٔ پنل استفاده می‌کند.
-- **پورت 853 برای کل اینترنت باز است.** DoT شناسهٔ ClientID نمی‌فرستد، بنابراین هرکس نشانی را بداند می‌تواند وصل شود. هم‌زمانی اتصال‌ها برای هر IP تقریباً به 50 محدود می‌شود.
-- در گزارش AdGuard Home درخواست‌های DoT از `127.0.0.1` دیده می‌شوند، زیرا Nginx آن‌ها را به‌صورت محلی انتقال می‌دهد. دستگاه‌های جداگانه در گزارش DoT قابل تشخیص نیستند.
-- اگر فهرست کلاینت‌های مجاز تنظیم شده است، برای کارکرد DoT آدرس `127.0.0.1` را اضافه کنید؛ توضیح ClientID را ببینید.
-
-[تنظیم یا غیرفعال کردن DoT](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
-
-<a id="7--ساخت-خودکار-کلاینت-و-اشتراک"></a>
-
-<a id="8--ساخت-خودکار-کلاینت-و-اشتراک"></a>
-
-<a id="7--automatic-client-and-subscription"></a>
-<a id="8--automatic-client-and-subscription"></a>
-
-### 7. 👤 ساخت خودکار کلاینت و اشتراک
-
-برای ساخت کلاینت نخست Y و هنگام بازیابی کلاینت‌ها از Backup گزینهٔ N را انتخاب کنید. لینک اشتراک را به برنامهٔ سازگار اضافه کنید.
+محدودیت نرخ درخواست‌های Nginx فقط برای صفحات عمومی است و شامل اتصال‌های پروکسی، پنل و اشتراک‌ها نمی‌شود.
 
 </details>
-
-در پایان، **آدرس پنل، نام کاربری و رمز عبور، نشانی ابزار تشخیص و لینک اشتراک** (در صورت انتخاب ساخت کلاینت) نمایش داده می‌شوند. اگر AdGuard Home نصب شود، آدرس مدیریت، رمز عبور و نشانی DoH آن نیز نمایش داده می‌شوند. نتیجهٔ پیکربندی WARP نیز نمایش داده می‌شود.
-
-> [!IMPORTANT]
-> اگر `PARTIAL` یا هشداری دیدید، وضعیت **Core stack** را در گزارش نهایی بررسی کنید. پس از بازگردانی تغییرات یک قابلیت اختیاری، سرویس‌های اصلی ممکن است همچنان فعال باشند. پیش از نصب دوباره علت خطا را بررسی کنید.
-
-اگر پس از به‌روزرسانی سیستم‌عامل راه‌اندازی مجدد لازم باشد، نصب‌کننده اطلاع می‌دهد. **راه‌اندازی مجدد اولیه دستی است:** فرمان `sudo reboot` را اجرا کنید.
-
-<a id="installation-vs-update"></a>
-
-## 🔄 به‌روزرسانی یا مهاجرت به نسخهٔ تازه
-
-**اگر سرور درست کار می‌کند، می‌توانید آن را به همین صورت نگه دارید.** دانلود مدیر فقط فایل اسکریپت را جایگزین می‌کند. از نسخهٔ v3.4.0 به‌روزرسانی خود پروژه از منو حذف شده است. تغییر دامنه، پشتیبان‌گیری و بازیابی همچنان بدون اشتراک در دسترس‌اند.
-
-پیش از تغییرات، آرشیو Backup v3 را بیرون از VPS ذخیره کنید. برای پنل از به‌روزرسان داخلی 3x-ui استفاده و نسخهٔ هستهٔ Xray را در پنل انتخاب کنید. سازگاری برای نسخه‌های مشخص با SQLite و مسیرهای استاندارد بررسی می‌شود. سپس ورود به پنل و اتصال یک کلاینت را آزمایش کنید.
-
-برای حفظ کلاینت‌ها در نصب تازه، ابتدا آرشیو Backup v3 را دانلود کنید و از ساخت اولین کلاینت بگذرید. سپس **[3] Backups → [4] Restore clients and subscriptions** را انتخاب کنید. برای حفظ لینک‌های اشتراک، دامنهٔ قبلی پنل و همان انواع اشتراک را نگه دارید. [راهنمای مهاجرت](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
-
-<a id="بهروزرسانی-پروژه"></a>
-<a id="update-in-place"></a>
-<a id="updating-the-project"></a>
-
-### به‌روزرسانی بدون نصب مجدد
-
-**فقط برای ارتقا به [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0).** این آخرین نسخه‌ای است که گزینهٔ ۷ (Update) را دارد. برای نصب‌های سازگار از v3.0.0 به بعد، دستور و مراحل یادداشت انتشار همان نسخه را دنبال کنید. مدیر سازگاری را بررسی می‌کند و پیش از تغییرات نسخهٔ پشتیبان می‌گیرد. ارتقا به v3.4.0 از این طریق امکان‌پذیر نیست. [شرایط سازگاری با v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
-
-> [!CAUTION]
-> ابتدا یک نسخهٔ پشتیبان بیرون از VPS نگه دارید. تغییرات دستی در فایل‌های مدیریت‌شده ممکن است بازنویسی شوند. اگر `ROLLBACK UNVERIFIED` را دیدید، آرشیو و فایل‌های بازیابی را نگه دارید و دوباره نصب نکنید. اگر **[R] Recover interrupted Update** نمایش داده شد، پیش از تأیید هشدار را بخوانید. بازیابی ممکن است سرویس‌ها را متوقف کند و داده‌ها را به وضعیت پیشین برگرداند. [بازیابی در v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error).
-
-<a id="update-from-2x"></a>
-
-### مهاجرت از نسخهٔ 2.x
-
-برای مهاجرت به آرشیو سازگار Backup v3 از نصب خودتان نیاز دارید که از نسخهٔ v2.4.0 در دسترس است.
-
-1. Backup v3 بسازید و آن را خارج از VPS دانلود کنید. خروجی‌های سفارشی، قوانین مسیریابی و دیگر تنظیمات را جداگانه ذخیره کنید.
-2. نسخهٔ جدید را روی VPS فعلی یا جدید نصب کنید. برای حفظ نشانی اشتراک‌ها از دامنهٔ قبلی پنل استفاده کنید و ساخت خودکار کلاینت را رد کنید.
-3. **3 — Backups → 4 — Restore clients and subscriptions** را انتخاب کرده و آرشیو را مشخص کنید.
-4. تنظیمات سفارشی را دوباره اعمال کنید، اشتراک‌ها را تازه کنید و اتصال‌ها را آزمایش کنید.
-
-Restore کامل برای بازگشت به پیکربندی آرشیو است، نه ارتقای پروژه.
-
-**[نصب تازه و بازیابی کلاینت‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)**
-
-[بازیابی کامل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore)
-
-nginx، هستهٔ Linux و دیگر بسته‌های سیستم را جداگانه با ابزارهای سیستم‌عامل به‌روز کنید.
-
-<a id="cover-sites"></a>
-
-## 🌐 وب‌سایت‌های پوششی و HTTP/3
-
-**وب‌سایت‌های کامل به‌جای صفحات سادهٔ موقت.** نصب تازه به‌صورت خودکار برای پنل و REALITY سایت‌های چندصفحه‌ای متفاوت ایجاد می‌کند. دست‌کم ۲۵۹۲ ترکیب آماده از طراحی و متن، همراه با ناوبری فعال، تصاویر و طراحی سازگار با موبایل وجود دارد. برای XTLS Vision اختیاری نیز سایت جداگانه‌ای انتخاب می‌شود.
-
-**هر نصب ظاهر خاص خود را دارد.** نام‌ها، رنگ‌بندی، تصاویر، آیکون‌ها و متن‌ها به‌صورت خودکار شخصی‌سازی می‌شوند. صفحه‌های اضافی مطالب و تاریخ انتشار متفاوت دارند. طرح انتخاب‌شده هنگام Backup/Restore و تغییر دامنه‌ها حفظ می‌شود.
-
-**Hysteria2 با پوشش HTTP/3.** درخواست‌های معمول HTTPS روی TCP و درخواست‌های HTTP/3 بدون احراز هویت روی UDP در دامنه REALITY، همان وب‌سایت کامل را دریافت می‌کنند. پنل و اشتراک‌ها از پوشش عمومی HTTP/3 جدا باقی می‌مانند.
-
-**محافظت در برابر درخواست‌های بیش از حد HTTP.** در نصب‌های جدید از v2.9.0 به بعد، Nginx درخواست‌های سایت‌های پوششی عمومی را به 20 درخواست در ثانیه برای هر IP در هر سایت و در مجموع 200 درخواست در ثانیه برای هر سایت محدود می‌کند؛ افزایش‌های کوتاه‌مدت مجازند. درخواست‌های بیش از حد پاسخ HTTP 429 با صفحهٔ خطای هماهنگ با سایت دریافت می‌کنند. محدودیت‌ها بر اتصال‌های پراکسی، پنل، اشتراک‌ها، AdGuard Home و Telegram WEB Proxy اعمال نمی‌شوند و جایگزین حفاظت DDoS نیستند.
-
-<a id="-connection-profiles"></a>
-
-<a id="connection-profiles"></a>
-
-## 🚀 پروفایل‌های اتصال
-
-| اتصال | زمان ایجاد |
-| --- | :---: |
-| VLESS + REALITY | ✅ همیشه، فعال |
-| VLESS + XHTTP | ✅ همیشه، فعال |
-| Hysteria2 | ✅ همیشه، فعال |
-| VLESS + WebSocket (TLS) | 🔧 اختیاری، در صورت انتخاب فعال |
-| Trojan + gRPC | 🔧 اختیاری، در صورت انتخاب فعال |
-| VLESS + XTLS Vision | 🔧 اختیاری، نیازمند دامنهٔ سوم |
-| Amnezia WG | 🔧 اختیاری |
-| VLESS + XHTTP برای CDN | 🔧 اختیاری، در ابتدا غیرفعال |
-
-REALITY و XHTTP و Hysteria2 پس از نصب فعال‌اند. اتصال‌های دیگر فقط با پاسخ `y` به پرسش اتصال‌های اضافی (مرحلهٔ 4) ساخته می‌شوند. انتخاب‌نشده‌ها اصلاً ساخته نمی‌شوند.
-
-XHTTP برای CDN غیرفعال ساخته می‌شود و تا زمان فعال‌سازی و اتصال کلاینت در اشتراک‌ها ظاهر نمی‌شود. روی سرورهای نصب‌شده پیش از 2.7.0، WebSocket و Trojan gRPC قبلی مانند گذشته ساخته‌شده ولی غیرفعال می‌مانند.
-
-کلاینت را در زمان نصب یا بعداً در پنل بسازید. کلاینت AmneziaWG جداگانه ساخته می‌شود. سازگاری به برنامهٔ کلاینت و نسخهٔ آن بستگی دارد و XHTTP با CDN به محدودیت‌های ارائه‌دهنده نیز وابسته است.
-
-[اتصال‌ها، nginx و WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
-
-<a id="subscriptions"></a>
-
-### اشتراک‌ها
-
-اشتراک‌های استاندارد، JSON و **Mihomo / Clash** از طریق nginx و HTTPS ارائه می‌شوند. `provider=1` به‌جای پیکربندی کامل Clash، اشتراک اصلی را برای proxy providerها برمی‌گرداند.
 
 <a id="nodes"></a>
-
-## 🌐 مدیریت چند VPS با گره‌های 3x-ui
-
-گره، پنل 3x-ui دیگری است که از پنل اصلی مدیریت می‌شود. می‌توانید کلاینت‌ها و ورودی‌های چند سرور را مدیریت و پروفایل‌های اتصال آن‌ها را در یک اشتراک ترکیب کنید. برای مثال، سرور ورودی زنجیره را به پنل خروجی فعلی اضافه کنید و برای بعضی کلاینت‌ها فقط اتصال‌های ورودی یا XHTTP هر دو VPS را نگه دارید، بدون تغییر نشانی اشتراک‌هایشان.
-
-**پیش از حذف اتصال‌های قدیمی:** فاصلهٔ زمانی به‌روزرسانی اشتراک را در پنل اصلی و فعال بودن تازه‌سازی خودکار در برنامهٔ کلاینت بررسی کنید. ابتدا اتصال‌های تازه را اضافه کنید، مطمئن شوید دریافت شده‌اند و کار می‌کنند، سپس اتصال‌های قبلی را از کلاینت جدا کنید. مدیریت گره و مسیریابی زنجیره‌ای دو قابلیت جداگانه‌اند. پیش از به‌روزرسانی هر پنل، روی VPS مربوط به آن نسخهٔ پشتیبان بگیرید و دانلود کنید.
-
-[راهنمای گام‌به‌گام](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) · [مستندات چندگرهی 3x-ui (انگلیسی)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
-
-<a id="change-domains"></a>
-
-## 🌐 تغییر دامنه‌ها
-
-در منوی اصلی گزینهٔ **2 — Change Domains** را انتخاب کنید. می‌توانید دامنهٔ پنل، REALITY یا هر دو را بدون نصب مجدد تغییر دهید. رکوردهای DNS جدید باید به VPS اشاره کنند و برای صدور گواهی، پورت TCP/80 در دسترس باشد. دامنه‌ها باید با یکدیگر و دامنهٔ Vision متفاوت باشند.
-
-پیش از هر تغییر، یک Backup v3 کامل به‌صورت خودکار ساخته می‌شود. کلاینت‌ها، کلیدها، تنظیمات و آمار ترافیک حفظ می‌شوند. دامنهٔ Vision تغییر نمی‌کند. پس از تغییر ممکن است لازم باشد نشانی اشتراک‌ها و تنظیمات کلاینت را به‌روزرسانی کنید.
-
-فقط نصب‌های شناخته‌شدهٔ پروژه، از جمله نصب‌های سازگار v2.1.7، پشتیبانی می‌شوند. در صورت بروز خطا، **نسخه‌های پشتیبان و اطلاعات بازیابی را حذف نکنید**. اگر `ROLLBACK_UNVERIFIED` نمایش داده شد، متوقف شوید و اطلاعات تشخیص خطا را نگه دارید. [جزئیات، محدودیت‌ها و بازیابی](docs/MANAGER.md#change-domains).
-
-[تغییر دامنه‌ها گام‌به‌گام](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/)
-
-<a id="backup--restore"></a>
-
-<a id="backup-restore"></a>
-
-## 💾 پشتیبان‌گیری و بازیابی
-
-در منوی اصلی **3 — Backups** را باز کنید تا نسخهٔ پشتیبان بسازید، فهرست آرشیوها را ببینید یا Restore را اجرا کنید. می‌توانید پس از نصب مجدد سیستم‌عامل یا برای انتقال به VPS دیگر از نسخهٔ پشتیبان استفاده کنید. برای بازیابی، سیستم‌عامل، نسخهٔ آن و معماری پردازنده باید با اطلاعات نسخهٔ پشتیبان یکسان باشند.
-
-Backup v3 کامل مجموعهٔ مدیریت‌شدهٔ آرشیو را بازمی‌گرداند؛ **Restore clients and subscriptions** فقط داده‌های کاربران را به نصب تازه منتقل می‌کند. مدیر فعلی Backup v3 را پشتیبانی می‌کند (از نسخهٔ v2.4.0 پروژه ساخته می‌شود)؛ قالب‌های قدیمی‌تر آرشیو پشتیبانی نمی‌شوند. نسخهٔ قالب پشتیبان با نسخهٔ پروژه متفاوت است. داده‌های TWPM جداگانه مدیریت می‌شوند و Restore کامل روی VPS مقصدی که TWPM روی آن نصب است مسدود می‌شود.
-
-هنگام Restore از منو روی VPS تازه، نصب‌کننده منتظر تکمیل به‌روزرسانی خودکار سیستم (حداکثر 60 دقیقه) می‌ماند؛ در این مدت سرور را راه‌اندازی دوباره نکنید.
-
-آرشیوهای Backup v3 در `/var/backups/x-ui/` ذخیره می‌شوند. یک نسخه خارج از VPS نگه دارید؛ آرشیو شامل رمزهای عبور، کلیدهای خصوصی و داده‌های کلاینت‌ها است.
-
-| هدف | راهنما |
-| --- | --- |
-| ایجاد و دانلود نسخهٔ پشتیبان | [ایجاد پشتیبان](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) |
-| بازگشت به وضعیت قبلی یا انتقال کل مجموعه | [بازیابی کامل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) |
-| حفظ کلاینت‌ها و مسیرهای اشتراک در نصب تازه | [انتقال کلاینت‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) |
-
-<a id="recovery-on-a-new-vps"></a>
-
-<a id="restore-on-new-vps"></a>
-
-### بازیابی روی VPS جدید
-
-از VPS تازه با خانواده و نسخهٔ سیستم‌عامل و معماری یکسان با آرشیو استفاده کنید. Backup v3 را به پوشه‌ای خصوصی روی VPS مانند `/var/backups/x-ui/` منتقل کنید. اگر IP تغییر کرد، دامنه‌ها را به IP جدید هدایت کنید.
-
-1. با SSH در حساب root وارد شوید و مدیر پایدار را طبق دستور [شروع سریع](#installation) دریافت و اجرا کنید.
-2. **3 — Backups → 3 — Restore backup** را انتخاب کنید، نه Installation. آرشیو را انتخاب و تأیید کنید.
-3. به پرسش‌های Security و UFW پاسخ دهید. پنل، اشتراک‌ها، اتصال‌های پراکسی و سرویس‌های اضافی را بررسی کنید.
-
-پروژه را از قبل نصب نکنید. Restore کامل پیکربندی آرشیو را برمی‌گرداند. دسترسی SSH، تنظیمات سیستم‌عامل و سرویس‌های دیگر بر عهدهٔ شما هستند. اگر TWPM روی VPS مقصد نصب باشد، Restore کامل مسدود می‌شود؛ داده‌های آن را جداگانه ذخیره و مدیریت کنید.
+<a id="-مدیریت-چند-vps-با-گرههای-3x-ui"></a>
 
 <details>
-<summary><strong>دستورهای کاربران پیشرفته و استخراج اضطراری</strong></summary>
+<summary><strong>مدیریت چند سرور از یک پنل</strong></summary>
 
-دستورات خط فرمان زیر نیز با دسترسی root در دسترس‌اند:
+[سرورهای دیگر را به‌عنوان گره‌های 3X-UI اضافه کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) تا کاربران را از یک پنل مدیریت و اتصال‌های چند سرور را در یک اشتراک جمع کنید. نیازی به زنجیره‌کردن سرورها نیست.
 
-```bash
-x-ui-backup backup
-x-ui-backup list
-```
-
-**پیش از بازیابی:** دستور Restore داده‌های مدیریت‌شده را جایگزین می‌کند. برخلاف منو UFW را فعال نمی‌کند و تنظیمات Security اضافی را انجام نمی‌دهد. `ARCHIVE.tar.gz` را با نام پشتیبان مطمئن خود جایگزین کنید.
-
-```bash
-x-ui-backup restore /var/backups/x-ui/ARCHIVE_NAME.tar.gz
-```
-
-اگر Restore ممکن نیست، فایل‌ها را برای بازیابی دستی بدون نصب بسته‌ها یا اجرای سرویس‌ها استخراج کنید. Bash، Python 3 و دسترسی به آرشیو و مقصد لازم است؛ root لازم نیست:
-
-```bash
-x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
-```
-
-پوشهٔ مقصد باید تازه باشد؛ مسیرهای اصلی در `files/` حفظ و پیوندها رد می‌شوند. داده‌ها حاوی اسرارند؛ پیش از کپی روی سرور فعال آن‌ها را بررسی کنید.
+پیش از غیرفعال‌کردن اتصال‌های قدیمی، اتصال‌های جدید را در برنامه امتحان کنید.
 
 </details>
 
-<a id="restore-clients"></a>
-
-### بازیابی کلاینت‌ها و اشتراک‌ها
-
-پس از نصب روی VPS جدید یا نصب مجدد، **3 — Backups → 4 — Restore clients and subscriptions** را باز کنید. یک آرشیو عادی Backup v3 را با شماره انتخاب کنید یا مسیر مطلق آن را وارد کنید. اطلاعات ورود پنل جدید و در صورت فعال بودن کد 2FA را وارد کنید. داده‌های کاربران بدون جایگزینی کل مجموعه وارد نصب فعال می‌شوند.
-
-شناسه‌ها، اعتبارنامه‌ها، وضعیت، محدودیت‌ها، تاریخ انقضا، شمارنده‌های پشتیبانی‌شده و مسیرهای مشترک RAW و JSON از پشتیبان بازیابی می‌شوند. همهٔ اتصال‌های محلی فعال و سازگار به کلاینت‌ها اختصاص می‌یابند. دامنه، گواهی‌ها، تنظیمات اتصال و سایر زیرساخت از نصب فعلی می‌آیند. پنل آدرس AmneziaWG را از زیرشبکهٔ فعلی اختصاص می‌دهد. ورودی‌های سفارشی، تخصیص‌های اختصاصی کلاینت‌ها، خروجی‌ها، قوانین مسیریابی، متوازن‌کننده‌ها و دیگر تنظیمات سرور وارد نمی‌شوند؛ موارد موردنیاز را دوباره بسازید.
-
-پس از وارد کردن موفق داده‌ها، اگر دامنهٔ پنل و نوع‌های اشتراک لازم حفظ شوند، نشانی‌های اشتراک پیشین معتبر می‌مانند. اگر IP تغییر کرد، دامنه را با DNS به VPS جدید هدایت کنید. نشانی‌هایی که نصب جدید با مسیرهای متفاوت صادر کرده ممکن است از کار بیفتند. اشتراک‌ها را تازه کنید تا تنظیمات جدید اتصال بارگیری شوند؛ نشانی اتصال‌های جداگانه ممکن است تغییر کند.
-
-اگر ایمیل یا شناسهٔ اشتراک یکسان باشد، رکورد موجود حفظ می‌شود و کلاینت پشتیبان نادیده گرفته می‌شود. رکوردهای دارای شناسهٔ خالی یا مشترک در پشتیبان نیز نادیده گرفته می‌شوند. `PARTIAL` یعنی مسیرها اعمال شده‌اند و بعضی کلاینت‌ها نادیده گرفته شده‌اند، بعضی رکوردها ناقص‌اند یا بررسی موفقیت عملکرد را تأیید نکرده است. کلاینت‌ها، محدودیت‌ها، زمان انقضا و اتصال‌ها را در 3x-ui بررسی کنید.
-
-[انتقال کلاینت‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) · [مهاجرت از نسخهٔ 2.x](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)
-
-<a id="cascade"></a>
-
-## 🔗 اتصال زنجیره‌ای دو سرور
-
-<p align="center">
-<img src="docs-site/assets/readme/cascade-routing-en.png" width="900" alt="مسیریابی پیش‌فرض: مسیر نارنجی پیوسته از سرور خروجی، مسیر آبی نقطه‌چین مستقیم به منابع روسیه.">
-<br><sub>مسیریابی پیش‌فرض: مسیر نارنجی پیوسته از سرور خروجی، مسیر آبی نقطه‌چین مستقیم به منابع روسیه.</sub>
-</p>
-
-اتصال زنجیره‌ای دو VPS دارای پروژهٔ 3X-UI AUTO NGINX را به هم متصل می‌کند: دستگاه‌ها به سرور ورودی وصل می‌شوند و از طریق سرور خروجی به اینترنت دسترسی پیدا می‌کنند. اگر در اتصال به VPS مشکل دارید یا می‌خواهید از طریق سروری در کشور دیگری به اینترنت وصل شوید، این قابلیت ممکن است مفید باشد.
-
-سایت‌ها و آدرس‌های IP روسی مستقیماً از سرور ورودی باز می‌شوند. پس از راه‌اندازی می‌توانید این رفتار را در قوانین مسیریابی VPS ورودی غیرفعال کنید. سایر ترافیک‌هایی که قوانین قبلی شاملشان نمی‌شوند، از سرور خروجی عبور می‌کنند.
-
-برای راه‌اندازی، گزینهٔ **5 — Cascade** را در منوی اصلی باز کنید. نیازی به ویرایش دستی فایل‌های تنظیمات نیست.
-
-- **WARP:** روی سرور ورودی سازگار نیست. پیش از اتصال، خروجی و قوانین آن را از پنل 3X-UI حذف کنید. روی سرور خروجی مجاز است.
-- **AmneziaWG:** اتصال‌های آن از سرور خروجی عبور نمی‌کنند.
-- **قوانین مسیریابی:** قوانین قبلی ممکن است بخشی از ترافیک را از مسیر دیگری بفرستند؛ مدیر پیش از اتصال هشدار می‌دهد.
-- **قطع دسترسی به خروجی:** ترافیک هدایت‌شده به خروجی تا بازگشت اتصال کار نخواهد کرد، مگر اینکه متوازن‌کننده‌ای با خروجی پشتیبان تنظیم کرده باشید.
-- **QUIC از طریق Vision:** ترافیک UDP/443 از این اتصال عبور نمی‌کند.
-- **تغییر دامنه:** پس از تغییر دامنه‌های سرور خروجی، باید آن را دوباره از سرور ورودی متصل کنید.
-
-| هدف | راهنما |
-| --- | --- |
-| اتصال دو VPS | [اتصال زنجیره‌ای](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| افزودن سرور خروجی با REALITY یا XHTTP | [افزودن سرور خروجی با REALITY یا XHTTP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/) |
-| انتخاب مسیر برای سایت‌ها، کلاینت‌ها و ورودی‌ها | [انتخاب مسیر برای سایت‌ها، کلاینت‌ها و ورودی‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) |
-| انتقال به خروجی پشتیبان هنگام خرابی | [انتقال به خروجی پشتیبان هنگام خرابی](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) |
+<a id="personal-dns"></a>
+<a id="6-️-adguard-home--dns-over-https-وdns-over-tls"></a>
+<a id="dns-شخصی"></a>
+<a id="7--adguard-home--dns-over-https"></a>
+<a id="6--adguard-home--dns-over-https"></a>
+<a id="61-dns-over-tls-dot"></a>
 
 <details>
-<summary><strong>راه‌اندازی، بررسی وضعیت و قطع اتصال زنجیره‌ای</strong></summary>
+<summary><strong>سرویس DNS شخصی با AdGuard Home</strong></summary>
 
-### پیش‌نیازها
+برای فیلتر تبلیغات، AdGuard Home را هنگام نصب فعال کنید. رمز پنل و نشانی شخصی DNS-over-HTTPS (DoH) را ذخیره کنید. نشانی را در تنظیمات دستگاه یا برنامه وارد کنید و آن را منتشر نکنید.
 
-پیش از تغییر، Backup هر VPS را خارج از سرور نگه دارید. روی هر دو سرور با دسترسی root، [مدیر پایدار فعلی](#download-manager) را دانلود کنید.
+برای DNS خصوصی اندروید می‌توانید DNS-over-TLS (DoT) را فعال کنید. با این کار پورت TCP 853 باز می‌شود. **هر کسی که نشانی سرور را بداند می‌تواند درخواست بفرستد.** اگر فقط از DoH استفاده می‌کنید، DoT را خاموش نگه دارید.
 
-- دو VPS با نصب فعال 3X-UI AUTO NGINX.
-- نام کاربری و رمز عبور پنل 3X-UI هر سرور.
-- آخرین اسکریپت نصب با گزینهٔ **5 — Cascade**.
-- نباید WARP روی سرور ورودی تنظیم شده باشد (می‌توانید آن را دستی حذف کنید).
+[تنظیم AdGuard Home](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [استفاده از DoH در Happ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) · [DNS خصوصی اندروید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
 
-### 1. ساخت کلید روی سرور خروجی
+</details>
 
-اسکریپت نصب جدید را روی VPS موردنظر برای دسترسی به اینترنت اجرا کنید.
+<a id="telemt-web-manager"></a>
+<a id="telegram-web-proxy-manager"></a>
+<a id="️-telegram-web-proxy-manager"></a>
 
-گزینهٔ **5 — Cascade → 1 — Create key (exit server)** را انتخاب کنید.
+<details>
+<summary><strong>راه‌اندازی پروکسی تلگرام</strong></summary>
 
-نام کاربری و رمز عبور پنل 3X-UI را وارد کنید. ورودی پنهان است و این اطلاعات ذخیره نمی‌شوند. مدیر یک کلاینت به نام `cascade` به اتصال REALITY فعلی اضافه می‌کند و پیوند کلیدی با ابتدای `vless://` نمایش می‌دهد.
+روی Ubuntu 24.04 یا 26.04 ابتدا AUTO NGINX را نصب کنید. سپس از منوی اصلی <strong dir="ltr">4. Telegram Web Proxy Manager</strong> را انتخاب و نصب آخرین نسخه پایدار [Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager) را تأیید کنید.
 
-پیوند را کپی کنید؛ در سرور دوم به آن نیاز خواهید داشت.
+از تنظیمات پروکسی تلگرام جداگانه نسخه پشتیبان بگیرید. آرشیو AUTO NGINX شامل این تنظیمات نیست.
 
-**پیوند کلید را عمومی نکنید:** هر کسی که آن را داشته باشد می‌تواند از این کلاینت استفاده کند.
+[نصب معمولی](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install) · [سرور در روسیه با خروجی در کشور دیگر](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
 
-### 2. اتصال سرور ورودی
+</details>
 
-اسکریپت نصب جدید را روی VPSی که دستگاه‌هایتان به آن وصل می‌شوند اجرا کنید.
+<a id="windows-flag-emojis"></a>
+<a id="️-پرچم-کشورها-در-windows-11"></a>
 
-گزینهٔ **5 — Cascade → 2 — Connect exit server (entry server)** را انتخاب کنید.
+<details>
+<summary><strong>نمایش پرچم کشورها در ویندوز ۱۱</strong></summary>
 
-نام کاربری و رمز عبور پنل 3X-UI را وارد کنید (آن‌ها ذخیره نمی‌شوند)، سپس پیوند کلید مرحلهٔ اول را جای‌گذاری کنید. پیوند هنگام جای‌گذاری در ترمینال دیده می‌شود، اما ذخیره نمی‌شود.
-
-مدیر ابتدا اتصال به سرور خروجی را آزمایش می‌کند. در صورت موفقیت، اتصال خروجی `cascade-exit` و سه قانون مسیریابی `CASCADE` را اضافه می‌کند.
-
-سایت‌ها و IPهای روسی مستقیماً از سرور ورودی باز می‌شوند، مگر اینکه بعداً قوانین مربوط را غیرفعال کنید. سایر ترافیک مناسب از سرور خروجی عبور می‌کند.
-
-**اعمال تنظیمات ممکن است اتصال همهٔ کاربران را برای چند ثانیه قطع کند.** اگر بررسی ناموفق باشد، مدیر تلاش می‌کند تنظیمات قبلی را برگرداند و نتیجه را نشان می‌دهد.
-
-اتصال‌ها و اشتراک‌های فعلی همچنان استفاده می‌شوند؛ نیازی به ساخت پروفایل جداگانه برای اتصال زنجیره‌ای نیست.
-
-### 3. بررسی وضعیت
-
-روی هر VPS گزینهٔ **5 — Cascade → 3 — Status** را باز کنید.
-
-مدیر مانند سایر عملیات، نام کاربری و رمز عبور پنل را می‌خواهد.
-
-وضعیت نقش‌های ورودی و خروجی روی آن سرور و وضعیت Xray را نشان می‌دهد. این بررسی تنظیمات را تغییر نمی‌دهد.
-
-سپس IP عمومی را از دستگاهی که از سرور ورودی استفاده می‌کند بررسی کنید.
-
-### 4. قطع اتصال زنجیره‌ای
-
-ابتدا نقش ورودی را روی VPS ورودی با **5 — Cascade → 4 — Disable** غیرفعال کنید. کلاینت خروجی را فقط زمانی حذف کنید که هیچ سرور ورودی دیگری از آن استفاده نمی‌کند. اگر متعادل‌کنندهٔ بار به `cascade-exit` وابسته است، ابتدا وابستگی را طبق [راهنمای متعادل‌کننده](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) حذف کنید.
-
-**روی سرور ورودی** مدیر حذف اتصال `cascade-exit` و سه قانون `CASCADE` را پیشنهاد می‌دهد. سایر اتصال‌ها و قوانین پنل باقی می‌مانند.
-
-**روی سرور خروجی** فقط کلاینت `cascade` حذف می‌شود. سرورهای ورودی که از کلید آن استفاده می‌کنند دیگر نمی‌توانند از این خروجی استفاده کنند.
-
-حذف هر نقش تأیید جداگانه می‌خواهد. اعمال تغییرات روی سرور ورودی ممکن است اتصال کاربران را کوتاه‌مدت قطع کند.
-
-### محدودیت‌ها
-
-- **تغییر دامنه:** پس از تغییر دامنه‌های سرور خروجی، باید آن را دوباره از سرور ورودی متصل کنید.
-
-### نسخه‌های پشتیبان
-
-نسخهٔ پشتیبان کامل تنظیمات اتصال زنجیره‌ای را حفظ می‌کند. اگر فقط کلاینت‌ها را منتقل می‌کنید، اتصال زنجیره‌ای را دوباره تنظیم کنید. پس از بازیابی، ارتباط بین دو سرور را بررسی کنید.
+اگر Chrome، Edge یا Brave به‌جای پرچم `FI` یا `DE` نشان می‌دهد، از [Flag Emojis Windows Installer](https://github.com/xPROMSx/flag-emojis-windows-installer) استفاده کنید. امکان بازگرداندن فونت اصلی وجود دارد.
 
 </details>
 
 <a id="-security"></a>
-
+<a id="-امنیت"></a>
 <a id="security"></a>
+<a id="3--enhanced-vps-security"></a>
 
-## 🔐 امنیت
+## <img src="docs-site/assets/readme/horizon/chapter-security.png" width="32" alt=""> امنیت و دسترسی SSH
 
-رابط سرویس‌ها مستقیماً به اینترنت باز نیست: پنل و اشتراک‌ها و سرویس‌های دیگر از طریق nginx و HTTPS قابل دسترسی‌اند و پورت‌های داخلی محلی می‌مانند. فقط اگر DNS-over-TLS (DoT) را فعال کنید پورت عمومی سرویس 853 باز می‌شود. پورت‌های اتصال دستگاه‌ها ذاتاً عمومی‌اند: TCP و UDP روی 443 و با انتخاب AmneziaWG، UDP روی 8443.
+مدیر AUTO NGINX اتصال HTTPS و تمدید خودکار گواهی‌ها را تنظیم می‌کند. روش ورود از طریق SSH را خودتان انتخاب می‌کنید.
 
-**مطمئن نیستید چطور از VPS خود محافظت کنید؟** هنگام نصب می‌توانید تنظیمات امنیتی پیشرفته را فعال کنید تا محافظت SSH در برابر تلاش‌های ورود، DNS رمزگذاری‌شده و به‌روزرسانی‌های امنیتی خودکار تنظیم شوند. پیش از فعال‌سازی، توضیحات و برنامهٔ راه‌اندازی مجدد شبانه را در بخش **شروع سریع** بخوانید.
+1. [ورود با کلید SSH را تنظیم کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/).
+2. نشست فعلی را باز نگه دارید. در یک پنجره ترمینال جدید، ورود با کلید را امتحان کنید.
+3. پس از ورود موفق، اگر دیگر به رمز نیاز ندارید، [ورود با رمز عبور را غیرفعال کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/).
 
-**مهم:** دسترسی به خود سرور را نیز ایمن کنید. از کلیدهای SSH استفاده کنید و پس از اطمینان از امکان ورود با کلید، ورود با رمز عبور را غیرفعال کنید. نصب‌کننده این کار را خودکار انجام نمی‌دهد.
-
-[راهنمای امنیت VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
-
-- [تنظیم کلیدهای SSH](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/)
-- [غیرفعال کردن ورود با رمز عبور](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/)
-
-### DNS شخصی
-
-DNS شخصی برای مسدود کردن تبلیغ و ردیابی، مدیریت کلاینت‌ها و رمزگذاری درخواست‌های DNS. دستگاه‌ها می‌توانند از DoH یا DoT اختیاری (مثل «DNS خصوصی» Android) استفاده کنند.
-
-AdGuard Home از DNS خود سیستم VPS مستقل است. نصب آن DNS سرور، Xray یا برنامه‌های کلاینت را خودکار به آن منتقل نمی‌کند. DNS دستگاه یا برنامهٔ موردنظر را تنظیم کنید و سپس گزارش درخواست‌های AdGuard Home را بررسی کنید.
-
-برای استفادهٔ شخصی، اگر فهرست کلاینت‌های مجاز تنظیم نشده باشد مسیر تصادفی DoH کافی است. نشانی را خصوصی نگه دارید؛ حدس زدن آن دشوار است اما احراز هویت محسوب نمی‌شود.
-
-**DoT و فهرست مجاز:** DoT شناسهٔ ClientID نمی‌فرستد. اگر از DoT و فهرست مجاز با هم استفاده می‌کنید، `127.0.0.1` را اضافه کنید؛ در غیر این صورت DoT پاسخ نمی‌دهد. با این کار هرکس نشانی سرور را بداند می‌تواند از DoT استفاده کند.
-
-[تنظیم DNS شخصی و Private DNS اندروید](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [DoH در Happ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh)
-
-<a id="telegram-web-proxy-manager"></a>
-
-<a id="telemt-web-manager"></a>
-
-## ✈️ Telegram Web Proxy Manager
-
-[Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager) پروژه‌ای مستقل برای راه‌اندازی Telegram WEB Proxy شخصی با HTTPS، وب‌سایت پوششی و به‌روزرسانی همراه با امکان بازگشت به نسخهٔ قبلی است.
-
-**TWPM بخشی از نصب پیش‌فرض 3X-UI نیست.** گزینهٔ 4 منوی اصلی اجازه می‌دهد آن را اجرا کنید یا پس از تأیید، نصب مستقل آن را آغاز کنید. مدیریت دو پروژه مستقل است.
-
-Telegram Web Proxy Manager روی Ubuntu 24.04 و 26.04 نصب می‌شود.
-
-TWPM از Telemt با HTTPS واقعی، دامنهٔ مستقل و همان Nginx استفاده می‌کند. می‌توانید خروجی آن را با SOCKS5 از اتصال زنجیره‌ای موجود عبور دهید. پشتیبان TWPM را جداگانه تهیه کنید؛ داده‌های آن در Backup v3 این پروژه نیست.
-
-- [نصب معمول روی VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install)
-- [نصب روی VPS روسیه با خروجی خارج از کشور](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
-
+<a id="technical-details"></a>
+<a id="️-جزئیات-فنی-و-سازگاری"></a>
 <a id="-technical-details-and-compatibility"></a>
 <a id="technical-details-and-compatibility"></a>
 <a id="️-technical-details-and-compatibility"></a>
 
-<a id="technical-details"></a>
+<details>
+<summary><strong>پیش‌نیازها، پورت‌ها و محافظت از سرور</strong></summary>
 
-## ⚙️ جزئیات فنی و سازگاری
+- **سیستم‌عامل.** Ubuntu 24.04، Ubuntu 26.04 یا Debian 13 با معماری amd64 (x86_64).
+- **پورت‌ها.** برای نصب پایه، TCP 80 و 443 و UDP 443 لازم‌اند. اگر ارائه‌دهنده ترافیک را محدود می‌کند، برای AmneziaWG پورت UDP 8443 و برای DoT پورت TCP 853 را هم در صورت استفاده باز کنید.
+- **دیوار آتش.** پیش از فعال‌سازی UFW، برنامه نصب دسترسی SSH را بررسی می‌کند. اگر از ادامه دسترسی مطمئن نشود، هشدار می‌دهد و UFW را خاموش نگه می‌دارد.
+- **محافظت بیشتر.** می‌توانید Fail2ban، رمزگذاری DNS سرور و به‌روزرسانی خودکار امنیتی را فعال کنید. راه‌اندازی مجدد ممکن است اتصال‌های فعال را قطع کند.
 
-- **سیستم‌عامل‌ها:** Ubuntu 24.04، Ubuntu 26.04 و Debian 13.
-- **UFW:** پورت‌های 80/tcp، 443/tcp و 443/udp را مجاز می‌کند (با انتخاب AmneziaWG، پورت 8443/udp و با انتخاب DoT، پورت 853/tcp نیز افزوده می‌شود). هنگام Installation، UFW تنها پس از بررسی دسترسی SSH فعال می‌شود؛ در غیر این صورت با هشدار غیرفعال می‌ماند. پس از Restore از طریق منو، UFW **فقط با انتخاب صریح شما** و گذراندن بررسی‌های ایمنی قابل فعال‌سازی است. دستور `x-ui-backup restore`، UFW را فعال نمی‌کند.
-- **گواهی‌ها:** گواهی‌های Let's Encrypt با روش webroot و تایمر استاندارد `certbot.timer` بدون توقف nginx تمدید می‌شوند.
+[اطلاعات بیشتر درباره امنیت سرور](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
 
-- **نسخهٔ 3x-ui.** نصب‌کننده به‌طور پیش‌فرض از نسخه‌های آزمایش‌شدهٔ پنل و Xray استفاده می‌کند. می‌توانید با `-version <tag>` نسخهٔ پایدار دیگری برای پنل انتخاب کنید (حداقل v3.8.0). اگر سازگاری بررسی نشده باشد، هشدار می‌بینید.
+</details>
+
+<details>
+<summary><strong>راهنماهای انگلیسی AUTO NGINX</strong></summary>
+
+- [اولین نصب و تنظیم دامنه‌ها](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+- [نگهداری سرور](#installation-vs-update)
+- [اتصال گوشی یا رایانه](#device-setup)
+- [پشتیبان‌گیری و انتقال کاربران](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/)
+- [نصب پروکسی تلگرام](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/)
+- [انتقال کاربران به VPM](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
+- [همه راهنماهای AUTO NGINX و 3X-UI](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+
+</details>
+
+<a id="-vps-premium-manager"></a>
+<a id="vps-premium-manager"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-premium.png" width="32" alt=""> مهاجرت از AUTO NGINX به VPM
+
+با **VPS PREMIUM MANAGER** پروکسی و DNS را از یک منو مدیریت کنید. 3X-UI و Xray را جداگانه به‌روز کنید، برای هر کاربر لینک اختصاصی پروکسی تلگرام بسازید و از همه برنامه‌ها در یک آرشیو نسخه پشتیبان بگیرید. VPM به اشتراک پولی نیاز دارد.
+
+[مقایسه با AUTO](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [آزمایش در مرورگر](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo)
+
+<a id="transfer-to-vpm"></a>
+
+### حفظ لینک‌های اشتراک
+
+هنگام نصب 3X-UI در VPM، کاربران را از نسخه پشتیبان AUTO NGINX وارد کنید. تاریخ انقضا و سقف مصرف حفظ می‌شوند. اگر دامنه قبلی پنل را به سرور VPM متصل کنید، کافی است کاربران اشتراک را در برنامه به‌روز کنند.
+
+[**راهنمای انتقال کاربران به VPM ←**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#auto)
+
+<details>
+<summary><strong>آمادگی پیش از انتقال</strong></summary>
+
+به آرشیو Backup v3 از AUTO NGINX نسخه 3.1.0 یا جدیدتر نیاز دارید. در منوی فعلی <strong dir="ltr">7. VPS PREMIUM MANAGER → 1. Prepare to transfer clients from AUTO NGINX</strong> را انتخاب کنید و آرشیو را روی رایانه ذخیره کنید.
+
+یک VPS تازه با Ubuntu 24.04 یا 26.04 و معماری amd64، نشانی IPv4 عمومی، دسترسی به تنظیمات DNS دامنه و دسترسی SSH با حساب `root` آماده کنید.
+
+**محدودیت‌های اختصاصی هر کاربر را پیش از انتقال یادداشت کنید.** ابتدا همه کاربران به مجموعه یکسانی از اتصال‌ها دسترسی دارند. دسترسی‌ها را بازبینی و محدودیت‌ها را اعمال کنید. زنجیره و قوانین مسیریابی سفارشی را دوباره تنظیم کنید.
+
+پس از نصب پنل نمی‌توانید کاربران را از آرشیو وارد کنید. روی سرور دوم می‌توانید [پیش از تغییر DNS آرشیو را بررسی کنید](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#check). نصب مجدد Ubuntu روی سرور فعلی تمام داده‌های آن را پاک می‌کند. ابتدا نسخه پشتیبان و فایل‌های لازم را روی رایانه ذخیره کنید.
+
+</details>
+
+<a id="️-حمایت-از-توسعه"></a>
+<a id="-support-development"></a>
+<a id="support-development"></a>
+<a id="️-support-development"></a>
+
+<p dir="ltr" align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/support/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-sail-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-sail.png" width="100%" alt="Support the project. Ways to donate">
+</picture></a>
+</p>
+
+کمک شما بخشی از هزینه سرورهایی را تأمین می‌کند که برای آزمایش نسخه‌های جدید پیش از انتشار استفاده می‌شوند.
+
+- **در روسیه** از طریق [CloudTips](https://pay.cloudtips.ru/p/9f240c8b) با SBP، کارت Mir یا برنامه بانک پرداخت کنید.
+- **در کشورهای دیگر** با کارت بانکی از طریق [Tribute](https://web.tribute.tg/d/S0p) کمک کنید.
+- **برای کمک با رمزارز** می‌توانید از [USDT، USDC، GRAM یا Bitcoin](docs/SUPPORT_FA.md#cryptocurrency) استفاده کنید.
+
+همچنین می‌توانید [در GitHub به پروژه ستاره بدهید](https://github.com/xPROMSx/3x-ui-auto-nginx)، آن را به اشتراک بگذارید یا [خطا گزارش کنید](https://github.com/xPROMSx/3x-ui-auto-nginx/issues).
 
 <a id="-credits--origins"></a>
+<a id="-خاستگاه-پروژه-و-قدردانی"></a>
 <a id="credits--origins"></a>
 
-## 🤝 خاستگاه پروژه و قدردانی
+<details>
+<summary><strong>پدیدآورندگان و مجوزها</strong></summary>
 
-این پروژه بر پایهٔ [3x-ui-pro](https://github.com/mozaroc/3x-ui-pro) ساختهٔ mozaroc توسعه یافته است. آن پروژه از فورک [x-ui-pro](https://github.com/mozaroc/x-ui-pro) شکل گرفت و ریشه‌اش به نسخهٔ اصلی [x-ui-pro](https://github.com/GFW4Fun/x-ui-pro) از GFW4Fun می‌رسد. این پروژه اکنون به‌صورت مستقل توسعه داده می‌شود. پس از فورک، مسیریابی nginx/SNI و پیکربندی XHTTP به‌طور گسترده بازطراحی شده‌اند، فرایند صدور و تمدید خودکار گواهی‌های TLS اصلاح شده و Backup / Restore v3 با قابلیت بازیابی و بازگشت به وضعیت پیشین ارائه شده است. Hysteria2 روی UDP/443 اضافه شده و مشکلات امنیتی شناسایی‌شده برطرف شده‌اند. به‌روزرسانی درجا با حفظ داده‌ها و امکان بازگشت تأییدشده نیز اضافه شده است.
+پروژه AUTO NGINX به‌طور مستقل بر پایه [mozaroc/3x-ui-pro](https://github.com/mozaroc/3x-ui-pro) توسعه می‌یابد و ریشه در [mozaroc/x-ui-pro](https://github.com/mozaroc/x-ui-pro) و پروژه اصلی [GFW4Fun/x-ui-pro](https://github.com/GFW4Fun/x-ui-pro) دارد.
 
 پنل اصلی از [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) ارائه می‌شود. حقوق نویسندگان اجزای شخص ثالث و مجوزهای موجود آن‌ها محفوظ است.
 
@@ -673,51 +530,14 @@ TWPM از Telemt با HTTPS واقعی، دامنهٔ مستقل و همان Ngi
 
 برای انتشار، ترجمه یا اقتباس مقاله‌های ما، این شرایط را بخوانید: [شرایط استفاده از مطالب پروژه](https://xpromsx.github.io/3x-ui-auto-nginx/en/terms/).
 
-<a id="windows-flag-emojis"></a>
-
-## 🖥️ پرچم کشورها در Windows 11
-
-اگر هنگام باز کردن پنل **3x-ui** در **Chrome، Edge یا Brave** روی Windows 11 به‌جای پرچم کشورها کدهای دوحرفی (`FI`، `DE`، `US`) می‌بینید، می‌توانید از پروژه کوچک ما [**Flag Emojis Windows Installer**](https://github.com/xPROMSx/flag-emojis-windows-installer) استفاده کنید. این ابزار نمایش پرچم‌ها را درست می‌کند، فونت اصلی Windows را حفظ می‌کند و امکان بازگرداندن تغییرات را دارد.
-
-<a id="-support-development"></a>
-<a id="️-support-development"></a>
-
-## 💎 VPS PREMIUM MANAGER
-
-می‌توانید 3X-UI با پنل وب یا Xray بدون پنل را انتخاب کنید و در صورت نیاز Telegram Proxy و AdGuard Home را اضافه کنید. از یک منو کلاینت‌ها را مدیریت کنید، هر برنامه را جداگانه به‌روز کنید و از تنظیمات همهٔ برنامه‌ها در یک فایل پشتیبان بگیرید.
-
-VPM به اشتراک نیاز دارد. استفاده از 3X-UI AUTO NGINX همچنان رایگان است.
-
-[**مشاهدهٔ نسخهٔ نمایشی**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [مقایسهٔ امکانات](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [انتقال کلاینت‌ها از AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
-
-<a id="support-development"></a>
-
-## ❤️ حمایت از توسعه
-
-اگر این پروژه برایتان مفید است، می‌توانید داوطلبانه از ادامهٔ توسعهٔ آن حمایت کنید. پروژه و همهٔ قابلیت‌هایش، مستقل از کمک‌های مالی، رایگان و متن‌باز می‌مانند.
-
-Tribute از کارت‌های Visa و Mastercard پشتیبانی می‌کند. CloudTips برای کاربران بانک‌های روسیه است. کمک شما هزینهٔ VPSهای آزمایشی، توسعهٔ قابلیت‌ها و به‌روزرسانی راهنماها را پوشش می‌دهد.
-
-<div align="center">
-
-[![حمایت از طریق Tribute](https://img.shields.io/badge/%D8%AD%D9%85%D8%A7%DB%8C%D8%AA%20%D8%A7%D8%B2%20%D8%B7%D8%B1%DB%8C%D9%82%20Tribute-EA4AAA?style=for-the-badge)](https://web.tribute.tg/d/S0p)
-[![حمایت در تلگرام](https://img.shields.io/badge/%D8%AD%D9%85%D8%A7%DB%8C%D8%AA%20%D8%AF%D8%B1%20%D8%AA%D9%84%DA%AF%D8%B1%D8%A7%D9%85-356FA8?style=for-the-badge)](https://t.me/tribute/app?startapp=dS0p)
-[![همهٔ روش‌های حمایت](https://img.shields.io/badge/%D9%87%D9%85%D9%87%D9%94%20%D8%B1%D9%88%D8%B4%E2%80%8C%D9%87%D8%A7%DB%8C%20%D8%AD%D9%85%D8%A7%DB%8C%D8%AA-355A78?style=for-the-badge)](docs/SUPPORT_FA.md)
+</details>
 
 </div>
 
-- **🌍 بین‌المللی:** [حمایت از طریق Tribute (کارت بانکی)](https://web.tribute.tg/d/S0p)
-- **🇷🇺 روسیه:** [حمایت از طریق SBP / Mir (برنامهٔ بانک)](https://pay.cloudtips.ru/p/9f240c8b)
-- **رمزارز:** [USDT, USDC, GRAM, Bitcoin](docs/SUPPORT_FA.md#cryptocurrency).
-
-[حمایت در وب‌سایت انگلیسی پروژه](https://xpromsx.github.io/3x-ui-auto-nginx/en/support/)
-
-⭐ اگر این نصب‌کننده برایتان مفید بود، با دادن [Star در GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx) از پروژه حمایت کنید تا دیگران راحت‌تر آن را پیدا کنند.
+---
 
 <div align="center">
 
-**دو دامنه، چند دقیقه و سرور 3x-ui / Xray شخصی شما.**
-
-[نصب](#installation) · [نگهداری](#installation-vs-update) · [مستندات](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [نسخه‌های منتشرشده](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [گزارش مشکل](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+[نصب](#installation) · [نگهداری](#installation-vs-update) · [مستندات](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [نسخه‌ها](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [گزارش مشکل](https://github.com/xPROMSx/3x-ui-auto-nginx/issues) · [بازگشت به بالا](#3x-ui-auto-nginx)
 
 </div>

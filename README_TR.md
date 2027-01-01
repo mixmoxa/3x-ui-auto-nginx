@@ -1,669 +1,516 @@
-<div align="center">
-
-[🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · [🇪🇬 العربية](README_AR.md) · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · 🇹🇷 **Türkçe**
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
+<a id="3x-ui-auto-nginx"></a>
+<a id="-nereden-başlamalı"></a>
+
+<p align="center">
+<a href="README.md"><img src="docs-site/assets/readme/horizon/tab-ru.png" width="95" alt="Русский"></a><a href="README_EN.md"><img src="docs-site/assets/readme/horizon/lang-en.png" width="85" alt="English"></a><a href="README_ZH_CN.md"><img src="docs-site/assets/readme/horizon/lang-zh.png" width="90" alt="简体中文"></a><a href="README_ES.md"><img src="docs-site/assets/readme/horizon/lang-es.png" width="80" alt="Español"></a><a href="#3x-ui-auto-nginx"><img src="docs-site/assets/readme/horizon/tab-tr.png" width="69" alt="Türkçe"></a><a href="README_AR.md"><img src="docs-site/assets/readme/horizon/lang-ar.png" width="62" alt="العربية"></a><a href="README_FA.md"><img src="docs-site/assets/readme/horizon/lang-fa.png" width="61" alt="فارسی"></a>
+</p>
+
+<h1 align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><picture><source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-cover-mobile.png" /><img src="docs-site/assets/readme/horizon/en-cover.png" width="100%" alt="3X-UI AUTO NGINX. Your own proxy on your VPS. Installation guide"></picture></a><br>
+<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases"><img src="https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads&amp;style=flat&amp;labelColor=102f2c&amp;color=00745e" width="134" alt="Downloads"></a> <a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest"><img src="https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx?label=Release&amp;style=flat&amp;labelColor=102f2c&amp;color=195a53" width="128" alt="Release"></a>
+</h1>
+
+<p align="center">
+<a href="#installation"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-start-phone.png" /><img src="docs-site/assets/readme/horizon/en-start.png" width="50%" alt="Install on a fresh VPS"></picture></a><a href="#installation-vs-update"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-maintain-phone.png" /><img src="docs-site/assets/readme/horizon/en-maintain.png" width="50%" alt="Maintain an existing VPS"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-guides-phone.png" /><img src="docs-site/assets/readme/horizon/en-guides.png" width="33.3333%" alt="Documentation"></picture></a><a href="https://t.me/promsdev"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/telegram-phone.png" /><img src="docs-site/assets/readme/horizon/telegram.png" width="33.3333%" alt="Telegram"></picture></a><a href="#support-development"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-help-phone.png" /><img src="docs-site/assets/readme/horizon/en-help.png" width="33.3333%" alt="Support the project"></picture></a>
+</p>
+
+<a id="-why-this-project"></a>
 <a id="kendi-vps-sunucunuzda-otomatik-3x-ui--xray-core-kurulumu"></a>
-
-<img src="docs-site/assets/readme/architecture-en.png" width="900" alt="Kendi VPS sunucunuzda nginx ile otomatik 3x-ui ve Xray kurulumu">
-
-<h1 align="center">3X-UI AUTO NGINX</h1>
-
 <a id="kendi-vps-sunucunuzda-nginx-ile-otomatik-3x-ui-ve-xray-kurulumu"></a>
+<a id="-neden-bu-proje"></a>
+<a id="why-this-project"></a>
 
-<h2>Kendi VPS sunucunuzda otomatik 3x-ui ve Xray-core kurulumu</h2>
+<a id="tek-abonelikle-üç-bağlantı-seçeneği"></a>
 
-<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
+## VPS'inizde 3X-UI panelli kendi proxy sunucunuz
 
-[![Kurulum](https://img.shields.io/badge/Kurulum-F57833?style=for-the-badge)](#installation)
-[![Bakım](https://img.shields.io/badge/Bak%C4%B1m-356FA8?style=for-the-badge)](#installation-vs-update)
-[![Belgeler](https://img.shields.io/badge/Belgeler-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
-[![Projeyi destekleyin](https://img.shields.io/badge/Projeyi%20destekleyin-EA4AAA?style=for-the-badge)](#support-development)
+Ücretsiz **AUTO NGINX** yöneticisi 3X-UI, Xray ve Nginx'i kurar, HTTPS dahil tüm gerekli ayarları yapar. Tek abonelik bağlantısıyla üç hazır profil arasından seçim yapabilirsiniz: **VLESS REALITY**, **XHTTP** ve **Hysteria2**.
 
-[![Releases](https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Downloads](https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?logo=ubuntu&logoColor=white)](#technical-details)
-[![Debian](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](#technical-details)
+**Daha fazla seçenek mi istiyorsunuz?** Kurulum sırasında **AmneziaWG 3.1**, **XTLS Vision**, **VLESS WebSocket** ve **Trojan gRPC** ekleyebilirsiniz. Ayrıca GET istekleri ve ek VLESS ML-KEM-768 şifrelemesi için önceden yapılandırılmış **CDN için XHTTP** profilini de seçebilirsiniz.
 
-[📣 Telegram kanalı](https://t.me/promsdev) · [📚 Tüm proje ve 3x-ui kılavuzları](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+[Protokoller ve bağlantı seçenekleri hakkında ayrıntılar ↗](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
 
+<p align="center">
+<a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-bridge-phone.png" /><img src="docs-site/assets/readme/horizon/en-bridge.png" width="50%" alt="Cascade. Link two servers and choose a route"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-globe-phone.png" /><img src="docs-site/assets/readme/horizon/en-globe.png" width="50%" alt="Personal DNS with AdGuard Home"></picture></a>
+</p>
+
+<a id="neler-elde-edersiniz"></a>
+
+<details>
+<summary><strong>AUTO NGINX ile başka neler yapabilirsiniz?</strong></summary>
+
+3X-UI panelinde kullanıcı ekleyebilir, trafik kotası ve erişim süresi belirleyebilirsiniz. Kullanıcılar aboneliği yenilediklerinde yeni bağlantıları uygulamada görür.
+
+AUTO NGINX menüsünden yeniden kurulum yapmadan alan adlarını değiştirebilir, [yedek alabilir](#backup--restore) ve [Telegram Web Proxy Manager](#telegram-web-proxy-manager) uygulamasını açabilirsiniz.
+
+</details>
+
+<p align="center">
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
     <source media="(max-width: 680px)" srcset="docs-site/assets/readme/vpm-en-dark-mobile.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
-    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="VPS PREMIUM MANAGER demosunu tarayıcıda açın">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="100%" alt="Try VPS PREMIUM MANAGER in your browser">
   </picture>
 </a>
-
-</div>
-
-**3X-UI AUTO NGINX**, kendi VPS sunucunuzda [3x-ui](https://github.com/MHSanaei/3x-ui) ve Xray kurmak için ücretsiz bir araçtır. İki alan adı girip tek komut çalıştırmanız yeterlidir. Kurulum aracı Nginx'i, HTTPS sertifikalarını, REALITY, XHTTP ve Hysteria2 bağlantılarını, abonelik bağlantısını ve kamuflaj sitesini hazırlar. Menüden alan adlarını değiştirebilir, yedekleri yönetebilir, iki sunucuyu Kaskad olarak bağlayabilir ve kişisel DNS sunucusu kurabilirsiniz.
-
-> [!IMPORTANT]
-> **Her bakım oturumundan önce [güncel kararlı yöneticiyi](#download-manager) indirin.** Yalnızca `bash x-ui-latest.sh` komutunu çalıştırmak kayıtlı betiği açar. Yeni sürümü indirmez.
->
-> **Çalışan sunucuyu yeniden kurmanız gerekmez.** v3.3.0 sürümünde 7. seçenek uyumlu kurulumları bu sürüme günceller. v3.4.0 sürümünde ise VPS PREMIUM MANAGER bölümünü açar. [Sunucu bakımı](#installation-vs-update).
->
-> Kullanmadığınız hazır gelen bağlantıları devre dışı bırakın. Bağlantıları ve bunlara ait Host kayıtlarını koruyun.
-
-<a id="-why-this-project"></a>
-<a id="why-this-project"></a>
-
-## ✨ Neden bu proje?
-
-<div align="center">
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><img src="docs-site/assets/readme/install-en.png" alt="Projeyi ilk kez kurma" width="400"></a>
-<a href="#cover-sites"><img src="docs-site/assets/readme/web-en.png" alt="🌐 Kamuflaj siteleri ve HTTP/3" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><img src="docs-site/assets/readme/cascade-en.png" alt="Kaskad" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><img src="docs-site/assets/readme/security-en.png" alt="VPS güvenlik kılavuzu" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><img src="docs-site/assets/readme/backup-en.png" alt="Yedekleme, geri yükleme ve istemciler" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><img src="docs-site/assets/readme/dns-en.png" alt="AdGuard Home ve kişisel DNS" width="400"></a>
-
-</div>
-
-### Neler elde edersiniz?
-
-- **Elle ayarlamadan kullanıma hazır sunucu.** REALITY, XHTTP ve Hysteria2 yapılandırılır. Panel adresi ve ilk istemci oluşturulursa abonelik bağlantısı verilir. Docker veya ek web sunucusu gerekmez.
-- **Tam kapsamlı kamuflaj siteleri.** Gezinme ve görseller içeren çok sayfalı siteler, en az 2592 tasarım ve metin seçeneği, Hysteria2 HTTP/3 kamuflajı.
-- **Tek menüden yönetim.** Alan adları, yedekler, Kaskad ve hizmet adresleri; Let's Encrypt sertifikaları nginx durmadan yenilenir.
-- **Kaskad, esnek rotalar ve yedek çıkış.** VPS'leri bağlayın, siteler ve istemciler için rota seçin, dengeleyici ekleyin.
-- **Yedekleme ve istemci aktarımı.** Backup v3 tüm sistemi geri yükler veya istemcileri ve abonelik yollarını temiz kuruluma taşır. Panel alan adı ve gerekli abonelik türleri korunursa eski URL'ler kullanılabilir.
-- **VPS güvenliği.** HTTPS, SSH erişimini koruyan UFW, genel istekleri sınırlama; isteğe bağlı Fail2ban, şifreli DNS ve otomatik güvenlik güncellemeleri.
-- **Kişisel DNS ve Telegram WEB proxy.** DoH ve isteğe bağlı DoT ile AdGuard Home, menüden açılabilen ayrı Telegram proxy yöneticisi.
-
-**Proje tamamen ücretsizdir.** Tüm özellikler zorunlu abonelik veya ücretli kısıtlama olmadan kullanılabilir.
-
-<p align="center">
-<a href="docs/SUPPORT_TR.md"><img src="docs-site/assets/readme/support-en.png" alt="Projeyi destekleyin" width="586"></a>
 </p>
 
-## 📚 Nereden başlamalı?
-
-| Hedefiniz | Kılavuz |
-| --- | --- |
-| Projeyi ilk kez kurma | [Başlangıç](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) |
-| Mevcut sunucunun bakımını yapmak | [Bileşen güncellemeleri ve geçiş](#installation-vs-update) |
-| Yedekleme veya veri aktarımı | [Yedekleme, geri yükleme ve istemciler](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/) |
-| Kişisel DNS ve Happ'te DoH ayarlama | [AdGuard Home ve kişisel DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) |
-| İki VPS'yi zincirleme bağlama | [Kaskad](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| Kendi Telegram proxy'nizi kurma | [Telegram WEB proxy](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/) |
-
-[Tüm İngilizce kılavuzlar](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/) · [Son sürüm](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
-
 <a id="installation"></a>
+<a id="-hızlı-başlangıç"></a>
 <a id="-quick-start"></a>
 <a id="quick-start"></a>
 
-## 🚀 Hızlı başlangıç
+## <img src="docs-site/assets/readme/horizon/chapter-install.png" width="32" alt=""> Yeni bir VPS'e kurulum
 
-**Gerekenler:**
-- Ubuntu 24.04, 26.04 veya Debian 13 yüklü temiz bir VPS.
-- DNS kayıtları VPS IP'sine yönelen, panel ve REALITY için iki farklı alan adı.
-- Gelen TCP/80, TCP/443 ve UDP/443 erişimi; TCP/853 yalnızca DoT için.
-- root yetkili SSH erişimi. sudo yetkili normal kullanıcıyla giriş yaptıysanız VPS üzerinde `sudo -i` çalıştırın.
+**Bir alan adına** ve amd64 (x86_64) mimarisinde Ubuntu 24.04, Ubuntu 26.04 veya Debian 13 yüklü **temiz bir VPS'e** ihtiyacınız var. İlk kez kurulum yapıyorsanız [VPS seçimi ve alan adı ayarları rehberini](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/) inceleyin. Rehberler ve aşağıdaki menü adları İngilizcedir.
 
-İlk sunucunuzsa alan adlarını hazırlama ve ilk bağlantıyı test etme adımlarını içeren kurulum kılavuzunu izleyin. [Başlangıç](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
+1. İki alt alan adını sunucunun IP adresine yönlendirin. Örneğin panel ve abonelikler için `panel.example.com`, REALITY için `edge.example.com` kullanın. İki ayrı alan adı da kullanabilirsiniz.
+2. Sağlayıcınız gelen trafiği kısıtlıyorsa TCP 80 ve 443 ile UDP 443 bağlantı noktalarını açın. [Tüm gereksinimler](#technical-details).
+3. `root` olarak [VPS'e SSH ile bağlanın](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-ssh). Sudo yetkili bir kullanıcıyla oturum açtıysanız sunucuda `sudo -i` komutunu çalıştırın.
 
-> [!CAUTION]
-> **1 - Installation** onaydan sonra eski yönetilen yapılandırmayı ve 3X-UI veritabanını siler. Çalışan VPS'de bu seçeneği yalnızca tam yeniden kurulum için kullanın. [İstemci aktarımı](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
->
-> Mevcut bir kurulum algılanırsa betik, yönetilen verilerin silineceğini bildirir ve tam olarak **YES** yazmanızı ister. Yeniden kurulum 3X-UI veritabanını ve nginx yapılandırmasını değiştirir. Ayrıca:
-> - önceki kurulumda XTLS Vision varsa ve bu kez seçmezseniz (veya farklı bir alan adı seçerseniz), yükleyicinin oluşturduğu eski Vision sertifikası silinir. YES sorulmadan önce bunun uyarısı gösterilir;
-> - önceki kurulumda AmneziaWG varsa ve tekrar seçilmezse 8443/udp portu kapanır (bunun için ayrı uyarı yoktur).
->
-> **Backup kopyanızı önceden VPS dışında saklayın.**
-
-VPS üzerinde root olarak çalıştırın (sudo yetkili bir kullanıcıyla giriş yaptıysanız önce `sudo -i` çalıştırın):
-
-<a id="download-manager"></a>
+**VPS terminalinde aşağıdaki komutu çalıştırın.** İlk olarak dil seçimi açılır.
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-**1 — English** seçin. Ana menü açılır. Temiz bir VPS'de **1 — Installation** seçeneğini kullanın. Kurulum bitince panel giriş bilgilerini ve abonelik URL'sini güvenli bir yerde saklayın, aboneliği istemci uygulamasına ekleyip bağlantıyı test edin.
+> [!CAUTION]
+> **AUTO NGINX zaten kuruluysa [sunucu bakımı](#installation-vs-update) bölümüne geçin.** Yeniden kurulumu onaylarsanız proje ayarları ve 3X-UI veritabanı silinir.
 
-### Sunucu için tek yönetici
+Yeni VPS'te önce **1. English**, ardından **1. Installation** seçeneğini seçin. Cihazınızı hemen bağlamak için istemci ve abonelik oluşturma sorusuna `Y` yanıtını verin. Sonuç raporu görünene kadar terminali kapatmayın.
 
-<p align="center">
-  <img src="docs-site/assets/readme/menu-en.png" alt="3X-UI AUTO NGINX İngilizce ana menüsü" width="512">
-</p>
-
-*Görüntüde `main` dalındaki v3.4.0 menüsü yer alıyor. v3.3.0 sürümünde 7. seçenek Update'tir.*
-
-Yöneticiyi etkileşimli SSH oturumunda parametresiz çalıştırın. Alan adlarını değiştirebilir, yedek alıp geri yükleyebilir, Kaskad ve Telegram Web Proxy Manager ayarlarını yönetebilirsiniz. 6. seçenek servis adreslerini ve kullanıcı adlarını gösterir. Parolalar gizli kalır.
+<a id="installation-options"></a>
+<a id="kurulum-seçenekleri"></a>
+<a id="1--3x-ui-panel-alan-adı"></a>
+<a id="2-️-vless-reality-alan-adı"></a>
+<a id="3--gelişmiş-vps-güvenliği"></a>
+<a id="5--rus-siteleri-için-cloudflare-warp"></a>
+<a id="7--otomatik-istemci-ve-abonelik-oluşturma"></a>
+<a id="8--otomatik-istemci-ve-abonelik-oluşturma"></a>
+<a id="8--automatic-client-and-subscription"></a>
 
 <details>
-<summary><strong>Alternatif indirme — GitHub Releases kullanılamıyorsa</strong></summary>
+<summary><strong>Kurulumdaki yedi soruya nasıl yanıt verilir?</strong></summary>
 
-**`main` dalında projenin alfa sürümü bulunur.** Bu sürümün kurulması önerilmez. Yukarıdaki ana komutla kararlı sürümü kullanın.
+Tek bir VPS'e ilk kurulum için şu ayarlarla başlayabilirsiniz.
 
-```bash
-curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
+| Soru | Önerilen seçenek |
+| --- | --- |
+| 1. Panel alan adı | İlk alt alan adı, örneğin `panel.example.com` |
+| 2. REALITY alan adı | İkinci alt alan adı, örneğin `edge.example.com` |
+| 3. VPS güvenliği artırılsın mı? | `Y` ile Fail2ban, şifreli DNS ve otomatik güvenlik güncellemeleri açılır. Gerekirse sunucu, etkin bağlantılar olsa bile kendi yerel saatiyle 04:38'de yeniden başlar. |
+| 4. Başka bağlantılar eklensin mi? | `N` ile üç temel profil kalır. [Ek profilleri inceleyin](#connection-profiles). |
+| 5. Cloudflare WARP kullanılsın mı? | Belirli Rus sitelerine Cloudflare üzerinden erişmeniz gerekmiyorsa varsayılan `N` yanıtını koruyun. **Zincirin giriş sunucusunda `N` seçin.** |
+| 6. AdGuard Home kurulsun mu? | Yalnızca proxy için `N` seçin. Reklamları filtrelemek için `Y` seçip [kişisel DNS](#personal-dns) ayarlarını yapın. |
+| 7. İstemci ve abonelik oluşturulsun mu? | Hemen bağlantı almak için `Y`, istemcileri yedekten aktarmak için `N` seçin. |
+
+WARP'ı açarsanız kurulum programı Cloudflare'a cihaz kaydeder ve hizmet koşullarını kabul eder. Bazı siteler yavaşlayabilir veya açılmayabilir.
 
 </details>
 
-<a id="installation-options"></a>
+**Panelin tam adresini, kullanıcı adını ve parolayı** kaydedin. İstemci oluşturduysanız abonelik bağlantısını da saklayın. Bu bilgileri paylaşmayın. Kurulum programı isterse VPS'i elle yeniden başlatın.
 
-### Kurulum seçenekleri
+<a id="device-setup"></a>
 
-Kurulumda yedi ana soru vardır; bazılarının ek soruları bulunur. Varsayılan yanıtlar çoğu kullanıcı için uygundur.
+### Telefon veya bilgisayar bağlama
 
-| No | Soru | Öneri |
-| --- | --- | --- |
-| 1 | Panel alan adı | İlk alan adınız |
-| 2 | REALITY alan adı | İkinci alan adınız |
-| 3 | Gelişmiş VPS güvenliği | `Y` |
-| 4 | Ek bağlantılar (ayrı ayrı seçilir) | `N` gerekmiyorsa |
-| 5 | Rus siteleri için WARP | `N` normal uluslararası kurulum ve Kaskad giriş VPS'si için |
-| 6 | AdGuard Home | `N` kişisel DNS gerekmiyorsa |
-| 7 | İstemci ve abonelik | `Y` ilk kurulumda, istemci aktarımında `N` |
-
-[Başlangıç](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+1. [Cihazınıza uygun bir uygulama seçin](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/clients/). Kurulum raporundaki abonelik bağlantısını uygulamaya ekleyin.
+2. Aboneliği yenileyin, bir profil seçin ve bağlanın.
+3. Proxy üzerinden bir site açın. 3X-UI panelinde istemcinin trafik sayacının arttığını doğrulayın.
 
 <details>
-<summary><strong>Alan adları, başlatma parametreleri ve ek seçenekler</strong></summary>
+<summary><strong>Panel adresini ve abonelik bağlantısını nerede bulabilirim?</strong></summary>
 
+Alan adından sonraki yol dahil panelin tam adresini açın. Normal bir web sitesi görürseniz **6. My server details** bölümünden adresi kontrol edin. Burada kullanıcı adı görünür, parola gösterilmez.
+
+İstemci oluşturmadıysanız 3X-UI panelindeki istemci listesinden yeni bir istemci ekleyin. **Email** alanına bir ad yazın, izin vereceğiniz gelen bağlantıları seçip kaydedin.
+
+Listeden istemciyi seçin ve abonelik bağlantılarını açarak adresi kopyalayın.
+
+</details>
+
+<details>
+<summary><strong>Kurulum tamamlanmadı veya bağlantı kurulamıyor</strong></summary>
+
+Rapor `PARTIAL` gösteriyorsa **Core stack** satırını ve uyarıyı okuyun. Nedeni bulmadan kurulumu tekrarlamayın. [Kurulum sonucunu kontrol edin](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-check).
+
+Panel açılıyorsa Xray'in çalıştığından emin olun. Aboneliği yenileyip başka bir profil deneyin. Alan adlarını ve bağlantı noktalarını [kurulum rehberiyle](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) karşılaştırın.
+
+</details>
+
+<a id="download-manager"></a>
+<a id="sunucu-için-tek-yönetici"></a>
+<a id="-güncelleme-veya-yeni-sürüme-geçiş"></a>
+<a id="installation-vs-update"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-service.png" width="32" alt=""> Çalışan sunucunun bakımı
+
+SSH ile bağlanıp güncel menüyü açmak için komutu `root` olarak çalıştırın. Yöneticiyi açmak sunucu ayarlarını değiştirmez.
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+**1. English** seçeneğini seçin. **Çalışan sunucuda 1. Installation adımını atlayın.** Yeniden kurulumu onaylamak proje ayarlarını ve 3X-UI veritabanını siler.
+
+
+<details>
+<summary><strong>AUTO NGINX menüsünde hangi işlem nerede?</strong></summary>
+
+- **2. Change Domains** ile panel ve REALITY alan adlarını değiştirin.
+- **3. Backups** ile [ayarları yedekleyin veya istemcileri taşıyın](#backup--restore).
+- **4. Telegram Web Proxy Manager** ile [Telegram proxy yöneticisini](#telegram-web-proxy-manager) açın.
+- **5. Cascade** ile [iki VPS'i birbirine bağlayın](#cascade).
+- **6. My server details** bölümünde hizmet adreslerini ve kullanıcı adlarını görüntüleyin.
+- **7. VPS PREMIUM MANAGER** ile [VPM'e geçişe hazırlanın](#vps-premium-manager).
+
+</details>
+
+<a id="update-in-place"></a>
+<a id="projeyi-güncelleme"></a>
+<a id="updating-the-project"></a>
+<a id="yeniden-kurmadan-güncelleme"></a>
+
+<details>
+<summary><strong>3X-UI panelini veya Xray çekirdeğini güncelleme</strong></summary>
+
+Önce [yedek alın](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) ve arşivi VPS dışında saklayın. Güncelleme sırasında bağlantı kısa süreliğine kesilebilir.
+
+- **3X-UI paneli.** VPS terminalinde `root` olarak `x-ui` komutunu çalıştırın ve panel güncellemesini seçin.
+- **Xray çekirdeği.** 3X-UI web panelinde istediğiniz çekirdek sürümünü seçin.
+
+Bileşenleri tek tek güncelleyin. Her değişiklikten sonra panele giriş yapın ve mevcut bağlantınızla bir site açın.
+
+[Panel ve çekirdek güncellemesi](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#components) · [Proje güncellemesi yarıda kalırsa](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)
+
+</details>
+
+<a id="change-domains"></a>
+<a id="-alan-adlarını-değiştirme"></a>
+
+<details>
+<summary><strong>Yeniden kurmadan alan adını değiştirme</strong></summary>
+
+Yeni alan adını VPS'e yönlendirin. Sertifika için TCP 80'in erişilebilir olduğunu doğrulayın. **2. Change Domains** bölümünde paneli, REALITY'yi veya her ikisini seçin.
+
+Yönetici yedek alır ve sertifikaları ayarlar. İstemciler ve istatistikler korunur. Panel alan adı değişirse abonelik adresleri de değişir. Yeni adresleri **6. My server details** bölümünde kontrol edip cihazlarda güncelleyin.
+
+`ROLLBACK_UNVERIFIED` görürseniz arşivi ve kurtarma dosyalarını saklayın. Sunucunun durumunu kontrol etmeden yeniden denemeyin.
+
+[Alan adını adım adım değiştirin](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/) · [Hata sonrası kurtarma](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/#domain-error)
+
+</details>
+
+<a id="backup--restore"></a>
+<a id="backup-restore"></a>
+<a id="-yedekleme-ve-geri-yükleme"></a>
+<a id="yedeklemeler"></a>
+<a id="-backup--restore"></a>
+
+<p align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-stone-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-stone.png" width="100%" alt="Backup and restore guide">
+</picture></a>
+</p>
+
+**3. Backups → 1. Create backup** seçeneğini kullanın. **Archive created and verified** mesajını gördüğünüzde [arşivi bilgisayarınıza kopyalayın](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#download-backup). Sunucudaki yedekler `/var/backups/x-ui/` dizinindedir. Parola ve anahtar içerdikleri için güvenli bir yerde saklayın.
+
+<a id="restore-on-new-vps"></a>
+<a id="yeni-bir-vpse-geri-yükleme"></a>
+<a id="recovery-on-a-new-vps"></a>
+
+<details>
+<summary><strong>AUTO NGINX kurulumunun tamamını başka bir VPS'e taşıma</strong></summary>
+
+1. Aynı işletim sistemi, sürüm ve mimariye sahip temiz bir VPS hazırlayın. **Önceden AUTO NGINX kurmanız gerekmez.**
+2. Backup v3 arşivini yeni VPS'e yükleyin, [yöneticiyi açın](#download-manager) ve **3. Backups → 3. Restore backup** seçeneğini seçin.
+3. Onaylamadan önce sistemi, mimariyi ve bileşen listesini kontrol edin. Geri yükleme hedef VPS'teki proje verilerinin üzerine yazar. Yönetici sistem güncellemelerini bekliyorsa sunucuyu yeniden başlatmayın.
+4. Alan adlarını yeni IP'ye yönlendirin. Panele giriş yapmayı ve cihazdan bağlanmayı deneyin.
+
+Hedefte Telegram Web Proxy Manager kuruluysa tam geri yükleme engellenir. Telegram proxy ayarlarını ayrıca yedekleyin.
+
+[Tam geri yükleme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) · [Aynı VPS'te geri yükleme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#same-host-restore)
+
+</details>
+
+<a id="update-from-2x"></a>
+<a id="restore-clients"></a>
+<a id="2x-sürümünden-geçiş"></a>
+<a id="i̇stemcileri-ve-abonelikleri-geri-yükleme"></a>
+
+<details>
+<summary><strong>İstemcileri yeni bir AUTO NGINX kurulumuna aktarma</strong></summary>
+
+1. Backup v3 arşivini bilgisayarınıza kaydedin. Eski bağlantıların çalışması için panel alan adını ve abonelik türlerini koruyun.
+2. [Yeni kurulum](#installation) sırasında ilk istemciyi oluşturma sorusuna `N` yanıtını verin. Arşivi VPS'e yükleyin.
+3. **3. Backups → 4. Restore clients and subscriptions** seçeneğini kullanın. Raporu, her istemcinin erişebildiği bağlantıları ve eski abonelik adreslerini kontrol edin.
+
+İstemcilere yeni kurulumdaki uyumlu ve etkin tüm yerel gelen bağlantılar atanır. Kişiye özel atamaları panelde gözden geçirin. Yönlendirmeyi ve sunucu zincirini yeniden yapılandırın.
+
+[Yeniden kuruluma hazırlık](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall) · [Adım adım istemci aktarımı](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients)
+
+</details>
+
+[İstemcileri VPM'e taşıyın →](#vps-premium-manager)
+
+<a id="cascade"></a>
+<a id="-i̇ki-sunuculu-kaskad"></a>
+<a id="gerekenler"></a>
+<a id="1-çıkış-sunucusunda-anahtar-oluşturma"></a>
+<a id="2-giriş-sunucusunu-bağlama"></a>
+<a id="3-durumu-kontrol-etme"></a>
+<a id="4-kaskad-bağlantısını-kesme"></a>
+<a id="bilinmesi-gerekenler"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-routes.png" width="32" alt=""> İki VPS'i zincirleme bağlama
+
+<p align="center">
+<picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-paths-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-paths.png" width="100%" alt="Traffic to Russian sites goes directly from the entry VPS. Other eligible traffic goes through the exit VPS.">
+</picture>
+</p>
+
+Cihazınız giriş VPS'ine bağlanır. Varsayılan olarak bu sunucu Rus sitelerine doğrudan erişir, zincire dahil diğer trafiği çıkış VPS'ine yönlendirir.
+
+**Giriş VPS'inde** WARP'ı kapatın. Çıkış sunucusunda açık kalabilir.
+
+<details>
+<summary><strong>Sunucuları bağlama ve rotayı kontrol etme</strong></summary>
+
+
+Her iki 3X-UI paneline de erişebildiğinizi kontrol edin. İki sunucuyu ayrı ayrı yedekleyin. Her ikisinde de [yöneticiyi açın](#installation-vs-update) ve **5. Cascade** seçeneğine girin.
+
+1. Çıkış VPS'inde **1. Create key (exit server)** seçeneğini kullanın. `vless://` bağlantısını kopyalayın. Erişim sağladığı için gizli tutun.
+2. Giriş VPS'inde **2. Connect exit server (entry server)** seçeneğini açıp bağlantıyı yapıştırın. Kısa süreli bir kesinti olabilir.
+3. İki sunucuda da **3. Status** bölümünü açın. Giriş VPS'ine bağlanın ve çıkış sunucusu üzerinden açılması gereken bir sitede genel IP adresinizi kontrol edin.
+
+**Bağlantıyı kesmeden önce** yük dengeleyici kullanıyorsanız [zinciri ayarlarından çıkarın](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/). Giriş sunucusunda **4. Disable** seçeneğini kullanın. Çıkışı yalnızca başka sunucular kullanmıyorsa devre dışı bırakın.
+
+AmneziaWG trafiği zincirden geçmez. Özel kurallar rotayı değiştirebilir. Otomatik geçiş için yedek çıkış ve yük dengeleyici gerekir.
+
+[Zincir kurulumu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) · [Yönlendirme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) · [Başka bir çıkış sunucusu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/)
+
+</details>
+
+<a id="services"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-network.png" width="32" alt=""> Bağlantılar ve hizmetler
+
+<a id="-connection-profiles"></a>
+<a id="4--ek-bağlantılar"></a>
+<a id="41-websocket-ve-trojan-grpc"></a>
+<a id="44--cdn-için-vless--xhttp"></a>
+<a id="-bağlantı-profilleri"></a>
+<a id="abonelikler"></a>
+<a id="connection-profiles"></a>
+<a id="4--vless-xtls-vision"></a>
+<a id="42--vless-xtls-vision"></a>
+<a id="42-vless-xtls-vision"></a>
+<a id="5--amnezia-wg"></a>
+<a id="43--amnezia-wg"></a>
+<a id="43-amnezia-wg"></a>
+<a id="xhttp-cdn"></a>
+<a id="warp-ru"></a>
+<a id="7--automatic-client-and-subscription"></a>
+<a id="subscriptions"></a>
+
+<details>
+<summary><strong>Ek bağlantı profillerini seçme</strong></summary>
+
+Başlangıçta **VLESS REALITY, VLESS XHTTP ve Hysteria2** yeterlidir. Panelden profilleri değiştirdiğinizde uygulamadaki aboneliği yenileyin.
+
+| Ek profil | Gereksinimler |
+| --- | --- |
+| VLESS WebSocket ve Trojan gRPC | Kurulum sırasında birlikte etkinleştirilir |
+| VLESS XTLS Vision | VPS'e yönlendirilmiş üçüncü bir alan adı |
+| AmneziaWG 3.1 | Panelde ayrı bir istemci ve açık UDP 8443 bağlantı noktası |
+| CDN için XHTTP | CDN sağlayıcınızda ayarları yapın. Başlangıçta kapalı olan profili etkinleştirip istemciye atayın. |
+
+Kullanmadığınız hazır bağlantıları **panelde devre dışı bırakın**. Bağlantıları ve ilişkili Host kayıtlarını silmeyin. Yönetici bunları alan adı değişiminde kullanır.
+
+[Profiller ve WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/) · [Panelde neleri değiştirebilirsiniz?](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes)
+
+</details>
+
+<a id="cover-sites"></a>
+<a id="-kamuflaj-siteleri-ve-http3"></a>
 <a id="1--3x-ui-panel-domain"></a>
-
-### 1. 🌐 3X-UI panel alan adı
-
-Yönetim paneline, aboneliklere ve ek web hizmetlerine erişmek için kullanacağınız alan adını girin.
-
-Oturum açmak için **6. My server details** altında gösterilen yolu içeren tam HTTPS adresini kullanın. Alan adının kökünde kamuflaj sitesi açılır.
-
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
-### 2. 🛰️ VLESS REALITY alan adı
+<details>
+<summary><strong>Panel ve REALITY alan adlarındaki karşılama siteleri</strong></summary>
 
-REALITY için ikinci bir alan adı girin. Her iki alan adının DNS kayıtları da VPS'inizin IP adresine işaret etmelidir.
+Her alan adı için görselleri ve menüleri olan, birden fazla sayfadan oluşan ayrı bir site hazırlanır. Kurulum programı 2.592 metin ve tasarım birleşiminden seçim yapar.
 
-**Uyarı:** kurulum parametreleriyle çalıştırmak dil seçimini ve ana menüyü atlayarak Installation işlemini doğrudan başlatır. Yalnızca temiz bir VPS'de veya Backup arşivini VPS dışında sakladıktan sonra bilinçli bir yeniden kurulum için kullanın. İki alan adını komut satırında belirtebilirsiniz:
+REALITY alan adında HTTPS ve HTTP/3 üzerinden aynı site görünür. Panele girmek için **6. My server details** bölümündeki tam adresi kullanın.
 
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
-```
-
-`panel.example.com` ve `reality.example.com` değerlerini kendi alan adlarınızla değiştirin. İsteğe bağlı özellikler kurulum sırasında yine sorulur.
-
-<a id="3--enhanced-vps-security"></a>
-
-### 3. 🔐 Gelişmiş VPS güvenliği
-
-Kurulum aracı SSH koruması için Fail2ban'ı, şifreli sistem DNS'ini (DoT) ve otomatik güvenlik güncellemelerini yapılandırır. Koşullar uygunsa, ek güvenlik seçiminizden bağımsız olarak 1 GiB swap dosyası da oluşturur.
-
-- **Otomatik güvenlik güncellemeleri.** Paket listeleri 02:30'da güncellenir, güvenlik güncellemeleri 02:50'de yüklenir.
-- **Otomatik yeniden başlatma — 04:38.** Güncellemeler yeniden başlatma gerektiriyorsa sunucu bu saatte, **aktif kullanıcı oturumları olsa bile** yeniden başlatılır; mevcut bağlantılar kesilebilir.
-
-Saatler VPS'in yerel saat dilimine göredir.
-
-**Önemli:** Bu seçenek SSH parola girişini kapatmaz ve sunucu yönetiminin yerini almaz. Önce SSH anahtarıyla girişi ayarlayın, ardından parola ile kimlik doğrulamayı kendiniz kapatın.
-
-[VPS güvenlik ayarları](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
-
-### 4. 🧩 Ek bağlantılar
-
-REALITY, XHTTP ve Hysteria2 otomatik kurulur. İsterseniz VLESS WebSocket, Trojan gRPC, XTLS Vision, AmneziaWG ve CDN için XHTTP bağlantılarını ayrıca seçebilirsiniz.
-
-`N` seçilirse ek bağlantılar oluşturulmaz ve 4.1-4.4 soruları atlanır. `y` yanıtıyla her biri ayrı ayrı sorulur.
-
-#### 4.1. WebSocket ve Trojan gRPC
-
-`y` seçilirse iki bağlantı da etkin olarak oluşturulur. `N` seçilirse hiçbiri oluşturulmaz.
-
-<a id="4--vless-xtls-vision"></a>
-
-#### 4.2. 🔗 VLESS XTLS Vision
-
-**XTLS Vision üçüncü ve ayrı bir alan adı gerektirir**; bu alan adı panel ve REALITY alan adlarından farklı olmalıdır. DNS kaydı VPS IP adresine yönlendirilmelidir. HTTPS sertifikası ve nginx yönlendirmesi otomatik yapılandırılır.
-
-Panelde Vision bağlantısını devre dışı bırakırsanız yeniden etkinleştirene kadar sitesine erişilemez. Yeni kurulumlarda REALITY devre dışı olsa bile sitesi çalışır.
-
-<a id="5--amnezia-wg"></a>
-
-#### 4.3. 🔑 Amnezia WG
-
-Kurulum aracı **UDP/8443** üzerinden AmneziaWG 3.1'i yapılandırır ve gerekli UFW kuralını otomatik ekler.
-
-Kurulumdan sonra 3X-UI panelinden bir istemci oluşturun ve uyumlu bir Amnezia uygulaması için yapılandırmayı veya `vpn://` bağlantısını alın.
-
-Kurulum aracı sunucu bağlantısını oluşturur; AmneziaWG istemcilerini otomatik oluşturmaz.
-
-<a id="xhttp-cdn"></a>
-
-#### 4.4. 🌐 CDN için VLESS + XHTTP
-
-> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
-
-İstemci ile Xray arasında ek VLESS ML-KEM-768 native şifrelemesi varsayılan olarak etkindir ve Vision destekler. İstemci çekirdeği VLESS Encryption desteklemelidir; şifreleme panelden kapatılabilir.
-
-*Ek bağlantı · Varsayılan olarak kurulmaz (`N`)*
-
-CDN üzerinden kullanıma önceden hazırlanmış, packet-up modunda XHTTP taşımasını kullanan ayrı bir VLESS bağlantısı oluşturulur. Bağlantı 3X-UI panelinde devre dışı bırakılmış olarak oluşturulur.
-
-Panelin mevcut HTTPS alan adı kullanılır; ek alan adı veya sertifika gerekmez. Etkinleştirdikten sonra bağlantı CDN olmadan doğrudan da kullanılabilir.
-
-CDN kullanmak için sağlayıcınızı kendiniz yapılandırmalı ve 3X-UI içindeki Host ayarlarını değiştirmelisiniz. Kurulum aracı CDN hizmetlerini yapılandırmaz; kendi ihtiyaçlarınıza uyarlayabileceğiniz hazır bir sunucu profili sağlar.
-
-<a id="warp-ru"></a>
-
-### 5. 🌐 Rus siteleri için Cloudflare WARP
-
-*İsteğe bağlı yönlendirme · Rusça menüde varsayılan olarak açık (`Y`), İngilizce menüde kapalı (`N`)*
-
-Bu VPS'i Kaskad giriş sunucusu olarak kullanacaksanız `N` seçin. WARP giriş sunucusuyla uyumlu değildir, ancak çıkış sunucusunda kullanılabilir.
-
-Özellik etkinleştirildiğinde kurulum aracı Cloudflare'a bir cihaz kaydeder ve hizmet koşullarını kabul eder.
-
-Kurulum aracı, Xray yapılandırmasına `warp-masque` adlı bir giden bağlantı ve üç yönlendirme kuralı ekler:
-
-- **WARP - RU:** `geosite:category-ru` listesindeki Rus alan adları.
-- **WARP - RU2:** `geoip:ru` listesindeki IP adresleri.
-- **WARP - RU3:** `ipify.org`, `ifconfig.me`, `checkip.amazonaws.com`, `ipapi.is`, `iplocate.io`, `ip.sb` ve `2gis.com`.
-
-Kurallar yönlendirme listesinin sonuna eklenir; önceki kurallar önceliğini korur. Bu, istemciler için ayrı bir bağlantı profili veya sistem genelinde çalışan bir VPN değildir: yönlendirme Xray içinde yapılır.
-
-[Bağlantılar, nginx ve WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
-
-<a id="7--adguard-home--dns-over-https"></a>
-<a id="6--adguard-home--dns-over-https"></a>
-
-### 6. 🛡️ AdGuard Home + DNS-over-HTTPS ve DNS-over-TLS
-
-Reklam ve izleyicileri engellemek, istemcileri yönetmek ve DNS sorgularını şifrelemek için kişisel DNS sunucusu. Cihazlar DoH veya isteğe bağlı DoT kullanabilir; örneğin Android'in «Özel DNS» ayarıyla.
-
-Ek alan adı gerekmez.
-
-Adresler kurulum raporunda ve daha sonra **6 - My server details** bölümünde gösterilir. AdGuard Home parolası sonradan görüntülenemez; kurulumda kaydedin.
-
-AdGuard Home, VPS'nin sistem DNS'inden bağımsızdır. Kurulumu VPS'nin, Xray'in veya istemci uygulamalarının DNS'ini otomatik olarak buraya yönlendirmez. Kullanmak istediğiniz cihaz veya uygulamada DNS'i ayarlayın, ardından AdGuard Home sorgu günlüğünü kontrol edin.
-
-İzin verilen istemciler listesi yapılandırılmadıysa rastgele DoH yolu kişisel kullanım için yeterlidir. URL'yi gizli tutun: rastgele bir yolu tahmin etmek zordur, ancak bu bir kimlik doğrulama yöntemi değildir.
-
-[ClientID](https://adguard-dns.io/kb/adguard-home/clients/#clientid) isteğe bağlıdır. Özellikle tahmin edilebilir `/dns-query` yolunu kullanan eski kurulumlarda cihazları ayırt etmek, ayrı kurallar belirlemek ve erişimi kısıtlamak için yararlıdır. Uzun rastgele kimliklerle kalıcı istemciler oluşturun; erişimi kısıtlamak istiyorsanız bunları **Settings → DNS settings → Access settings → Allowed clients** bölümüne ekleyin. Gerekli diğer kayıtları koruyun.
-
-[AdGuard Home ve kişisel DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/)
-
-#### 6.1. DNS-over-TLS (DoT)
-
-DoT özellikle Android'in yalnızca alan adı alan «Özel DNS» ayarında kullanılır. İhtiyacınız yoksa `N` olarak bırakın.
-
-- DoT, `panel.example.com` adresinde **853** portunu kullanır. UFW kuralı otomatik eklenir, panel alan adının sertifikası kullanılır.
-- **853 portu tüm internete açıktır.** DoT ClientID taşımaz; sunucu adresini bilen herkes bağlanabilir. Aşırı yükü önlemek için kaynak IP başına eşzamanlı bağlantı sayısı yaklaşık 50 ile sınırlıdır.
-- DoT sorguları AdGuard Home günlüğünde `127.0.0.1` olarak görünür, çünkü Nginx bunları aynı sunucuda yerel olarak iletir. Günlükten farklı DoT cihazları ayırt edilemez.
-- İzin verilen istemciler listesi yapılandırılmışsa DoT'nin çalışması için `127.0.0.1` adresini ekleyin; yukarıdaki ClientID açıklamasına bakın.
-
-[DoT'yi ayarlama veya kapatma](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
-
-<a id="7--otomatik-istemci-ve-abonelik-oluşturma"></a>
-
-<a id="8--otomatik-istemci-ve-abonelik-oluşturma"></a>
-
-<a id="7--automatic-client-and-subscription"></a>
-<a id="8--automatic-client-and-subscription"></a>
-
-### 7. 👤 Otomatik istemci ve abonelik oluşturma
-
-İlk istemci için Y, Backup arşivinden istemcileri geri yükleyecekseniz N seçin. Abonelik bağlantısını uyumlu uygulamaya ekleyin.
+Nginx istek sıklığını yalnızca herkese açık sayfalarda sınırlar. Proxy, panel ve abonelikler bu sınırın dışındadır.
 
 </details>
-
-Kurulum sonunda **panel adresi, kullanıcı adı ve parola, tanılama adresi ve abonelik bağlantısı** (otomatik istemci oluşturulduysa) gösterilir. AdGuard Home seçildiyse yönetim adresi, parolası ve DoH uç noktası da görüntülenir. WARP yapılandırmasının sonucu da raporda gösterilir.
-
-> [!IMPORTANT]
-> `PARTIAL` veya bir uyarı görürseniz sonuç raporundaki **Core stack** satırına bakın. İsteğe bağlı bir bileşenin ayarları geri alınsa bile ana servisler çalışabilir. Yeniden kurmadan önce hatanın nedenini belirleyin.
-
-İşletim sistemi güncellemesi yeniden başlatma gerektiriyorsa kurulum aracı bunu bildirir. **İlk yeniden başlatma elle yapılır:** `sudo reboot`.
-
-<a id="installation-vs-update"></a>
-
-## 🔄 Güncelleme veya yeni sürüme geçiş
-
-**Çalışan bir sunucuyu yeniden kurmanız gerekmez.** İndirme işlemi yalnızca betik dosyasını değiştirir. v3.4.0 ile birlikte yerinde proje güncellemesi kaldırıldı. Alan adı değişiklikleri, yedekleme ve geri yükleme için abonelik gerekmez.
-
-Değişikliklerden önce Backup v3 arşivini VPS dışında saklayın. Panel için 3x-ui'nin kendi güncelleyicisini kullanın. Xray çekirdeğinin sürümünü panelde seçin. Uyumluluk belirli sürümlerde, standart yollarla ve SQLite ile test edilir. Ardından panele girişi ve bir istemci bağlantısını kontrol edin.
-
-Yeni kurulumda istemcileri korumak için önce Backup v3 arşivini indirin ve ilk istemciyi oluşturma adımını atlayın. **[3] Backups → [4] Restore clients and subscriptions** yolunu izleyin. Abonelik bağlantılarını korumak için aynı panel alan adını ve abonelik türlerini kullanın. [Geçiş kılavuzu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
-
-<a id="projeyi-güncelleme"></a>
-<a id="update-in-place"></a>
-<a id="updating-the-project"></a>
-
-### Yeniden kurmadan güncelleme
-
-**Yalnızca [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0) sürümüne geçiş için.** 7. seçenekte Update bulunan son sürüm budur. v3.0.0 ve üzeri uyumlu kurulumlar için bu sürümün notlarındaki komutu ve adımları kullanın. Yönetici önce uyumluluğu denetler ve yedek alır. Bu seçenekle v3.4.0 sürümüne geçilemez. [v3.3.0 uyumluluk koşulları](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
-
-> [!CAUTION]
-> Önce yedeği VPS dışında saklayın. Yönetilen dosyalardaki elle yaptığınız değişikliklerin üzerine yazılabilir. `ROLLBACK UNVERIFIED` görürseniz yedeği ve kurtarma dosyalarını saklayın, yeniden kurmayın. **[R] Recover interrupted Update** seçeneği görünürse onaylamadan önce uyarıyı okuyun. Kurtarma sırasında servisler durabilir ve veriler geri alınabilir. [v3.3.0 kurtarma kılavuzu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error).
-
-<a id="update-from-2x"></a>
-
-### 2.x sürümünden geçiş
-
-Geçiş için kendi kurulumunuza ait uyumlu bir Backup v3 arşivi gerekir (v2.4.0 ve sonrası).
-
-1. Backup v3 oluşturup VPS dışına indirin. Özel giden bağlantıları, yönlendirme kurallarını ve diğer ayarları ayrıca saklayın.
-2. Yeni sürümü mevcut veya yeni VPS'ye kurun. Abonelik URL'lerini korumak için eski panel alan adını kullanın ve otomatik istemci oluşturmayı atlayın.
-3. **3 — Backups → 4 — Restore clients and subscriptions** seçeneğini seçip arşivinizi belirtin.
-4. Özel ayarları yeniden uygulayın, abonelikleri yenileyin ve bağlantıları test edin.
-
-Tam Restore, projeyi güncellemek için değil arşivlenmiş yapılandırmaya dönmek içindir.
-
-**[Temiz kurulum ve istemci kurtarma](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)**
-
-[Tam geri yükleme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore)
-
-nginx, Linux çekirdeği ve diğer sistem paketlerini işletim sistemi araçlarıyla ayrı güncelleyin.
-
-<a id="cover-sites"></a>
-
-## 🌐 Kamuflaj siteleri ve HTTP/3
-
-**Basit yer tutucu sayfalar yerine gerçek web siteleri.** Yeni kurulumlarda panel ve REALITY için otomatik olarak farklı, çok sayfalı siteler oluşturulur. Çalışan gezinme bağlantıları, görseller ve mobil uyumlu tasarımlarla birlikte en az 2592 hazır tasarım ve metin kombinasyonu bulunur. İsteğe bağlı XTLS Vision için ayrı bir site seçilir.
-
-**Her kurulumun görünümü farklıdır.** Site adları, renkler, görseller, simgeler ve metinler otomatik olarak kişiselleştirilir. Ek sayfalarda farklı içerikler ve yayın tarihleri bulunur. Seçilen tasarım Backup/Restore ve alan adı değişiklikleri sırasında korunur.
-
-**HTTP/3 kamuflajlı Hysteria2.** REALITY alan adında TCP üzerinden normal HTTPS ve UDP üzerinden kimlik doğrulaması yapılmamış HTTP/3 istekleri aynı eksiksiz web sitesini görüntüler. Panel ve abonelikler, halka açık HTTP/3 kamuflajından ayrı tutulur.
-
-**Aşırı HTTP isteklerine karşı koruma.** v2.9.0'dan itibaren yeni kurulumlarda Nginx, herkese açık kamuflaj sitelerinde her IP ve site için saniyede 20, site başına toplam saniyede 200 istek sınırı uygular ve kısa süreli artışlara izin verir. Sınırı aşan isteklere siteyle uyumlu bir hata sayfası ve HTTP 429 yanıtı verilir. Bu sınırlar proxy bağlantılarını, paneli, abonelikleri, AdGuard Home'u veya Telegram WEB Proxy'yi etkilemez. DDoS korumasının yerini tutmaz.
-
-<a id="-connection-profiles"></a>
-
-<a id="connection-profiles"></a>
-
-## 🚀 Bağlantı profilleri
-
-| Bağlantı | Ne zaman oluşturulur |
-| --- | :---: |
-| VLESS + REALITY | ✅ Her zaman, etkin |
-| VLESS + XHTTP | ✅ Her zaman, etkin |
-| Hysteria2 | ✅ Her zaman, etkin |
-| VLESS + WebSocket (TLS) | 🔧 İsteğe bağlı, seçilirse etkin |
-| Trojan + gRPC | 🔧 İsteğe bağlı, seçilirse etkin |
-| VLESS + XTLS Vision | 🔧 İsteğe bağlı, üçüncü alan adı gerekir |
-| Amnezia WG | 🔧 İsteğe bağlı |
-| VLESS + XHTTP for CDN | 🔧 İsteğe bağlı, kapalı oluşturulur |
-
-REALITY, XHTTP ve Hysteria2 kurulumdan hemen sonra çalışır. Diğer bağlantılar yalnızca 4. adımdaki ek bağlantı sorusuna `y` yanıtı verilirse oluşturulur. Seçilmeyen bağlantılar oluşturulmaz.
-
-CDN için XHTTP kapalı oluşturulur; etkinleştirilip istemci bağlanana kadar aboneliklerde yer almaz. 2.7.0 öncesinde kurulmuş sunuculardaki WebSocket ve Trojan gRPC ise eskisi gibi mevcut ve devre dışı kalır.
-
-İstemcileri kurulum sırasında veya daha sonra panelde oluşturabilirsiniz. AmneziaWG için ayrı istemci gerekir. Uyumluluk kullanılan istemci uygulamasına ve sürümüne, CDN XHTTP için ayrıca CDN sağlayıcısına bağlıdır.
-
-[Bağlantılar, nginx ve WARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
-
-<a id="subscriptions"></a>
-
-### Abonelikler
-
-Standart abonelikler, JSON ve **Mihomo / Clash** nginx üzerinden HTTPS ile sunulur. `provider=1`, tam Clash yapılandırması yerine proxy provider'lar için özgün aboneliği döndürür.
 
 <a id="nodes"></a>
-
-## 🌐 3x-ui düğümleriyle birden çok VPS'yi yönetme
-
-Düğüm, ana panel üzerinden yönetilen başka bir 3x-ui panelidir. Birden çok sunucunun istemcilerini ve gelen bağlantılarını yönetebilir, bağlantı profillerini tek abonelikte birleştirebilirsiniz. Örneğin Kaskad giriş sunucusunu mevcut çıkış paneline ekleyin; seçtiğiniz istemcilere yalnızca giriş bağlantılarını veya iki VPS'deki XHTTP bağlantılarını sunun. Abonelik URL'leri değişmez.
-
-**Eski bağlantıları kaldırmadan önce:** ana paneldeki abonelik yenileme aralığını ve istemci uygulamasında otomatik yenilemenin açık olup olmadığını kontrol edin. Önce yeni bağlantıları ekleyin, indirildiklerini ve çalıştıklarını doğrulayın, sonra eski bağlantıların ilişkilendirmesini kaldırın. Düğüm yönetimi ve Kaskad yönlendirmesi farklı işlevlerdir. Her paneli güncellemeden önce ilgili VPS'de yedek alın ve indirin.
-
-[Adım adım kılavuz](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) · [3x-ui düğüm belgeleri (İngilizce)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
-
-<a id="change-domains"></a>
-
-## 🌐 Alan adlarını değiştirme
-
-Ana menüden **2 — Change Domains** seçin. Panel alan adını, REALITY alan adını veya ikisini yeniden kurulum olmadan değiştirebilirsiniz. Yeni DNS kayıtları VPS'yi göstermeli ve sertifika alımı için TCP/80 erişilebilir olmalıdır. Alan adları birbirinden ve Vision alan adından farklı olmalıdır.
-
-Değişikliklerden önce otomatik olarak tam Backup v3 oluşturulur. İstemciler, anahtarlar, ayarlar ve trafik istatistikleri korunur. Vision alan adı değişmez. İşlemden sonra abonelik URL'lerini ve istemci yapılandırmalarını güncellemeniz gerekebilir.
-
-Yalnızca tanınan proje kurulumları desteklenir; buna uyumlu v2.1.7 kurulumları da dahildir. Hata olursa **yedekleri veya kurtarma verilerini silmeyin**. `ROLLBACK_UNVERIFIED` görürseniz işlemi durdurun ve tanılama bilgilerini saklayın. [Ayrıntılar, sınırlamalar ve kurtarma](docs/MANAGER.md#change-domains).
-
-[Adım adım alan adı değiştirme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/)
-
-<a id="backup--restore"></a>
-
-<a id="backup-restore"></a>
-
-## 💾 Yedekleme ve geri yükleme
-
-Ana menüde **3 — Backups** bölümünü açarak yedek oluşturabilir, arşivleri listeleyebilir veya Restore çalıştırabilirsiniz. İşletim sistemini yeniden kurduktan sonra ya da başka bir VPS'ye taşınırken yedeği kullanabilirsiniz. Geri yükleme için işletim sistemi, sürümü ve işlemci mimarisi yedekle aynı olmalıdır.
-
-Tam Backup v3 arşivlenmiş yönetilen sistemi geri yükler; **Restore clients and subscriptions** ise yalnızca kullanıcı verilerini yeni kuruluma aktarır. Güncel yönetici Backup v3'ü (projenin v2.4.0 sürümünden itibaren oluşturulur) destekler; eski arşiv biçimleri desteklenmez. Yedek biçiminin sürümü ile projenin sürümü farklıdır. TWPM verileri ayrı yönetilir ve hedef VPS'de TWPM kuruluysa tam Restore engellenir.
-
-Yeni bir VPS'te menüden Restore yapıldığında otomatik sistem güncellemelerinin bitmesi beklenir (en fazla 60 dakika); bu sırada sunucuyu yeniden başlatmayın.
-
-Backup v3 arşivleri `/var/backups/x-ui/` konumunda saklanır. VPS dışında bir kopyasını tutun; arşivler parolalar, özel anahtarlar ve istemci verileri içerir.
-
-| Hedefiniz | Kılavuz |
-| --- | --- |
-| Yedek oluşturma ve indirme | [Yedek oluşturma](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) |
-| Önceki duruma dönme veya tüm sistemi taşıma | [Tam geri yükleme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) |
-| Temiz kurulumda istemcileri ve abonelik yollarını koruma | [İstemci aktarımı](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) |
-
-<a id="recovery-on-a-new-vps"></a>
-
-<a id="restore-on-new-vps"></a>
-
-### Yeni bir VPS'e geri yükleme
-
-Yedek arşiviyle aynı işletim sistemi ailesine, sürümüne ve mimarisine sahip temiz bir VPS kullanın. Backup v3 arşivini VPS'de özel bir dizine, örneğin `/var/backups/x-ui/` konumuna kopyalayın. IP değiştiyse alan adlarını yeni IP'ye yönlendirin.
-
-1. SSH üzerinden root olarak bağlanın, [Hızlı başlangıç](#installation) komutuyla kararlı yöneticiyi indirip çalıştırın.
-2. Installation yerine **3 — Backups → 3 — Restore backup** seçeneğini seçin. Arşivi seçip onaylayın.
-3. Security ve UFW sorularını yanıtlayın. Paneli, abonelikleri, proxy bağlantılarını ve ek hizmetleri kontrol edin.
-
-Projeyi önceden kurmayın. Tam Restore arşivlenmiş yapılandırmayı geri getirir. SSH erişimi, işletim sistemi ayarları ve diğer hizmetler yöneticinin sorumluluğundadır. Hedef VPS'de TWPM kuruluysa tam Restore engellenir; TWPM verilerini ayrı saklayıp yönetin.
+<a id="-3x-ui-düğümleriyle-birden-çok-vpsyi-yönetme"></a>
 
 <details>
-<summary><strong>Deneyimli kullanıcılar için komutlar ve acil dosya çıkarma</strong></summary>
+<summary><strong>Tek panelden birden fazla VPS yönetme</strong></summary>
 
-Komut satırından root olarak şunları çalıştırabilirsiniz:
+[Diğer sunucuları 3X-UI düğümü olarak ekleyin](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/). Böylece istemcileri tek panelden yönetebilir, farklı VPS bağlantılarını tek abonelikte birleştirebilirsiniz. Zincir kurmanız gerekmez.
 
-```bash
-x-ui-backup backup
-x-ui-backup list
-```
-
-**Geri yüklemeden önce:** Restore komutu yönetilen verileri değiştirir. Menüden farklı olarak UFW'yi etkinleştirmez veya ek Security ayarlarını yapılandırmaz. `ARCHIVE.tar.gz` yerine güvenilir yedeğinizin dosya adını yazın.
-
-```bash
-x-ui-backup restore /var/backups/x-ui/ARCHIVE_NAME.tar.gz
-```
-
-Restore kullanılamıyorsa paket kurmadan veya hizmet başlatmadan elle kurtarma için dosyaları çıkarın. Bash, Python 3 ve arşiv ile hedefe erişim gerekir; root gerekli değildir:
-
-```bash
-x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
-```
-
-Hedef dizin yeni olmalıdır; özgün yollar `files/` altında korunur ve bağlantılar atlanır. Veriler gizli bilgiler içerir; çalışan sunucuya herhangi bir dosyayı kopyalamadan önce inceleyin.
+Eski profilleri kapatmadan önce yenilerini uygulamada deneyin.
 
 </details>
 
-<a id="restore-clients"></a>
-
-### İstemcileri ve abonelikleri geri yükleme
-
-Yeni veya yeniden kurulmuş VPS'de kurulumu bitirdikten sonra **3 — Backups → 4 — Restore clients and subscriptions** seçeneğini açın. Normal bir Backup v3 arşivini numarasıyla seçin veya mutlak yolunu girin. Yeni panelin giriş bilgilerini ve etkinse 2FA kodunu girin. Kullanıcı verileri tüm sistem değiştirilmeden çalışan kuruluma aktarılır.
-
-Arşivden istemci kimlikleri, bağlantı bilgileri, durum, limitler, son kullanma tarihleri, desteklenen sayaçlar ve ortak RAW ve JSON yolları alınır. İstemcilere uygun tüm etkin yerel bağlantılar atanır. Alan adı, sertifikalar, bağlantı ayarları ve altyapının geri kalanı mevcut kurulumdan gelir. Panel AmneziaWG adreslerini mevcut alt ağdan atar. Özel gelen bağlantılar, istemcilerin özel bağlantı atamaları, giden bağlantılar, yönlendirme kuralları, yük dengeleyiciler ve diğer sunucu ayarları aktarılmaz; gerekenleri yeniden oluşturun.
-
-Başarılı aktarımdan sonra panel alan adı ve gereken abonelik türleri korunursa eski abonelik URL'leri geçerli kalır. IP değiştiyse DNS üzerinden alan adını yeni VPS'ye yönlendirin. Yeni kurulumun farklı yollarla oluşturduğu önceki URL'ler çalışmayı bırakabilir. Yeni bağlantı ayarlarını yüklemek için uygulamalarda abonelikleri yenileyin; tekil bağlantı adresleri değişebilir.
-
-E-posta veya abonelik kimliği çakışırsa mevcut kayıt korunur ve arşivdeki istemci atlanır. Boş kimlikler ve arşivde birden fazla kayıtta kullanılan kimlikler de atlanır. `PARTIAL` yolların uygulandığını ve bazı istemcilerin atlandığını, kayıtların eksik olduğunu veya doğrulamanın tamamlanamadığını gösterir. İstemcileri, limitleri, son kullanma tarihlerini ve bağlantıları 3x-ui panelinden kontrol edin.
-
-[İstemci aktarımı](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) · [2.x sürümünden geçiş](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)
-
-<a id="cascade"></a>
-
-## 🔗 İki sunuculu Kaskad
-
-<p align="center">
-<img src="docs-site/assets/readme/cascade-routing-en.png" width="900" alt="Varsayılan yönlendirme: düz turuncu rota çıkış VPS'si üzerinden, kesikli mavi rota Rus kaynaklarına doğrudan.">
-<br><sub>Varsayılan yönlendirme: düz turuncu rota çıkış VPS'si üzerinden, kesikli mavi rota Rus kaynaklarına doğrudan.</sub>
-</p>
-
-Kaskad, 3X-UI AUTO NGINX kurulu iki VPS'i birbirine bağlar: cihazlar giriş sunucusuna bağlanır ve internete çıkış sunucusu üzerinden erişir. Bir VPS'e bağlanmakta sorun yaşıyorsanız veya başka bir ülkedeki sunucu üzerinden internete çıkmanız gerekiyorsa yararlı olabilir.
-
-Rus siteleri ve Rus IP adreslerine giriş sunucusundan doğrudan erişilir. Kurulumdan sonra giriş VPS'inin yönlendirme kurallarından bu davranışı kapatabilirsiniz. Önceki yönlendirme kurallarının eşleşmediği diğer trafik çıkış sunucusundan geçer.
-
-Kurulum için ana menüden **5 — Cascade** seçin. Yapılandırma dosyalarını elle düzenlemeniz gerekmez.
-
-- **WARP:** giriş sunucusuyla uyumlu değildir. Yapılandırılmışsa bağlamadan önce 3X-UI panelinden giden bağlantısını ve kurallarını kaldırın. Çıkış sunucusunda kullanılabilir.
-- **AmneziaWG:** bu bağlantılar çıkış sunucusundan geçmez.
-- **Yönlendirme kuralları:** daha önce tanımlanan kurallar trafiğin bir kısmını başka yollara yönlendirebilir. Yönetici bağlanmadan önce uyarır.
-- **Çıkışa ulaşılamazsa:** yedek çıkışa sahip bir yük dengeleyici yapılandırmadığınız sürece bu çıkışa yönlendirilen trafik bağlantı geri gelene kadar çalışmaz.
-- **Vision üzerinden QUIC:** UDP/443 bu Kaskad üzerinden geçmez.
-- **Alan adı değişikliği:** çıkış VPS'inin alan adlarını değiştirirseniz giriş sunucusundan yeniden bağlamanız gerekir.
-
-| Hedefiniz | Kılavuz |
-| --- | --- |
-| İki VPS'yi bağlama | [Kaskad](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| REALITY veya XHTTP ile başka sunucu ekleme | [REALITY veya XHTTP ile başka sunucu ekleme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/) |
-| Siteler, istemciler ve gelen bağlantılar için rota seçme | [Siteler, istemciler ve gelen bağlantılar için rota seçme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) |
-| Arıza durumunda yedek çıkışa geçme | [Arıza durumunda yedek çıkışa geçme](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) |
+<a id="personal-dns"></a>
+<a id="6-️-adguard-home--dns-over-https-ve-dns-over-tls"></a>
+<a id="kişisel-dns"></a>
+<a id="7--adguard-home--dns-over-https"></a>
+<a id="6--adguard-home--dns-over-https"></a>
+<a id="61-dns-over-tls-dot"></a>
 
 <details>
-<summary><strong>Kaskad kurulumu, durum kontrolü ve bağlantıyı kesme</strong></summary>
+<summary><strong>AdGuard Home ile kişisel DNS</strong></summary>
 
-### Gerekenler
+Reklamları filtrelemek için kurulumda AdGuard Home'u açın. Yönetici parolasını ve kişisel DNS-over-HTTPS (DoH) adresinizi kaydedin. Adresi cihaz veya uygulama ayarlarına girin ve paylaşmayın.
 
-Değişikliklerden önce her VPS'nin Backup arşivini sunucu dışında saklayın. Her iki sunucuda root olarak [güncel kararlı yöneticiyi](#download-manager) indirin.
+Android'de Özel DNS için DNS-over-TLS (DoT) açabilirsiniz. Bu işlem TCP 853'ü açar. **Sunucu adresini bilen herkes sorgu gönderebilir.** Yalnızca DoH kullanıyorsanız DoT kapalı kalsın.
 
-- 3X-UI AUTO NGINX çalışan iki VPS.
-- Her sunucunun 3X-UI panel kullanıcı adı ve parolası.
-- Menüde **5 — Cascade** bulunan güncel kurulum betiği.
-- Giriş sunucusunda WARP kurulu olmamalıdır (elle kaldırabilirsiniz).
+[AdGuard Home kurulumu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [Happ'te DoH](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) · [Android'de Özel DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
 
-### 1. Çıkış sunucusunda anahtar oluşturma
+</details>
 
-İnternete çıkış için kullanacağınız VPS'te güncel kurulum betiğini çalıştırın.
+<a id="telemt-web-manager"></a>
+<a id="telegram-web-proxy-manager"></a>
+<a id="️-telegram-web-proxy-manager"></a>
 
-**5 — Cascade → 1 — Create key (exit server)** seçin.
+<details>
+<summary><strong>Telegram proxy kurulumu</strong></summary>
 
-3X-UI panel kullanıcı adı ve parolasını girin. Giriş sırasında karakterler gizlenir ve bilgiler kaydedilmez. Yönetici, mevcut REALITY bağlantısında `cascade` adlı bir istemci oluşturur ve `vless://` ile başlayan bir anahtar bağlantısı gösterir.
+Ubuntu 24.04 veya 26.04'te önce AUTO NGINX kurun. Ana menüde **4. Telegram Web Proxy Manager** seçeneğini açın ve [Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager) uygulamasının son kararlı sürümünü kurmayı onaylayın.
 
-Bağlantıyı kopyalayın. İkinci sunucuda kullanacaksınız.
+Telegram proxy ayarlarını ayrıca yedekleyin. AUTO NGINX arşivine dahil değildir.
 
-**Anahtar bağlantısını paylaşmayın:** bu bağlantıya sahip olanlar istemciyi kullanarak bağlanabilir.
+[Standart kurulum](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install) · [Rusya'daki VPS için yurt dışı çıkışı](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
 
-### 2. Giriş sunucusunu bağlama
+</details>
 
-Cihazlarınızın bağlandığı VPS'te güncel kurulum betiğini çalıştırın.
+<a id="windows-flag-emojis"></a>
+<a id="️-windows-11de-ülke-bayrakları"></a>
 
-**5 — Cascade → 2 — Connect exit server (entry server)** seçin.
+<details>
+<summary><strong>Windows 11'de ülke bayraklarını gösterme</strong></summary>
 
-3X-UI panel kullanıcı adı ve parolasını girin (kaydedilmezler), ardından ilk adımdaki anahtar bağlantısını yapıştırın. Yapıştırdığınız bağlantı terminalde görünür ancak kaydedilmez.
-
-Yönetici önce çıkış sunucusuyla bağlantıyı test eder. Başarılı olursa `cascade-exit` adlı giden bağlantıyı ve üç `CASCADE` yönlendirme kuralını ekler.
-
-Rus siteleri ve IP adresleri, ilgili kuralları daha sonra kapatmadığınız sürece giriş sunucusundan doğrudan açılır. Diğer uygun trafik çıkış sunucusundan geçer.
-
-**Ayarlar uygulanırken tüm kullanıcıların bağlantısı birkaç saniyeliğine kesilebilir.** Denetim başarısız olursa yönetici önceki yapılandırmayı geri yüklemeyi dener ve sonucu bildirir.
-
-Mevcut istemci bağlantıları ve abonelikler kullanılmaya devam eder. Kaskad için ayrı istemci profili oluşturmanız gerekmez.
-
-### 3. Durumu kontrol etme
-
-Her VPS'te **5 — Cascade → 3 — Status** bölümünü açın.
-
-Yönetici diğer işlemlerde olduğu gibi panel kullanıcı adını ve parolasını sorar.
-
-Sunucudaki giriş ve çıkış rollerinin yapılandırılıp yapılandırılmadığını ve Xray'in çalışıp çalışmadığını gösterir. Bu işlem ayarları değiştirmez.
-
-Ardından giriş VPS'sine bağlı bir cihazdan genel IP adresini kontrol edin.
-
-### 4. Kaskad bağlantısını kesme
-
-Önce giriş VPS'sinde **5 — Cascade → 4 — Disable** ile giriş rolünü devre dışı bırakın. Çıkış istemcisini ancak başka bir giriş sunucusu kullanmıyorsa silin. Bir dengeleyici `cascade-exit` bağlantısına bağımlıysa önce [dengeleyici kılavuzuna](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) göre bu bağımlılığı kaldırın.
-
-**Giriş sunucusunda** yönetici `cascade-exit` bağlantısını ve üç `CASCADE` kuralını kaldırmayı önerir. Diğer bağlantılar ve panel kuralları korunur.
-
-**Çıkış sunucusunda** yalnızca `cascade` istemcisi silinir. Bu anahtarı kullanan giriş sunucuları artık ilgili çıkış üzerinden trafik gönderemez.
-
-Her rolün kaldırılması ayrı onay gerektirir. Giriş sunucusundaki değişiklikler kullanıcı bağlantılarını kısa süreliğine kesebilir.
-
-### Bilinmesi gerekenler
-
-- **Alan adı değişikliği:** çıkış VPS'inin alan adlarını değiştirirseniz giriş sunucusundan yeniden bağlamanız gerekir.
-
-### Yedeklemeler
-
-Tam yedek Kaskad ayarlarını saklar. Yalnızca istemcileri aktarırsanız Kaskad'ı yeniden yapılandırın. Geri yüklemeden sonra VPS'ler arasındaki bağlantıyı kontrol edin.
+Chrome, Edge veya Brave'de bayraklar yerine `FI` ya da `DE` görünüyorsa [Flag Emojis Windows Installer](https://github.com/xPROMSx/flag-emojis-windows-installer) aracını kullanın. Eski yazı tipine geri dönebilirsiniz.
 
 </details>
 
 <a id="-security"></a>
-
+<a id="-güvenlik"></a>
 <a id="security"></a>
+<a id="3--enhanced-vps-security"></a>
 
-## 🔐 Güvenlik
+## <img src="docs-site/assets/readme/horizon/chapter-security.png" width="32" alt=""> Güvenlik ve SSH erişimi
 
-Hizmet arayüzleri doğrudan internete açılmaz: panel, abonelikler ve ek hizmetlere nginx ve HTTPS üzerinden erişilir; dahili portlar yalnızca yereldir. Sadece DNS-over-TLS (DoT) etkinleştirirseniz ek hizmet portu 853 açılır. İstemci bağlantı portları doğası gereği açıktır: TCP ve UDP 443, AmneziaWG seçilirse ayrıca UDP 8443.
+AUTO NGINX, HTTPS ve otomatik sertifika yenilemeyi yapılandırır. SSH ile nasıl oturum açacağınızı siz seçersiniz.
 
-**VPS'inizi nasıl güvenceye alacağınızdan emin değil misiniz?** Kurulum sırasında gelişmiş güvenlik seçeneğini etkinleştirerek SSH kaba kuvvet saldırılarına karşı korumayı, şifreli DNS'i ve güvenlik güncellemelerini otomatik ayarlayabilirsiniz. Önce **Hızlı başlangıç** bölümündeki ayrıntıları ve gece yeniden başlatma takvimini okuyun.
+1. [SSH anahtarıyla girişi ayarlayın](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/).
+2. Mevcut oturumu açık tutun. Yeni bir terminal penceresinde anahtarla girişi deneyin.
+3. Giriş başarılıysa ve artık gerek duymuyorsanız [parolayla girişi kapatın](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/).
 
-**Önemli:** Sunucuya erişimi de koruyun. SSH anahtarları kullanın ve anahtarla girişin çalıştığını doğruladıktan sonra parola ile kimlik doğrulamayı kapatın. Kurulum aracı bunu otomatik yapmaz.
-
-[VPS güvenlik kılavuzu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
-
-- [SSH anahtarlarını ayarlama](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/)
-- [SSH parola girişini kapatma](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/)
-
-### Kişisel DNS
-
-Reklam ve izleyicileri engellemek, istemcileri yönetmek ve DNS sorgularını şifrelemek için kişisel DNS sunucusu. Cihazlar DoH veya isteğe bağlı DoT kullanabilir; örneğin Android'in «Özel DNS» ayarıyla.
-
-AdGuard Home, VPS'nin sistem DNS'inden bağımsızdır. Kurulumu VPS'nin, Xray'in veya istemci uygulamalarının DNS'ini otomatik olarak buraya yönlendirmez. Kullanmak istediğiniz cihaz veya uygulamada DNS'i ayarlayın, ardından AdGuard Home sorgu günlüğünü kontrol edin.
-
-İzin verilen istemciler listesi yapılandırılmadıysa rastgele DoH yolu kişisel kullanım için yeterlidir. URL'yi gizli tutun: rastgele bir yolu tahmin etmek zordur, ancak bu bir kimlik doğrulama yöntemi değildir.
-
-**DoT ve izin verilen istemciler:** DoT ClientID iletmez. Listeyi etkinleştirip DoT kullanıyorsanız `127.0.0.1` adresini ekleyin; aksi takdirde DoT yanıt vermez. Böylece sunucu adresini bilen herkes DoT kullanabilir.
-
-[Kişisel DNS ve Android Özel DNS ayarlama](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [Happ'te DoH](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh)
-
-<a id="telegram-web-proxy-manager"></a>
-
-<a id="telemt-web-manager"></a>
-
-## ✈️ Telegram Web Proxy Manager
-
-[Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager), HTTPS, kamuflaj sitesi ve geri alma destekli güncellemelerle kendi Telegram WEB Proxy sunucunuzu kurmanızı sağlayan bağımsız bir projedir.
-
-**TWPM, 3X-UI'nin varsayılan kurulumuna dahil değildir.** Ana menüdeki 4. seçenekle yöneticiyi başlatabilir veya onay verdikten sonra ayrı olarak kurabilirsiniz. İki proje bağımsız yönetilir.
-
-Telegram Web Proxy Manager, Ubuntu 24.04 ve 26.04 üzerinde kurulabilir.
-
-TWPM, Telemt ile gerçek HTTPS, kendi alan adı ve aynı Nginx örneğini kullanır. Giden trafiğini mevcut Kaskad üzerinden SOCKS5 ile yönlendirecek şekilde de yapılandırabilirsiniz. TWPM'yi ayrı yedekleyin; verileri projenin Backup v3 arşivine dahil değildir.
-
-- [Normal VPS kurulumu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install)
-- [Yurt dışı çıkış sunucusuyla Rusya VPS'sinde kurulum](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
-
+<a id="technical-details"></a>
+<a id="️-teknik-ayrıntılar-ve-uyumluluk"></a>
 <a id="-technical-details-and-compatibility"></a>
 <a id="technical-details-and-compatibility"></a>
 <a id="️-technical-details-and-compatibility"></a>
 
-<a id="technical-details"></a>
+<details>
+<summary><strong>Sistem gereksinimleri, bağlantı noktaları ve koruma</strong></summary>
 
-## ⚙️ Teknik ayrıntılar ve uyumluluk
+- **Sistem.** amd64 (x86_64) için Ubuntu 24.04, Ubuntu 26.04 veya Debian 13.
+- **Bağlantı noktaları.** TCP 80 ve 443 ile UDP 443 gereklidir. Sağlayıcınız erişimi kısıtlıyorsa AmneziaWG için UDP 8443'ü, DoT için TCP 853'ü de açın.
+- **Güvenlik duvarı.** Kurulum programı UFW'yi açmadan önce SSH erişimini denetler. Erişimin süreceğini doğrulayamazsa sizi uyarır ve UFW'yi kapalı bırakır.
+- **Ek koruma.** İsteğe bağlı olarak Fail2ban, VPS için şifreli DNS ve otomatik güvenlik güncellemeleri açılabilir. Yeniden başlatma etkin bağlantıları kesebilir.
 
-- **Sistemler:** Ubuntu 24.04, Ubuntu 26.04 ve Debian 13.
-- **UFW:** 80/tcp, 443/tcp ve 443/udp portlarına izin verir (AmneziaWG seçildiğinde 8443/udp, DoT seçildiğinde 853/tcp). Installation sırasında UFW yalnızca SSH erişimi doğrulandıktan sonra etkinleştirilir; bu güvenli değilse uyarıyla kapalı kalır. Restore sonrasında yönetici UFW'yi **yalnızca ayrıca seçildiğinde** ve güvenlik kontrolleri başarılı olduğunda etkinleştirebilir. `x-ui-backup restore` komutu UFW'yi etkinleştirmez.
-- **Sertifikalar:** Let's Encrypt webroot ve `certbot.timer`, nginx'i durdurmadan sertifikaları otomatik yeniler.
+[VPS güvenliği hakkında daha fazla bilgi](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
 
-- **3x-ui sürümü.** Kurulum aracı panelin ve Xray'in test edilmiş sürümlerini kullanır. `-version <tag>` ile başka bir kararlı panel sürümü (en az v3.8.0) seçebilirsiniz. Uyumluluk doğrulanmadıysa bir uyarı görürsünüz.
+</details>
+
+<details>
+<summary><strong>İngilizce AUTO NGINX rehberleri</strong></summary>
+
+- [İlk kurulum ve alan adı ayarları](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+- [Sunucu bakımı](#installation-vs-update)
+- [Telefon veya bilgisayar bağlama](#device-setup)
+- [Yedekleme ve istemci aktarımı](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/)
+- [Telegram proxy kurulumu](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/)
+- [VPM'e geçiş ve istemci aktarımı](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
+- [Tüm AUTO NGINX ve 3X-UI rehberleri](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+
+</details>
+
+<a id="-vps-premium-manager"></a>
+<a id="vps-premium-manager"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-premium.png" width="32" alt=""> AUTO NGINX'ten VPM'e geçiş
+
+**VPS PREMIUM MANAGER** ile proxy ve DNS hizmetlerini tek menüden yönetin. 3X-UI ve Xray'i ayrı ayrı güncelleyin, kişisel Telegram proxy bağlantıları oluşturun ve tüm uygulamaları tek arşivde yedekleyin. VPM ücretli abonelik gerektirir.
+
+[AUTO ile karşılaştırın](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [Tarayıcıda deneyin](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo)
+
+<a id="transfer-to-vpm"></a>
+
+### Abonelik bağlantılarını koruma
+
+VPM'de 3X-UI kurulurken istemcileri AUTO NGINX yedeğinden aktarın. Kotalar ve erişim süreleri korunur. Eski panel alan adını VPM sunucusuna yönlendirirseniz kullanıcıların aboneliği yenilemesi yeterlidir.
+
+[**İstemcileri VPM'e taşıma rehberi →**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#auto)
+
+<details>
+<summary><strong>Taşınmadan önce</strong></summary>
+
+AUTO NGINX 3.1.0 veya daha yeni bir sürümle oluşturulmuş Backup v3 arşivi gerekir. Güncel menüde **7. VPS PREMIUM MANAGER → 1. Prepare to transfer clients from AUTO NGINX** seçeneğini kullanın. Arşivi bilgisayarınıza kaydedin.
+
+Ubuntu 24.04 veya 26.04 (amd64) yüklü temiz bir VPS, genel IPv4 adresi, alan adının DNS ayarlarına erişim ve `root` olarak SSH erişimi hazırlayın.
+
+**Kişiye özel kısıtlamaları önceden kaydedin.** Başlangıçta tüm istemcilere aynı bağlantılar atanır. Atamaları gözden geçirin, kısıtlamaları geri yükleyin, zinciri ve özel yönlendirme kurallarını yeniden ayarlayın.
+
+İstemciler yalnızca panel kurulurken aktarılabilir. İkinci bir VPS'te [DNS'i değiştirmeden arşivi test edebilirsiniz](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#check). Mevcut VPS'e Ubuntu'yu yeniden kurmak verileri siler. Önce yedeği ve gerekli dosyaları bilgisayarınıza kaydedin.
+
+</details>
+
+<a id="️-geliştirmeyi-destekleyin"></a>
+<a id="-support-development"></a>
+<a id="support-development"></a>
+<a id="️-support-development"></a>
+
+<p align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/support/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-sail-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-sail.png" width="100%" alt="Support the project. Ways to donate">
+</picture></a>
+</p>
+
+Desteğiniz, yeni sürümleri yayımlamadan önce denediğimiz test sunucularının giderlerini karşılamaya yardımcı olur.
+
+- **Rusya'da** [CloudTips](https://pay.cloudtips.ru/p/9f240c8b) üzerinden SBP, Mir kartı veya banka uygulamanızı kullanabilirsiniz.
+- **Diğer ülkelerde** [Tribute](https://web.tribute.tg/d/S0p) üzerinden kartla bağış yapabilirsiniz.
+- **Kripto para** ile destek için [USDT, USDC, GRAM veya Bitcoin](docs/SUPPORT_TR.md#cryptocurrency) kullanabilirsiniz.
+
+Ayrıca [GitHub'da projeye yıldız verebilir](https://github.com/xPROMSx/3x-ui-auto-nginx), projeyi paylaşabilir veya [hata bildirebilirsiniz](https://github.com/xPROMSx/3x-ui-auto-nginx/issues).
 
 <a id="-credits--origins"></a>
+<a id="-katkılar-ve-köken"></a>
 <a id="credits--origins"></a>
 
-## 🤝 Katkılar ve köken
+<details>
+<summary><strong>Katkıda bulunanlar ve lisanslar</strong></summary>
 
-Bu proje, mozaroc'un [3x-ui-pro](https://github.com/mozaroc/3x-ui-pro) projesini temel alır. Bu proje, [x-ui-pro](https://github.com/mozaroc/x-ui-pro) çatallanmasından doğmuş ve GFW4Fun'ın özgün [x-ui-pro](https://github.com/GFW4Fun/x-ui-pro) projesinden gelmiştir. Mevcut proje artık bağımsız olarak geliştirilmektedir. Fork sonrasında nginx/SNI yönlendirmesi ile XHTTP yapılandırması kapsamlı biçimde yeniden düzenlenmiş, TLS sertifikalarının alınması ve otomatik yenilenmesi yeniden tasarlanmış ve kurtarma/geri alma özellikli Backup / Restore v3 eklenmiştir. Ayrıca UDP/443 üzerinde Hysteria2 desteği sağlanmış ve tespit edilen güvenlik sorunları giderilmiştir. Verilerin korunduğu ve geri alma sonucunun doğrulandığı yerinde güncelleme de eklendi.
+AUTO NGINX, [mozaroc/3x-ui-pro](https://github.com/mozaroc/3x-ui-pro) temelinde bağımsız olarak geliştirilmektedir. Projenin kökeni [mozaroc/x-ui-pro](https://github.com/mozaroc/x-ui-pro) ve ilk [GFW4Fun/x-ui-pro](https://github.com/GFW4Fun/x-ui-pro) projesine dayanır.
 
 Resmî panel [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) projesinden sağlanır. Üçüncü taraf bileşenlerin sahipleri haklarını ve mevcut lisanslarını korur.
 
@@ -673,51 +520,12 @@ xPROMSx tarafından geliştirilen özgün katkılar ve değişiklikler [GNU GPL-
 
 Makalelerimizi dağıtmak, çevirmek veya uyarlamak istiyorsanız şu koşulları inceleyin: [Proje içeriklerinin kullanım koşulları](https://xpromsx.github.io/3x-ui-auto-nginx/en/terms/).
 
-<a id="windows-flag-emojis"></a>
+</details>
 
-## 🖥️ Windows 11'de ülke bayrakları
-
-Windows 11'de **3x-ui** panelini **Chrome, Edge veya Brave** ile açtığınızda ülke bayrakları yerine iki harfli kodlar (`FI`, `DE`, `US`) görüyorsanız, küçük yan projemiz [**Flag Emojis Windows Installer**](https://github.com/xPROMSx/flag-emojis-windows-installer) size yardımcı olabilir. Bayrakların görüntülenmesini sağlar, Windows'un özgün yazı tipini korur ve yapılan değişiklikleri geri alma imkânı sunar.
-
-<a id="-support-development"></a>
-<a id="️-support-development"></a>
-
-## 💎 VPS PREMIUM MANAGER
-
-Web panelli 3X-UI veya panelsiz Xray ile başlayın. İsterseniz Telegram Proxy ve AdGuard Home ekleyin. Tek bir menüden istemcileri yönetebilir, uygulamaları ayrı ayrı güncelleyebilir ve ayarları tek bir arşive yedekleyebilirsiniz.
-
-VPM abonelikle sunulur. 3X-UI AUTO NGINX'i ücretsiz kullanmaya devam edebilirsiniz.
-
-[**Demoyu açın**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [Özellikleri karşılaştırın](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [İstemcileri AUTO NGINX'ten aktarın](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
-
-<a id="support-development"></a>
-
-## ❤️ Geliştirmeyi destekleyin
-
-Bu projeyi yararlı buluyorsanız geliştirilmesine gönüllü olarak destek olabilirsiniz. Proje ve tüm özellikleri, bağışlardan bağımsız olarak ücretsiz ve açık kaynaklı kalır.
-
-Tribute, Visa ve Mastercard kartlarını destekler. CloudTips Rus bankalarının kullanıcıları için alternatif bir yöntemdir. Bağışlar test VPS'lerinin masraflarını, yeni özellikleri ve güncel belgeleri destekler.
+---
 
 <div align="center">
 
-[![Tribute ile bağış yap](https://img.shields.io/badge/Tribute%20ile%20ba%C4%9F%C4%B1%C5%9F%20yap-EA4AAA?style=for-the-badge)](https://web.tribute.tg/d/S0p)
-[![Telegram'da bağış yap](https://img.shields.io/badge/Telegram'da%20ba%C4%9F%C4%B1%C5%9F%20yap-356FA8?style=for-the-badge)](https://t.me/tribute/app?startapp=dS0p)
-[![Tüm destek yöntemleri](https://img.shields.io/badge/T%C3%BCm%20destek%20y%C3%B6ntemleri-355A78?style=for-the-badge)](docs/SUPPORT_TR.md)
-
-</div>
-
-- **🌍 Uluslararası:** [Tribute ile destekleyin (banka kartı)](https://web.tribute.tg/d/S0p)
-- **🇷🇺 Rusya:** [SBP / Mir ile destekleyin (banka uygulaması)](https://pay.cloudtips.ru/p/9f240c8b)
-- **Kripto paralar:** [USDT, USDC, GRAM, Bitcoin](docs/SUPPORT_TR.md#cryptocurrency).
-
-[İngilizce web sitemizden projeyi destekleyin](https://xpromsx.github.io/3x-ui-auto-nginx/en/support/)
-
-⭐ Kurulum aracı işinize yaradıysa başkalarının da projeyi keşfetmesi için [GitHub'da yıldız verebilirsiniz](https://github.com/xPROMSx/3x-ui-auto-nginx).
-
-<div align="center">
-
-**İki alan adı. Birkaç dakika. Kendi 3x-ui / Xray sunucunuz.**
-
-[Kurulum](#installation) · [Bakım](#installation-vs-update) · [Belgeler](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [Sürümler](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [Sorunlar](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+[Kurulum](#installation) · [Bakım](#installation-vs-update) · [Belgeler](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [Sürümler](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [Sorunlar](https://github.com/xPROMSx/3x-ui-auto-nginx/issues) · [Başa dön](#3x-ui-auto-nginx)
 
 </div>

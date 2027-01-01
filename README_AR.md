@@ -1,671 +1,527 @@
-<div align="center">
-
-[🇷🇺 Русский](README.md) · [🇬🇧 English](README_EN.md) · 🇪🇬 **العربية** · [🇮🇷 فارسی](README_FA.md) · [🇨🇳 简体中文](README_ZH_CN.md) · [🇪🇸 Español](README_ES.md) · [🇹🇷 Türkçe](README_TR.md)
-
 <a id="automated-deployment-of-3x-ui--xray-core-on-your-own-vps"></a>
+<a id="3x-ui-auto-nginx"></a>
+<a id="-من-أين-تبدأ"></a>
+
+<p dir="ltr" align="center">
+<a href="README.md"><img src="docs-site/assets/readme/horizon/tab-ru.png" width="95" alt="Русский"></a><a href="README_EN.md"><img src="docs-site/assets/readme/horizon/lang-en.png" width="85" alt="English"></a><a href="README_ZH_CN.md"><img src="docs-site/assets/readme/horizon/lang-zh.png" width="90" alt="简体中文"></a><a href="README_ES.md"><img src="docs-site/assets/readme/horizon/lang-es.png" width="80" alt="Español"></a><a href="README_TR.md"><img src="docs-site/assets/readme/horizon/lang-tr.png" width="69" alt="Türkçe"></a><a href="#3x-ui-auto-nginx"><img src="docs-site/assets/readme/horizon/tab-ar.png" width="62" alt="العربية"></a><a href="README_FA.md"><img src="docs-site/assets/readme/horizon/lang-fa.png" width="61" alt="فارسی"></a>
+</p>
+
+<h1 dir="ltr" align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><picture><source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-cover-mobile.png" /><img src="docs-site/assets/readme/horizon/en-cover.png" width="100%" alt="3X-UI AUTO NGINX. Your own proxy on your VPS. Installation guide"></picture></a><br>
+<a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases"><img src="https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads&amp;style=flat&amp;labelColor=102f2c&amp;color=00745e" width="134" alt="Downloads"></a> <a href="https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest"><img src="https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx?label=Release&amp;style=flat&amp;labelColor=102f2c&amp;color=195a53" width="128" alt="Release"></a>
+</h1>
+
+<p dir="ltr" align="center">
+<a href="#installation"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-start-phone.png" /><img src="docs-site/assets/readme/horizon/en-start.png" width="50%" alt="Install on a fresh VPS"></picture></a><a href="#installation-vs-update"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-maintain-phone.png" /><img src="docs-site/assets/readme/horizon/en-maintain.png" width="50%" alt="Maintain an existing VPS"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-guides-phone.png" /><img src="docs-site/assets/readme/horizon/en-guides.png" width="33.3333%" alt="Documentation"></picture></a><a href="https://t.me/promsdev"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/telegram-phone.png" /><img src="docs-site/assets/readme/horizon/telegram.png" width="33.3333%" alt="Telegram"></picture></a><a href="#support-development"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-help-phone.png" /><img src="docs-site/assets/readme/horizon/en-help.png" width="33.3333%" alt="Support the project"></picture></a>
+</p>
+
+<a id="-why-this-project"></a>
 <a id="نشر-3x-ui--xray-core-تلقائيًا-على-خادم-vps-الخاص-بك"></a>
-
-<img src="docs-site/assets/readme/architecture-en.png" width="900" alt="تثبيت 3x-ui وXray تلقائيًا على VPS الخاص بك باستخدام nginx">
-
-<h1 align="center">3X-UI AUTO NGINX</h1>
-
 <a id="تثبيت-3x-ui-وxray-تلقائيًا-على-vps-الخاص-بك-باستخدام-nginx"></a>
+<a id="-لماذا-هذا-المشروع"></a>
+<a id="why-this-project"></a>
 
-<h2>تثبيت 3x-ui وXray-core تلقائيًا على VPS الخاص بك</h2>
+<div dir="rtl">
 
-<p>VLESS REALITY · XHTTP · Hysteria2 · Nginx</p>
+<a id="اشتراك-واحد-وثلاث-طرق-للاتصال"></a>
 
-[![التثبيت](https://img.shields.io/badge/%D8%A7%D9%84%D8%AA%D8%AB%D8%A8%D9%8A%D8%AA-F57833?style=for-the-badge)](#installation)
-[![الصيانة](https://img.shields.io/badge/%D8%A7%D9%84%D8%B5%D9%8A%D8%A7%D9%86%D8%A9-356FA8?style=for-the-badge)](#installation-vs-update)
-[![التوثيق](https://img.shields.io/badge/%D8%A7%D9%84%D8%AA%D9%88%D8%AB%D9%8A%D9%82-7046A8?style=for-the-badge)](https://xpromsx.github.io/3x-ui-auto-nginx/en/)
-[![دعم المشروع](https://img.shields.io/badge/%D8%AF%D8%B9%D9%85%20%D8%A7%D9%84%D9%85%D8%B4%D8%B1%D9%88%D8%B9-EA4AAA?style=for-the-badge)](#support-development)
+## خادم بروكسي خاص بك على VPS مع لوحة 3X-UI
 
-[![Releases](https://img.shields.io/github/v/release/xPROMSx/3x-ui-auto-nginx)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Downloads](https://img.shields.io/github/downloads/xPROMSx/3x-ui-auto-nginx/total?label=Downloads)](https://github.com/xPROMSx/3x-ui-auto-nginx/releases)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?logo=ubuntu&logoColor=white)](#technical-details)
-[![Debian](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](#technical-details)
+يتولى مدير **AUTO NGINX** المجاني تثبيت 3X-UI وXray وNginx وإعدادها وتفعيل HTTPS. يمنحك رابط اشتراك واحد ثلاث طرق جاهزة للاتصال: **VLESS REALITY** و**XHTTP** و**Hysteria2**.
 
-[📣 قناة تيليجرام](https://t.me/promsdev) · [📚 جميع أدلة المشروع و3x-ui](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+**هل تحتاج إلى خيارات إضافية؟** يمكنك أثناء التثبيت إضافة **AmneziaWG 3.1** و**XTLS Vision** و**VLESS WebSocket** و**Trojan gRPC**، واختيار ملف **XHTTP لشبكات CDN** المعدّ مسبقًا لاستخدام طلبات GET وطبقة تشفير إضافية بتقنية VLESS ML-KEM-768.
 
+[تعرّف على البروتوكولات وخيارات الاتصال ↖](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
+
+<p dir="ltr" align="center">
+<a href="#cover-sites"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-wall-phone.png" /><img src="docs-site/assets/readme/horizon/en-wall.png" width="50%" alt="Cover sites. 2,592 design and content options"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-tower-phone.png" /><img src="docs-site/assets/readme/horizon/en-tower.png" width="50%" alt="VPS security. HTTPS, UFW and rate limits"></picture></a><br>
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-bridge-phone.png" /><img src="docs-site/assets/readme/horizon/en-bridge.png" width="50%" alt="Cascade. Link two servers and choose a route"></picture></a><a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><picture><source media="(max-width: 760px)" srcset="docs-site/assets/readme/horizon/en-globe-phone.png" /><img src="docs-site/assets/readme/horizon/en-globe.png" width="50%" alt="Personal DNS with AdGuard Home"></picture></a>
+</p>
+
+<a id="ما-الذي-تحصل-عليه"></a>
+
+<details>
+<summary><strong>ما الذي يمكنك فعله أيضًا باستخدام AUTO NGINX؟</strong></summary>
+
+أضف مستخدمين في لوحة 3X-UI وحدد لكل منهم حصة من البيانات وتاريخ انتهاء الصلاحية. تظهر الاتصالات الجديدة في التطبيق بعد تحديث الاشتراك.
+
+من قائمة AUTO NGINX يمكنك تغيير النطاقات دون إعادة التثبيت، [وإنشاء نسخ احتياطية](#backup--restore) وفتح [Telegram Web Proxy Manager](#telegram-web-proxy-manager).
+
+</details>
+
+<p dir="ltr" align="center">
 <a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo">
   <picture>
     <source media="(max-width: 680px)" srcset="docs-site/assets/readme/vpm-en-dark-mobile.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs-site/assets/readme/vpm-en-light.png" />
-    <img src="docs-site/assets/readme/vpm-en-dark.png" width="900" alt="افتح العرض التفاعلي لـ VPS PREMIUM MANAGER في المتصفح">
+    <img src="docs-site/assets/readme/vpm-en-dark.png" width="100%" alt="Try VPS PREMIUM MANAGER in your browser">
   </picture>
 </a>
-
-</div>
-
-**3X-UI AUTO NGINX** أداة مجانية لتثبيت [3x-ui](https://github.com/MHSanaei/3x-ui) وXray على VPS خاص بك. أدخل نطاقين وشغّل أمرًا واحدًا. يجهّز المثبّت Nginx وشهادات HTTPS واتصالات REALITY وXHTTP وHysteria2 ورابط الاشتراك وموقع التمويه. ومن القائمة يمكنك تغيير النطاقات، إدارة النسخ الاحتياطية، إعداد اتصال متسلسل بين خادمين وتشغيل خادم DNS شخصي.
-
-> [!IMPORTANT]
-> **نزّل دائمًا [أحدث مدير مستقر](#download-manager) قبل الصيانة.** تشغيل `bash x-ui-latest.sh` وحده يشغّل السكربت المحفوظ ولا ينزّل إصدارًا جديدًا.
->
-> **إذا كان خادمك يعمل جيدًا فلا حاجة إلى إعادة التثبيت.** يحدّث الخيار 7 في v3.3.0 التثبيتات المتوافقة إلى هذا الإصدار. وفي v3.4.0 يفتح VPS PREMIUM MANAGER. [صيانة خادم قائم](#installation-vs-update).
->
-> عطّل الاتصالات الواردة المُعدّة مسبقًا التي لا تستخدمها. احتفظ بها وبسجلات Host المرتبطة بها.
-
-<a id="-why-this-project"></a>
-<a id="why-this-project"></a>
-
-## ✨ لماذا هذا المشروع؟
-
-<div align="center">
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/start/"><img src="docs-site/assets/readme/install-en.png" alt="تثبيت المشروع لأول مرة" width="400"></a>
-<a href="#cover-sites"><img src="docs-site/assets/readme/web-en.png" alt="🌐 مواقع التمويه وHTTP/3" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/"><img src="docs-site/assets/readme/cascade-en.png" alt="الربط المتسلسل" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/"><img src="docs-site/assets/readme/security-en.png" alt="دليل أمان VPS" width="400"></a>
-
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><img src="docs-site/assets/readme/backup-en.png" alt="النسخ والاستعادة والعملاء" width="400"></a>
-<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/"><img src="docs-site/assets/readme/dns-en.png" alt="AdGuard Home وDNS شخصي" width="400"></a>
-
-</div>
-
-### ما الذي تحصل عليه؟
-
-- **خادم جاهز دون إعداد يدوي.** تُضبط REALITY وXHTTP وHysteria2 تلقائيًا، وتحصل على عنوان اللوحة ورابط اشتراك عند إنشاء العميل الأول. لا حاجة إلى Docker أو خادم ويب إضافي.
-- **مواقع تمويه متكاملة.** أكثر من مجرد صفحة افتراضية: مواقع متعددة الصفحات برسوم وتنقّل و2592 خيارًا على الأقل، مع تمويه Hysteria2 عبر HTTP/3.
-- **إدارة من قائمة واحدة.** تغيير النطاقات وإدارة النسخ الاحتياطية والربط المتسلسل وعناوين الخدمات. تتجدد شهادات Let's Encrypt تلقائيًا دون إيقاف nginx.
-- **ربط متسلسل وتوجيه مرن وخروج احتياطي.** ربط خوادم VPS وتخصيص المسارات للمواقع والعملاء وإضافة موزّع حمل.
-- **نسخ احتياطي ونقل العملاء.** يستعيد Backup v3 المنظومة أو ينقل العملاء ومسارات اشتراكهم إلى تثبيت جديد مع الحفاظ على النطاق وأنواع الاشتراك اللازمة.
-- **أمان VPS.** HTTPS وUFW مع الحفاظ على SSH وتحديد معدل الطلبات العامة، مع Fail2ban وDNS مشفّر وتحديثات أمنية اختيارية.
-- **DNS شخصي ووكيل Telegram WEB.** AdGuard Home مع DoH وDoT اختياري، ومدير مستقل لوكيل تيليجرام متاح من القائمة.
-
-**المشروع مجاني بالكامل.** جميع الميزات متاحة دون اشتراكات إلزامية أو قيود مدفوعة.
-
-<p align="center">
-<a href="docs/SUPPORT_AR.md"><img src="docs-site/assets/readme/support-en.png" alt="دعم المشروع" width="586"></a>
 </p>
 
-## 📚 من أين تبدأ؟
-
-| الهدف | الدليل |
-| --- | --- |
-| تثبيت المشروع لأول مرة | [بدء الاستخدام](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/) |
-| صيانة خادم قائم | [تحديث المكونات والانتقال إلى إصدار جديد](#installation-vs-update) |
-| النسخ الاحتياطي ونقل البيانات | [النسخ والاستعادة والعملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/) |
-| إعداد DNS شخصي وDoH في Happ | [AdGuard Home وDNS شخصي](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) |
-| ربط خادمين على التوالي | [الربط المتسلسل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| تشغيل وكيل تيليجرام الخاص بك | [وكيل Telegram WEB](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/) |
-
-[جميع الأدلة باللغة الإنجليزية](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/) · [أحدث إصدار](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest)
-
 <a id="installation"></a>
+<a id="-بدء-التثبيت"></a>
 <a id="-quick-start"></a>
 <a id="quick-start"></a>
 
-## 🚀 بدء التثبيت
+## <img src="docs-site/assets/readme/horizon/chapter-install.png" width="32" alt=""> التثبيت على خادم جديد
 
-**المتطلبات:**
-- VPS جديد يعمل بنظام Ubuntu 24.04 أو 26.04 أو Debian 13.
-- نطاقان مختلفان يشيران إلى IP الخادم، أحدهما للوحة والآخر لـ REALITY.
-- TCP/80 وTCP/443 وUDP/443 متاحة من الخارج؛ TCP/853 عند اختيار DoT فقط.
-- وصول SSH بصلاحيات root؛ إن دخلت بحساب عادي مع sudo فنفّذ `sudo -i`.
+تحتاج إلى **نطاق واحد** و**خادم VPS نظيف** يعمل بنظام Ubuntu 24.04 أو Ubuntu 26.04 أو Debian 13 بمعمارية amd64 (x86_64). ابدأ بدليل [اختيار الخادم وضبط النطاق](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/vps-domain/). الأدلة وأسماء القوائم الواردة هنا باللغة الإنجليزية.
 
-إن كان هذا خادمك الأول، اتبع دليل التثبيت خطوة بخطوة، بما فيه إعداد النطاقات واختبار الاتصال. [بدء الاستخدام](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
+1. وجّه نطاقين فرعيين إلى عنوان IP للخادم. يمكنك مثلًا استخدام `panel.example.com` للوحة والاشتراكات و`edge.example.com` لاتصالات REALITY. يمكنك أيضًا استخدام نطاقين مستقلين.
+2. إذا كان مزود الاستضافة يقيّد الاتصالات الواردة، فافتح المنفذين 80 و443 لبروتوكول TCP والمنفذ 443 لبروتوكول UDP. [جميع المتطلبات](#technical-details).
+3. [اتصل بالخادم عبر SSH](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-ssh) بحساب `root`. إذا دخلت بحساب يملك صلاحيات sudo، فنفّذ `sudo -i` على الخادم.
 
-> [!CAUTION]
-> يحذف **1 - Installation** الإعدادات المُدارة السابقة وقاعدة بيانات 3X-UI بعد التأكيد. لا تستخدمه على VPS يعمل حاليًا إلا لإعادة التثبيت بالكامل. [كيفية نقل العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
->
-> إذا اكتُشف تثبيت موجود، يحذّر المثبّت من حذف بيانات المشروع ويطلب إدخال **YES** حرفيًا. تستبدل إعادة التثبيت قاعدة بيانات 3X-UI وإعدادات nginx. كذلك:
-> - إذا كان XTLS Vision مثبتًا سابقًا ولم تختره مرة أخرى أو اخترت نطاقًا مختلفًا، تُحذف شهادة نطاق Vision القديم التي أنشأها المثبّت. يظهر تحذير بذلك قبل طلب YES؛
-> - إذا كان AmneziaWG مثبتًا ولم تختره مرة أخرى، يُغلق المنفذ 8443/udp (من دون تحذير منفصل).
->
-> **احفظ نسخة Backup خارج VPS قبل المتابعة.**
+**نفّذ الأمر التالي في طرفية الخادم.** سيطلب منك المدير اختيار اللغة أولًا.
 
-نفّذ الأمر على VPS بصلاحيات root (إذا دخلت بحساب لديه صلاحيات sudo، نفّذ `sudo -i` أولًا):
-
-<a id="download-manager"></a>
+<div dir="ltr" align="left">
 
 ```bash
 curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
 ```
 
-اختر **1 — English** لتظهر القائمة الرئيسية. على VPS جديد اختر **1 — Installation**. بعد التثبيت، احفظ بيانات دخول اللوحة ورابط الاشتراك بشكل آمن، وأضف الاشتراك إلى تطبيق العميل واختبر الاتصال.
+</div>
 
-### مدير واحد لإدارة الخادم
+> [!CAUTION]
+> **إذا كان AUTO NGINX يعمل بالفعل، فانتقل إلى [صيانة الخادم](#installation-vs-update).** عند تأكيد إعادة التثبيت ستُحذف إعدادات المشروع وقاعدة بيانات 3X-UI.
 
-<p align="center">
-  <img src="docs-site/assets/readme/menu-en.png" alt="القائمة الرئيسية لـ 3X-UI AUTO NGINX باللغة الإنجليزية" width="512">
-</p>
+على خادم جديد، اختر <strong dir="ltr">1. English</strong> ثم <strong dir="ltr">1. Installation</strong>. للاتصال فورًا، أجب بـ `Y` عند سؤالك عن إنشاء عميل واشتراك. اترك الطرفية مفتوحة حتى يظهر التقرير النهائي.
 
-*تعرض الصورة قائمة v3.4.0 من فرع `main`. في v3.3.0 يحمل الخيار 7 اسم Update.*
-
-شغّل المدير دون معاملات في جلسة SSH تفاعلية لتغيير النطاقات وإنشاء النسخ الاحتياطية واستعادتها وإعداد الربط المتسلسل وTelegram Web Proxy Manager. يعرض الخيار 6 عناوين الخدمات وأسماء المستخدمين ويخفي كلمات المرور.
+<a id="installation-options"></a>
+<a id="خيارات-التثبيت"></a>
+<a id="1--نطاق-لوحة-3x-ui"></a>
+<a id="2-️-نطاق-vless-reality"></a>
+<a id="3--تعزيز-أمان-خادم-vps"></a>
+<a id="5--المواقع-الروسية-عبر-cloudflare-warp"></a>
+<a id="7--إنشاء-العميل-والاشتراك-تلقائيا"></a>
+<a id="7--إنشاء-العميل-والاشتراك-تلقائيًا"></a>
+<a id="8--إنشاء-العميل-والاشتراك-تلقائيًا"></a>
+<a id="8--automatic-client-and-subscription"></a>
 
 <details>
-<summary><strong>تنزيل احتياطي — إذا تعذّر الوصول إلى GitHub Releases</strong></summary>
+<summary><strong>كيف تجيب عن أسئلة التثبيت السبعة؟</strong></summary>
 
-**يحتوي فرع `main` على نسخة ألفا من المشروع.** لا يُنصح بتثبيتها. استخدم الإصدار المستقر عبر الأمر الأساسي أعلاه.
+عند التثبيت لأول مرة على خادم واحد، يمكنك البدء بهذه الخيارات.
 
-```bash
-curl -fSL https://raw.githubusercontent.com/xPROMSx/3x-ui-auto-nginx/main/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
-```
+| السؤال | الخيار المقترح |
+| --- | --- |
+| 1. نطاق اللوحة | النطاق الفرعي الأول، مثل `panel.example.com` |
+| 2. نطاق REALITY | النطاق الفرعي الثاني، مثل `edge.example.com` |
+| 3. تعزيز حماية الخادم؟ | اختر `Y` لتفعيل Fail2ban وتشفير DNS وتحديثات الأمان التلقائية. إذا لزم الأمر، يُعاد تشغيل الخادم في الساعة 04:38 بتوقيته المحلي حتى مع وجود اتصالات نشطة. |
+| 4. إضافة اتصالات؟ | اختر `N` للإبقاء على ملفات الاتصال الثلاثة الأساسية. [الخيارات الإضافية](#connection-profiles). |
+| 5. استخدام Cloudflare WARP؟ | اترك الخيار الافتراضي `N` إلا إذا احتجت إلى توجيه الطلبات لبعض المواقع الروسية عبر Cloudflare. **اختر `N` على خادم الدخول في سلسلة من خادمين.** |
+| 6. تثبيت AdGuard Home؟ | اختر `N` إذا كنت تحتاج إلى الوكيل فقط. لحجب الإعلانات، اختر `Y` واضبط [خدمة DNS الشخصية](#personal-dns). |
+| 7. إنشاء عميل واشتراك؟ | اختر `Y` للحصول على الرابط فورًا، أو `N` إذا كنت ستستورد العملاء من نسخة احتياطية. |
+
+عند تفعيل WARP يسجّل برنامج التثبيت جهازًا لدى Cloudflare ويقبل شروط الخدمة. قد تصبح بعض المواقع أبطأ أو يتعذر فتحها.
 
 </details>
 
-<a id="installation-options"></a>
+احفظ **عنوان اللوحة الكامل واسم المستخدم وكلمة المرور** ورابط الاشتراك إن أنشأت عميلًا. لا تشارك هذه البيانات. أعد تشغيل الخادم يدويًا إذا طلب برنامج التثبيت ذلك.
 
-### خيارات التثبيت
+<a id="device-setup"></a>
 
-الأسئلة الأساسية سبعة، وقد يتبع بعضها أسئلة إضافية. الإعدادات الافتراضية مناسبة لمعظم المستخدمين.
+### توصيل هاتف أو حاسوب
 
-| رقم | السؤال | التوصية |
-| --- | --- | --- |
-| 1 | نطاق اللوحة | النطاق الأول الخاص بك |
-| 2 | نطاق REALITY | النطاق الثاني الخاص بك |
-| 3 | أمان VPS المتقدم | `Y` |
-| 4 | الاتصالات الإضافية (اختيار منفصل) | `N` إن لم تحتج إليها |
-| 5 | المواقع الروسية عبر WARP | `N` للتثبيت الدولي العادي ولخادم الدخول |
-| 6 | AdGuard Home | `N` إن لم تحتج إلى DNS شخصي |
-| 7 | العميل والاشتراك | `Y` للتثبيت الأول، `N` عند نقل العملاء |
-
-[بدء الاستخدام](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+1. [اختر تطبيقًا يناسب جهازك](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/clients/) وأضف إليه رابط الاشتراك من تقرير التثبيت.
+2. حدّث الاشتراك في التطبيق واختر أحد ملفات الاتصال ثم اتصل.
+3. افتح موقعًا عبر الوكيل. تحقق في لوحة 3X-UI من أن عدّاد بيانات العميل يزداد.
 
 <details>
-<summary><strong>النطاقات ومعاملات التشغيل والخيارات الإضافية</strong></summary>
+<summary><strong>أين أجد اللوحة ورابط الاشتراك؟</strong></summary>
 
+استخدم العنوان الكامل للوحة بما فيه المسار بعد اسم النطاق. إذا ظهر موقع عادي، فراجع العنوان في <strong dir="ltr">6. My server details</strong>. ستجد اسم المستخدم هناك أيضًا، لكن كلمة المرور لا تظهر.
+
+إذا تخطيت إنشاء العميل، فافتح قائمة العملاء في 3X-UI وأضف عميلًا. اكتب اسمًا في حقل **Email** وحدد الاتصالات الواردة التي تريد ربطها به ثم احفظه.
+
+حدد العميل في القائمة وافتح روابط الاشتراك لنسخ الرابط.
+
+</details>
+
+<details>
+<summary><strong>لم يكتمل التثبيت أو تعذر الاتصال</strong></summary>
+
+إذا ظهرت الحالة `PARTIAL`، فراجع سطر **Core stack** واقرأ التحذير. حدّد السبب قبل تكرار التثبيت. [التحقق من نتيجة التثبيت](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/#start-check).
+
+إذا كانت اللوحة تفتح، فتأكد من أن Xray يعمل. حدّث الاشتراك وجرّب ملف اتصال آخر. راجع النطاقات والمنافذ في [دليل التثبيت](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/).
+
+</details>
+
+<a id="download-manager"></a>
+<a id="مدير-واحد-لإدارة-الخادم"></a>
+<a id="-تحديث-المشروع-أو-الانتقال-إلى-إصدار-جديد"></a>
+<a id="installation-vs-update"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-service.png" width="32" alt=""> صيانة خادم يعمل بالفعل
+
+اتصل عبر SSH ونفّذ الأمر التالي بحساب `root` لفتح أحدث إصدار من القائمة. مجرد فتح المدير لا يغيّر إعدادات الخادم.
+
+<div dir="ltr" align="left">
+
+```bash
+curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh
+```
+
+</div>
+
+اختر <strong dir="ltr">1. English</strong>. **تخطَّ خيار <span dir="ltr">1. Installation</span> على خادم يعمل بالفعل.** تأكيد إعادة التثبيت يحذف إعدادات المشروع وقاعدة بيانات 3X-UI.
+
+
+<details>
+<summary><strong>أين أجد ما أحتاج إليه في قائمة AUTO NGINX؟</strong></summary>
+
+- الخيار <strong dir="ltr">2. Change Domains</strong> لتغيير نطاقَي اللوحة وREALITY.
+- الخيار <strong dir="ltr">3. Backups</strong> [لحفظ الإعدادات أو نقل العملاء](#backup--restore).
+- الخيار <strong dir="ltr">4. Telegram Web Proxy Manager</strong> لفتح [مدير وكيل تيليجرام](#telegram-web-proxy-manager).
+- الخيار <strong dir="ltr">5. Cascade</strong> [لربط خادمين على التوالي](#cascade).
+- الخيار <strong dir="ltr">6. My server details</strong> لعرض عناوين الخدمات وأسماء المستخدمين.
+- الخيار <strong dir="ltr">7. VPS PREMIUM MANAGER</strong> [للتحضير للانتقال إلى VPM](#vps-premium-manager).
+
+</details>
+
+<a id="update-in-place"></a>
+<a id="تحديث-المشروع"></a>
+<a id="updating-the-project"></a>
+<a id="التحديث-دون-إعادة-التثبيت"></a>
+
+<details>
+<summary><strong>تحديث لوحة 3X-UI أو نواة Xray</strong></summary>
+
+[أنشئ نسخة احتياطية](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) أولًا واحفظها خارج الخادم. قد ينقطع الاتصال لفترة قصيرة.
+
+- **لوحة 3X-UI.** نفّذ `x-ui` في طرفية الخادم بحساب `root` واختر تحديث اللوحة.
+- **نواة Xray.** ادخل إلى لوحة 3X-UI على الويب واختر إصدار النواة المطلوب.
+
+حدّث مكوّنًا واحدًا في كل مرة. بعد كل تغيير، سجّل الدخول إلى اللوحة وافتح موقعًا عبر اتصالك السابق.
+
+[تحديث اللوحة والنواة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#components) · [إذا انقطع تحديث المشروع](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error)
+
+</details>
+
+<a id="change-domains"></a>
+<a id="-تغيير-النطاقات"></a>
+
+<details>
+<summary><strong>تغيير النطاق دون إعادة التثبيت</strong></summary>
+
+وجّه النطاق الجديد إلى الخادم وتأكد من إتاحة منفذ TCP 80 لإصدار الشهادة. اختر في <strong dir="ltr">2. Change Domains</strong> نطاق اللوحة أو نطاق REALITY أو كليهما.
+
+ينشئ المدير نسخة احتياطية ويضبط الشهادات مع الاحتفاظ بالعملاء والإحصاءات. تغيير نطاق اللوحة يغيّر روابط الاشتراك. راجع العناوين الجديدة في <strong dir="ltr">6. My server details</strong> وحدّثها على الأجهزة.
+
+إذا ظهرت `ROLLBACK_UNVERIFIED`، فاحتفظ بالأرشيف وملفات الاسترداد. تحقّق من حالة الخادم قبل إعادة المحاولة.
+
+[خطوات تغيير النطاق](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/) · [التعافي من خطأ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/#domain-error)
+
+</details>
+
+<a id="backup--restore"></a>
+<a id="backup-restore"></a>
+<a id="-النسخ-الاحتياطي-والاستعادة"></a>
+<a id="النسخ-الاحتياطية"></a>
+<a id="-backup--restore"></a>
+
+<p dir="ltr" align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-stone-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-stone.png" width="100%" alt="Backup and restore guide">
+</picture></a>
+</p>
+
+اختر <strong dir="ltr">3. Backups → 1. Create backup</strong>. انتظر ظهور **Archive created and verified** ثم [انسخ الأرشيف إلى حاسوبك](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#download-backup). توجد النسخ على الخادم في `/var/backups/x-ui/`. احفظها في مكان آمن لأنها تحتوي على كلمات مرور ومفاتيح.
+
+<a id="restore-on-new-vps"></a>
+<a id="الاستعادة-على-خادم-vps-جديد"></a>
+<a id="recovery-on-a-new-vps"></a>
+
+<details>
+<summary><strong>نقل AUTO NGINX بالكامل إلى خادم آخر</strong></summary>
+
+1. جهّز خادمًا نظيفًا بنفس نظام التشغيل والإصدار والمعمارية. **لا يلزم تثبيت AUTO NGINX مسبقًا.**
+2. ارفع أرشيف Backup v3 إلى الخادم الجديد، ثم [افتح المدير](#download-manager) واختر <strong dir="ltr">3. Backups → 3. Restore backup</strong>.
+3. راجع النظام والمعمارية والمكوّنات قبل التأكيد. تحلّ بيانات النسخة محل بيانات المشروع على الخادم الهدف. إذا كان المدير ينتظر اكتمال تحديثات النظام، فلا تعد تشغيل الخادم.
+4. وجّه النطاقات إلى عنوان IP الجديد واختبر الدخول إلى اللوحة والاتصال من جهازك.
+
+إذا كان Telegram Web Proxy Manager مثبّتًا على الخادم الهدف، فلن تتاح الاستعادة الكاملة. احتفظ بنسخة منفصلة من إعدادات وكيل تيليجرام.
+
+[الاستعادة الكاملة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) · [الاستعادة على الخادم نفسه](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#same-host-restore)
+
+</details>
+
+<a id="update-from-2x"></a>
+<a id="restore-clients"></a>
+<a id="الانتقال-من-إصدار-2x"></a>
+<a id="استعادة-العملاء-والاشتراكات"></a>
+
+<details>
+<summary><strong>نقل العملاء إلى تثبيت جديد من AUTO NGINX</strong></summary>
+
+1. انسخ أرشيف Backup v3 إلى حاسوبك. احتفظ بنطاق اللوحة وأنواع الاشتراكات لتستمر الروابط السابقة في العمل.
+2. أثناء [التثبيت الجديد](#installation) أجب بـ `N` عند سؤالك عن إنشاء العميل الأول. ارفع الأرشيف إلى الخادم.
+3. اختر <strong dir="ltr">3. Backups → 4. Restore clients and subscriptions</strong>. راجع التقرير والاتصالات المتاحة لكل عميل واختبر الروابط السابقة.
+
+سيُربط العملاء بجميع الاتصالات الواردة المحلية النشطة والمتوافقة في التثبيت الجديد. راجع صلاحيات كل عميل في اللوحة. أعد إعداد التوجيه والربط بين الخوادم.
+
+[التحضير لإعادة التثبيت](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall) · [خطوات نقل العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients)
+
+</details>
+
+[نقل العملاء إلى VPM ←](#vps-premium-manager)
+
+<a id="cascade"></a>
+<a id="-الربط-المتسلسل-بين-خادمين"></a>
+<a id="ما-الذي-تحتاج-إليه"></a>
+<a id="1-إنشاء-مفتاح-على-خادم-الخروج"></a>
+<a id="2-توصيل-خادم-الدخول"></a>
+<a id="3-التحقق-من-الحالة"></a>
+<a id="4-إيقاف-الربط-المتسلسل"></a>
+<a id="معلومات-مهمة"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-routes.png" width="32" alt=""> ربط خادمين على التوالي
+
+<p dir="ltr" align="center">
+<picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-paths-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-paths.png" width="100%" alt="Traffic to Russian sites goes directly from the entry VPS. Other eligible traffic goes through the exit VPS.">
+</picture>
+</p>
+
+يتصل جهازك بخادم الدخول. افتراضيًا، يتصل هذا الخادم بالمواقع الروسية مباشرة ويمرّر بقية حركة البيانات المشمولة بقواعد السلسلة عبر خادم الخروج.
+
+عطّل WARP على **خادم الدخول**. يمكنك تركه مفعّلًا على خادم الخروج.
+
+<details>
+<summary><strong>ربط الخادمين والتحقق من المسار</strong></summary>
+
+
+تأكد من قدرتك على الدخول إلى لوحتَي 3X-UI وخذ نسخة احتياطية لكل خادم. على كلا الخادمين، [افتح المدير](#installation-vs-update) واختر <strong dir="ltr">5. Cascade</strong>.
+
+1. على خادم الخروج، اختر <strong dir="ltr">1. Create key (exit server)</strong>. انسخ رابط `vless://` واحتفظ به سرًا لأنه يتيح الاتصال.
+2. على خادم الدخول، اختر <strong dir="ltr">2. Connect exit server (entry server)</strong> وألصق الرابط. قد ينقطع الاتصال مؤقتًا.
+3. افتح <strong dir="ltr">3. Status</strong> على الخادمين. اتصل بخادم الدخول وتحقق من عنوان IP العام في موقع يُفترض أن يمر عبر خادم الخروج.
+
+**قبل فصل الخادمين**، [أزل السلسلة من إعدادات موازن الحمل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) إن كنت تستخدمه. اختر <strong dir="ltr">4. Disable</strong> على خادم الدخول. عطّل الربط على خادم الخروج فقط إذا لم تعد خوادم أخرى تستخدمه.
+
+لا تمر بيانات AmneziaWG عبر السلسلة. يمكن للقواعد المخصصة تغيير المسار. يتطلب التحويل التلقائي عند التعطل خادم خروج احتياطيًا وموازن حمل.
+
+[إعداد السلسلة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) · [التوجيه](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) · [اختيار خادم خروج آخر](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/)
+
+</details>
+
+<a id="services"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-network.png" width="32" alt=""> الاتصالات والخدمات
+
+<a id="-connection-profiles"></a>
+<a id="4--الاتصالات-الإضافية"></a>
+<a id="41-websocket-وtrojan-grpc"></a>
+<a id="44--vless--xhttp-لشبكات-cdn"></a>
+<a id="-ملفات-الاتصال"></a>
+<a id="الاشتراكات"></a>
+<a id="connection-profiles"></a>
+<a id="4--vless-xtls-vision"></a>
+<a id="42--vless-xtls-vision"></a>
+<a id="42-vless-xtls-vision"></a>
+<a id="5--amnezia-wg"></a>
+<a id="43--amnezia-wg"></a>
+<a id="43-amnezia-wg"></a>
+<a id="xhttp-cdn"></a>
+<a id="warp-ru"></a>
+<a id="7--automatic-client-and-subscription"></a>
+<a id="subscriptions"></a>
+
+<details>
+<summary><strong>اختيار ملفات اتصال إضافية</strong></summary>
+
+يضم الاشتراك الأساسي **VLESS REALITY وVLESS XHTTP وHysteria2**. تكفي هذه الخيارات للبدء. حدّث الاشتراك في التطبيق بعد تغيير الملفات المتاحة في اللوحة.
+
+| الخيار الإضافي | المتطلبات |
+| --- | --- |
+| VLESS WebSocket وTrojan gRPC | يُفعّلان معًا أثناء التثبيت |
+| VLESS XTLS Vision | نطاق ثالث موجّه إلى الخادم |
+| AmneziaWG 3.1 | عميل منفصل في اللوحة وفتح منفذ UDP 8443 |
+| XHTTP عبر CDN | اضبط الخدمة لدى مزود CDN. يكون الملف معطّلًا عند إنشائه، ففعّله واربطه بالعميل. |
+
+**عطّل الاتصالات الافتراضية غير المستخدمة في اللوحة.** احتفظ بها وبسجلات Host المرتبطة بها. يحتاج إليها المدير عند تغيير النطاقات.
+
+[ملفات الاتصال وWARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/) · [ما يمكنك تغييره في اللوحة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes)
+
+</details>
+
+<a id="cover-sites"></a>
+<a id="-مواقع-التمويه-وhttp3"></a>
 <a id="1--3x-ui-panel-domain"></a>
-
-### 1. 🌐 نطاق لوحة 3X-UI
-
-أدخل النطاق الذي ستُتاح عبره لوحة الإدارة والاشتراكات وخدمات الويب الإضافية.
-
-لتسجيل الدخول استخدم عنوان HTTPS الكامل مع المسار الظاهر في **6. My server details**. يفتح العنوان الرئيسي للنطاق موقع التمويه.
-
 <a id="2--vless-reality-domain"></a>
 <a id="2-️-vless-reality-domain"></a>
 
-### 2. 🛰️ نطاق VLESS REALITY
+<details>
+<summary><strong>مواقع التمويه على نطاقَي اللوحة وREALITY</strong></summary>
 
-أدخل نطاقًا ثانيًا لاتصال REALITY. يجب أن تشير سجلات DNS لكلا النطاقين إلى عنوان IP الخاص بخادم VPS.
+عند فتح كل نطاق يظهر موقع مختلف متعدد الصفحات يضم صورًا وروابط تنقّل. يختار برنامج التثبيت من بين 2,592 توليفة من النصوص والتصاميم.
 
-**تحذير:** يبدأ تشغيل السكربت بمعاملات التثبيت عملية Installation مباشرة ويتجاوز اختيار اللغة والقائمة الرئيسية. استخدمه فقط على VPS جديد أو لإعادة تثبيت مقصودة بعد حفظ Backup خارج VPS. يمكنك تمرير النطاقين مباشرة عبر سطر الأوامر:
+يعرض نطاق REALITY الموقع نفسه عبر HTTPS وHTTP/3. للدخول إلى اللوحة استخدم العنوان الكامل الوارد في <strong dir="ltr">6. My server details</strong>.
 
-```bash
-curl -fSL https://github.com/xPROMSx/3x-ui-auto-nginx/releases/latest/download/x-ui-latest.sh -o x-ui-latest.sh && bash x-ui-latest.sh -subdomain panel.example.com -reality_domain reality.example.com
-```
-
-استبدل `panel.example.com` و`reality.example.com` بنطاقيك. سيستمر اختيار الميزات الاختيارية تفاعليًا أثناء التثبيت.
-
-<a id="3--enhanced-vps-security"></a>
-
-### 3. 🔐 تعزيز أمان خادم VPS
-
-يضبط المُثبّت Fail2ban لحماية SSH وDNS مشفّرًا للنظام (DoT) والتحديثات الأمنية التلقائية. وعند توفّر الشروط المناسبة، ينشئ أيضًا ملف swap بحجم 1 GiB، بغض النظر عن اختيار الحماية الإضافية.
-
-- **تحديثات أمنية تلقائية.** تحديث قوائم الحزم الساعة 02:30 وتثبيت التحديثات الأمنية الساعة 02:50.
-- **إعادة التشغيل التلقائية — 04:38.** إذا تطلّبت التحديثات إعادة التشغيل، فستتم في الوقت المحدد **حتى مع وجود جلسات مستخدمين نشطة**، وقد تنقطع الاتصالات.
-
-تُحسب المواعيد حسب المنطقة الزمنية المحلية لخادم VPS.
-
-**مهم:** لا يعطّل هذا الخيار تسجيل الدخول إلى SSH بكلمة مرور ولا يغني عن إدارة الخادم. اضبط الدخول بمفاتيح SSH أولًا، ثم عطّل المصادقة بكلمة المرور بنفسك.
-
-[إعدادات أمان VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
-
-### 4. 🧩 الاتصالات الإضافية
-
-تُنشأ اتصالات REALITY وXHTTP وHysteria2 تلقائيًا. يمكنك اختيار WebSocket وTrojan gRPC وXTLS Vision وAmneziaWG وXHTTP لشبكات CDN أيضًا.
-
-إذا أجبت `N` فلا ينشأ أي اتصال إضافي وتُتخطّى الأسئلة 4.1 إلى 4.4. عند اختيار `y` يطلب المثبّت اختيار كل نوع على حدة.
-
-#### 4.1. WebSocket وTrojan gRPC
-
-عند اختيار `y` يُنشأ الاتصالان مفعّلين، وعند `N` لا يُنشأ أي منهما.
-
-<a id="4--vless-xtls-vision"></a>
-
-#### 4.2. 🔗 VLESS XTLS Vision
-
-**يتطلّب XTLS Vision نطاقًا ثالثًا مستقلًا** يختلف عن نطاقَي اللوحة وREALITY. يجب أن يشير سجل DNS الخاص به إلى IP الخادم. يجري إعداد شهادة HTTPS وتوجيه nginx تلقائيًا.
-
-عند تعطيل Vision من اللوحة يتوقف موقعه إلى أن تعيد تفعيله. في التثبيتات الجديدة يظل موقع REALITY متاحًا عند تعطيل REALITY.
-
-<a id="5--amnezia-wg"></a>
-
-#### 4.3. 🔑 Amnezia WG
-
-يُعدّ المُثبّت AmneziaWG 3.1 عبر **UDP/8443** ويضيف قاعدة UFW المطلوبة تلقائيًا.
-
-بعد التثبيت، أنشئ عميلًا من لوحة 3X-UI للحصول على ملف الإعداد أو رابط `vpn://` لتطبيق Amnezia متوافق.
-
-يُنشئ المُثبّت اتصال الخادم لكنه لا ينشئ عملاء AmneziaWG تلقائيًا.
-
-<a id="xhttp-cdn"></a>
-
-#### 4.4. 🌐 VLESS + XHTTP لشبكات CDN
-
-> `Add an additional CDN-compatible XHTTP connection? [y/N]:`
-
-يُفعّل افتراضيًا تشفير VLESS ML-KEM-768 native الإضافي بين العميل وXray مع دعم Vision. يجب أن تدعم نواة العميل VLESS Encryption؛ ويمكن تعطيله من اللوحة.
-
-*اتصال إضافي · لا يُثبّت افتراضيًا (`N`)*
-
-يُنشأ اتصال VLESS مستقل يستخدم نقل XHTTP في وضع packet-up، بإعدادات خادم مهيأة للاستخدام عبر CDN. يُنشأ الاتصال معطّلًا في لوحة 3X-UI.
-
-يستخدم نطاق HTTPS الحالي للوحة، فلا يلزم نطاق أو شهادة إضافية. بعد تفعيله، يمكن استخدام الاتصال مباشرةً دون CDN أيضًا.
-
-للاستخدام عبر CDN، يتولى المستخدم إعداد مزوّده وتعديل إعدادات Host في 3X-UI. لا يُعدّ المُثبّت خدمات CDN، بل يوفّر ملف خادم جاهزًا لتخصيصه لاحقًا.
-
-<a id="warp-ru"></a>
-
-### 5. 🌐 المواقع الروسية عبر Cloudflare WARP
-
-*توجيه اختياري · مفعّل افتراضيًا في القائمة الروسية (`Y`) ومعطّل في القائمة الإنجليزية (`N`)*
-
-إذا كنت ستستخدم هذا VPS كخادم دخول للربط المتسلسل، فاختر `N`. لا يتوافق WARP مع خادم الدخول، لكن يمكن استخدامه على خادم الخروج.
-
-عند تفعيل الميزة، يسجّل المُثبّت جهازًا لدى Cloudflare ويوافق على شروط استخدام الخدمة.
-
-يضيف المُثبّت اتصالًا صادرًا باسم `warp-masque` وثلاث قواعد توجيه إلى إعدادات Xray:
-
-- **WARP - RU:** النطاقات الروسية المدرجة في `geosite:category-ru`.
-- **WARP - RU2:** عناوين IP المدرجة في `geoip:ru`.
-- **WARP - RU3:** `ipify.org` و`ifconfig.me` و`checkip.amazonaws.com` و`ipapi.is` و`iplocate.io` و`ip.sb` و`2gis.com`.
-
-تُضاف القواعد في نهاية قائمة التوجيه، وتحتفظ القواعد السابقة بأولويتها. هذا ليس ملف اتصال مستقلًا للعميل ولا VPN يشمل النظام بأكمله؛ يتم التوجيه داخل Xray.
-
-[الاتصالات وnginx وWARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
-
-<a id="7--adguard-home--dns-over-https"></a>
-<a id="6--adguard-home--dns-over-https"></a>
-
-### 6. 🛡️ AdGuard Home + DNS-over-HTTPS وDNS-over-TLS
-
-خادم DNS شخصي لحظر الإعلانات والتتبع وإدارة العملاء وإرسال طلبات DNS مشفّرة. يمكن للأجهزة استخدام DoH أو DoT الاختياري، مثل ميزة «DNS خاص» في Android.
-
-لا يلزم نطاق إضافي.
-
-تُعرض العناوين في تقرير التثبيت وفي الخيار **6 - My server details**. لا يمكن عرض كلمة مرور AdGuard Home مرة أخرى، لذا احفظها أثناء التثبيت.
-
-AdGuard Home مستقل عن DNS الخاص بنظام VPS. لا يؤدي تثبيته إلى تحويل استعلامات VPS أو Xray أو تطبيقات العملاء إليه تلقائيًا. اضبط DNS في الجهاز أو التطبيق المطلوب ثم راجع سجل الاستعلامات في AdGuard Home.
-
-يكفي مسار DoH العشوائي للاستخدام الشخصي إذا لم تُضبط قائمة العملاء المسموح لهم. احتفظ بالرابط سرّيًا؛ يصعب تخمين المسار لكنه ليس وسيلة مصادقة.
-
-استخدام [ClientID](https://adguard-dns.io/kb/adguard-home/clients/#clientid) اختياري. يساعد على تمييز الأجهزة وتعيين قواعد منفصلة وتقييد الوصول، خصوصًا في التثبيتات القديمة ذات المسار المتوقع `/dns-query`. أنشئ عملاء دائمين بمعرّفات عشوائية طويلة وأضفها إلى **Settings → DNS settings → Access settings → Allowed clients** إذا أردت تقييد الوصول. احتفظ بالإدخالات الأخرى المطلوبة.
-
-[AdGuard Home وDNS شخصي](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/)
-
-#### 6.1. DNS-over-TLS (DoT)
-
-يُستخدم خصوصًا مع إعداد «DNS خاص» في Android، الذي يقبل اسم مضيف فقط. إذا لم تكن بحاجة إليه فاترك `N`.
-
-- يستقبل DoT على `panel.example.com` عبر المنفذ **853**. تُضاف قاعدة UFW تلقائيًا وتُستخدم شهادة نطاق اللوحة.
-- **المنفذ 853 مفتوح للإنترنت كله.** لا ينقل DoT معرّف ClientID، ويمكن لأي شخص يعرف عنوان الخادم الاتصال. ويُحد عدد الاتصالات المتزامنة لكل IP بحوالي 50 اتصالًا.
-- تظهر طلبات DoT في سجل AdGuard Home من `127.0.0.1` لأنها تمر عبر Nginx محليًا، لذلك لا يمكن تمييز الأجهزة في سجل DoT.
-- عند تفعيل قائمة العملاء المسموح لهم، أضف `127.0.0.1` ليظل DoT يعمل؛ راجع شرح ClientID أعلاه.
-
-[إعداد DoT أو تعطيله](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
-
-<a id="7--إنشاء-العميل-والاشتراك-تلقائيا"></a>
-
-<a id="7--إنشاء-العميل-والاشتراك-تلقائيًا"></a>
-
-<a id="8--إنشاء-العميل-والاشتراك-تلقائيًا"></a>
-
-<a id="7--automatic-client-and-subscription"></a>
-<a id="8--automatic-client-and-subscription"></a>
-
-### 7. 👤 إنشاء العميل والاشتراك تلقائيًا
-
-اختر Y لإنشاء العميل الأول أو N إن كنت ستستعيد العملاء من Backup. أضف رابط الاشتراك إلى تطبيق متوافق.
+يقيّد Nginx معدل الطلبات على الصفحات العامة فقط. لا يشمل ذلك اتصالات الوكيل أو اللوحة أو الاشتراكات.
 
 </details>
-
-يعرض التقرير النهائي **عنوان اللوحة واسم المستخدم وكلمة المرور وعنوان التشخيص ورابط الاشتراك** (إذا اخترت إنشاء عميل). وعند تثبيت AdGuard Home، يعرض أيضًا عنوان الإدارة وكلمة المرور وعنوان DoH. ويعرض أيضًا نتيجة إعداد WARP.
-
-> [!IMPORTANT]
-> عند ظهور `PARTIAL` أو تحذير، راجع **Core stack** في التقرير النهائي. قد تستمر الخدمات الأساسية بالعمل بعد التراجع عن تغيير اختياري. تحقّق من سبب الخطأ قبل إعادة التثبيت.
-
-إذا استلزم تحديث نظام التشغيل إعادة التشغيل، فسينبّهك المُثبّت. **إعادة التشغيل الأولى يدوية** باستخدام `sudo reboot`.
-
-<a id="installation-vs-update"></a>
-
-## 🔄 تحديث المشروع أو الانتقال إلى إصدار جديد
-
-**يمكنك ترك الخادم العامل كما هو.** تنزيل المدير يستبدل ملف السكربت فقط. بدءًا من v3.4.0 أُزيل خيار تحديث المشروع من داخل المدير. تغيير النطاقات والنسخ الاحتياطي والاستعادة متاحة دون اشتراك.
-
-احفظ أرشيف Backup v3 خارج الخادم أولًا. استخدم أداة التحديث المدمجة في 3x-ui لتحديث اللوحة، واختر إصدار نواة Xray من اللوحة. يُختبر التوافق مع إصدارات محددة باستخدام SQLite والمسارات القياسية. تحقّق بعد ذلك من تسجيل الدخول إلى اللوحة ومن اتصال أحد العملاء.
-
-للاحتفاظ بالعملاء عند التثبيت الجديد، نزّل أرشيف Backup v3 وتجاوز إنشاء أول عميل. اختر **[3] Backups → [4] Restore clients and subscriptions**. احتفظ بنطاق اللوحة وأنواع الاشتراك نفسها للحفاظ على الروابط. [دليل النقل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients).
-
-<a id="تحديث-المشروع"></a>
-<a id="update-in-place"></a>
-<a id="updating-the-project"></a>
-
-### التحديث دون إعادة التثبيت
-
-**للانتقال إلى [v3.3.0](https://github.com/xPROMSx/3x-ui-auto-nginx/releases/tag/v3.3.0) فقط.** هذا آخر إصدار يتضمن الخيار 7 (Update). للتثبيتات المتوافقة بدءًا من v3.0.0، اتبع الخطوات والأمر الواردين في ملاحظات ذلك الإصدار. يفحص المدير التوافق وينشئ نسخة احتياطية قبل التغيير. لا يتيح هذا الخيار الترقية إلى v3.4.0. [متطلبات التوافق مع v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#manual-changes).
-
-> [!CAUTION]
-> احفظ نسخة خارج الخادم أولًا. قد تُستبدل تعديلاتك اليدوية على ملفات الإعداد المُدارة. عند ظهور `ROLLBACK UNVERIFIED` احتفظ بالنسخة وملفات الاستعادة ولا تُعد التثبيت. إذا ظهر **[R] Recover interrupted Update** فاقرأ التحذير قبل التأكيد. قد تتوقف الخدمات وتعود البيانات إلى حالة سابقة. [الاستعادة في v3.3.0](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#update-error).
-
-<a id="update-from-2x"></a>
-
-### الانتقال من إصدار 2.x
-
-يتطلب النقل أرشيف Backup v3 متوافقًا من تثبيتك الخاص، وهو متاح بدءًا من v2.4.0.
-
-1. أنشئ Backup v3 ونزّله خارج VPS. احفظ الاتصالات الصادرة وقواعد التوجيه والإعدادات المخصصة الأخرى بشكل منفصل.
-2. ثبّت الإصدار الجديد على VPS الحالي أو الجديد. استخدم نطاق اللوحة السابق للاحتفاظ بروابط الاشتراك، وتجاوز إنشاء العميل تلقائيًا.
-3. اختر **3 — Backups → 4 — Restore clients and subscriptions** وحدد الأرشيف.
-4. أعد إعداداتك المخصصة وحدّث الاشتراكات واختبر الاتصالات.
-
-تُستخدم الاستعادة الكاملة للعودة إلى الإعدادات المحفوظة في الأرشيف، لا لترقية المشروع.
-
-**[تثبيت جديد واستعادة العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)**
-
-[الاستعادة الكاملة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore)
-
-حدّث nginx ونواة Linux وحزم النظام الأخرى بشكل منفصل بأدوات نظام التشغيل.
-
-<a id="cover-sites"></a>
-
-## 🌐 مواقع التمويه وHTTP/3
-
-**مواقع متكاملة بدلًا من الصفحات المؤقتة البسيطة.** ينشئ التثبيت الجديد تلقائيًا مواقع مختلفة ومتعددة الصفحات للوحة وREALITY. يتوفر ما لا يقل عن 2592 تركيبة جاهزة من التصميم والنصوص، مع تنقّل فعلي ورسومات وتصميم ملائم للهواتف. ويحصل XTLS Vision الاختياري على موقع مستقل.
-
-**لكل تثبيت مظهره الخاص.** تُخصّص الأسماء والألوان والصور والأيقونات والنصوص تلقائيًا. تتضمن الصفحات الإضافية مواد مختلفة وتواريخ نشر. ويُحفظ التصميم عند إجراء Backup/Restore أو تغيير النطاقات.
-
-**Hysteria2 مع تمويه HTTP/3.** تحصل طلبات HTTPS العادية عبر TCP وطلبات HTTP/3 غير المصادَق عليها عبر UDP على نطاق REALITY على الموقع الكامل نفسه. وتبقى اللوحة والاشتراكات معزولة عن تمويه HTTP/3 العام.
-
-**الحماية من كثرة طلبات HTTP.** في التثبيتات الجديدة بدءًا من v2.9.0، يحد Nginx الطلبات إلى مواقع التمويه العامة بـ 20 طلبًا في الثانية لكل IP لكل موقع، و200 طلب في الثانية لكل موقع إجمالًا، مع السماح بالارتفاعات القصيرة. تعيد الطلبات الزائدة HTTP 429 مع صفحة خطأ بتصميم الموقع. لا تشمل الحدود اتصالات البروكسي أو اللوحة أو الاشتراكات أو AdGuard Home أو Telegram WEB Proxy، وليست بديلًا عن الحماية من DDoS.
-
-<a id="-connection-profiles"></a>
-
-<a id="connection-profiles"></a>
-
-## 🚀 ملفات الاتصال
-
-| الاتصال | وقت الإنشاء |
-| --- | :---: |
-| VLESS + REALITY | ✅ دائمًا، مفعّل |
-| VLESS + XHTTP | ✅ دائمًا، مفعّل |
-| Hysteria2 | ✅ دائمًا، مفعّل |
-| VLESS + WebSocket (TLS) | 🔧 اختياري، مفعّل عند اختياره |
-| Trojan + gRPC | 🔧 اختياري، مفعّل عند اختياره |
-| VLESS + XTLS Vision | 🔧 اختياري، يحتاج نطاقًا ثالثًا |
-| Amnezia WG | 🔧 اختياري |
-| VLESS + XHTTP لشبكات CDN | 🔧 اختياري، يُنشأ معطّلًا |
-
-تعمل الاتصالات الثلاثة الأساسية فور التثبيت. لا تُنشأ الاتصالات الأخرى إلا بعد الإجابة `y` على سؤال الاتصالات الإضافية (الخطوة 4)، ولا تُنشأ الاتصالات غير المختارة.
-
-يُنشأ XHTTP لشبكات CDN معطّلًا ولا يظهر في الاشتراكات حتى تفعّله وتربط عميلًا به. في الخوادم المثبتة قبل 2.7.0 تبقى WebSocket وTrojan gRPC موجودة ومعطّلة كما كانت.
-
-أنشئ العملاء أثناء التثبيت أو يدويًا في اللوحة. يحتاج AmneziaWG إلى عميل مستقل. يعتمد التوافق على تطبيق العميل وإصداره، وبالنسبة إلى CDN يعتمد أيضًا على مزوّد الخدمة.
-
-[الاتصالات وnginx وWARP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/connections/)
-
-<a id="subscriptions"></a>
-
-### الاشتراكات
-
-تُقدَّم الاشتراكات العادية وJSON و**Mihomo / Clash** عبر nginx وHTTPS. يعيد `provider=1` الاشتراك الأصلي لمزوّدي البروكسي بدلًا من إعداد Clash كامل.
 
 <a id="nodes"></a>
-
-## 🌐 إدارة عدة خوادم VPS عبر عُقد 3x-ui
-
-العُقدة هي لوحة 3x-ui أخرى تُدار من اللوحة الرئيسية. يمكنك إدارة العملاء والاتصالات الواردة على عدة خوادم وجمع ملفات اتصالاتها في اشتراك واحد. مثلًا، أضف خادم الدخول للربط المتسلسل إلى لوحة الخروج الحالية، ثم أتح لبعض العملاء اتصالات خادم الدخول فقط أو XHTTP على الخادمين دون تغيير روابط اشتراكاتهم.
-
-**قبل إزالة الاتصالات القديمة:** تحقّق من فترة تحديث الاشتراك في اللوحة الرئيسية ومن تفعيل التحديث التلقائي في تطبيق العميل. أضف الاتصالات الجديدة أولًا وتأكد من تنزيلها وعملها، ثم ألغِ ارتباط الاتصالات القديمة. إدارة العُقد والتوجيه المتسلسل وظيفتان منفصلتان. قبل تحديث كل لوحة، أنشئ نسخة احتياطية على خادمها ونزّلها.
-
-[دليل خطوة بخطوة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) · [وثائق عُقد 3x-ui (بالإنجليزية)](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/operations/multi-node.mdx).
-
-<a id="change-domains"></a>
-
-## 🌐 تغيير النطاقات
-
-اختر **2 — Change Domains** من القائمة الرئيسية. يمكنك تغيير نطاق اللوحة أو REALITY أو كليهما دون إعادة تثبيت. يجب أن تشير سجلات DNS الجديدة إلى VPS وأن يكون TCP/80 متاحًا لإصدار الشهادات. يجب أن تختلف النطاقات عن بعضها وعن نطاق Vision.
-
-تُنشأ نسخة Backup v3 كاملة تلقائيًا قبل أي تغيير. تبقى بيانات العملاء والمفاتيح والإعدادات وإحصاءات الاستخدام محفوظة، ولا يتغيّر نطاق Vision. بعد التغيير قد تحتاج إلى تحديث روابط الاشتراك وإعدادات العملاء.
-
-لا تُدعم إلا تثبيتات المشروع التي يمكن التعرف عليها، ومنها تثبيتات v2.1.7 المتوافقة. عند حدوث خطأ، **لا تحذف النسخ الاحتياطية أو بيانات الاسترداد**. إذا ظهر `ROLLBACK_UNVERIFIED`، فتوقّف واحتفظ بمعلومات التشخيص. [التفاصيل والقيود والاسترداد](docs/MANAGER.md#change-domains).
-
-[تغيير النطاقات خطوة بخطوة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/domains/)
-
-<a id="backup--restore"></a>
-
-<a id="backup-restore"></a>
-
-## 💾 النسخ الاحتياطي والاستعادة
-
-من القائمة الرئيسية افتح **3 — Backups** لإنشاء نسخة احتياطية أو عرض الأرشيفات أو إجراء Restore. يمكنك استخدام النسخة بعد إعادة تثبيت نظام التشغيل أو عند الانتقال إلى VPS آخر. للاستعادة، يجب أن يتطابق نظام التشغيل وإصداره وبنية المعالج مع النسخة الاحتياطية.
-
-يعيد Backup v3 الكامل المنظومة المُدارة المحفوظة في الأرشيف، بينما ينقل **Restore clients and subscriptions** بيانات المستخدمين فقط إلى تثبيت جديد. يدعم المدير الحالي Backup v3 (يُنشأ بدءًا من الإصدار v2.4.0 للمشروع) ولا يدعم تنسيقات الأرشيف الأقدم. إصدار تنسيق النسخة الاحتياطية يختلف عن إصدار المشروع. تُدار بيانات TWPM بشكل منفصل، وتُمنع الاستعادة الكاملة على VPS المستهدف إذا كان TWPM مثبتًا عليه.
-
-عند استخدام Restore من القائمة على VPS جديد، ينتظر المثبّت انتهاء تحديث النظام التلقائي (حتى 60 دقيقة). لا تعِد تشغيل الخادم أثناء الانتظار.
-
-توجد أرشيفات Backup v3 في `/var/backups/x-ui/`. احتفظ بنسخة خارج VPS؛ تحتوي الأرشيفات على كلمات مرور ومفاتيح خاصة وبيانات العملاء.
-
-| الهدف | الدليل |
-| --- | --- |
-| إنشاء نسخة احتياطية وتنزيلها | [إنشاء نسخة احتياطية](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#create-backup) |
-| استعادة الحالة السابقة أو نقل المنظومة كاملة | [الاستعادة الكاملة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#full-restore) |
-| الاحتفاظ بالعملاء ومسارات الاشتراك في تثبيت جديد | [نقل العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) |
-
-<a id="recovery-on-a-new-vps"></a>
-
-<a id="restore-on-new-vps"></a>
-
-### الاستعادة على خادم VPS جديد
-
-استخدم VPS نظيفًا يطابق عائلة نظام التشغيل وإصداره ومعمارية الأرشيف. انقل أرشيف Backup v3 إلى مجلد خاص على VPS مثل `/var/backups/x-ui/`. إذا تغيّر IP، وجّه نطاقاتك إليه.
-
-1. اتصل عبر SSH بحساب root ونزّل المدير المستقر وشغّله بالأمر في [بدء التثبيت](#installation).
-2. اختر **3 — Backups → 3 — Restore backup**، وليس Installation. اختر الأرشيف وأكّد.
-3. اتبع أسئلة Security وUFW. تحقّق من اللوحة والاشتراكات واتصالات البروكسي والخدمات الإضافية.
-
-لا تثبّت المشروع مسبقًا. تعيد الاستعادة الكاملة الإعدادات المحفوظة في الأرشيف. يبقى الوصول عبر SSH وإعداد النظام والخدمات الأخرى مسؤوليتك. تُمنع الاستعادة الكاملة إذا كان TWPM مثبتًا على الخادم المستهدف؛ احفظ بياناته وأدرها بشكل منفصل.
+<a id="-إدارة-عدة-خوادم-vps-عبر-عُقد-3x-ui"></a>
 
 <details>
-<summary><strong>أوامر للمستخدمين المتقدمين والاستخراج عند الطوارئ</strong></summary>
+<summary><strong>إدارة عدة خوادم من لوحة واحدة</strong></summary>
 
-تتوفر أيضًا الأوامر التالية بحساب root:
+[أضف الخوادم الأخرى كعُقد في 3X-UI](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/nodes/) لإدارة العملاء من لوحة واحدة وجمع اتصالات عدة خوادم في اشتراك واحد. لا يلزم ربطها على التوالي.
 
-```bash
-x-ui-backup backup
-x-ui-backup list
-```
-
-**قبل الاستعادة:** يستبدل أمر الاستعادة البيانات المُدارة. وبخلاف القائمة، لا يفعّل UFW أو يضبط إعدادات Security الإضافية. استبدل `ARCHIVE.tar.gz` باسم النسخة الموثوقة.
-
-```bash
-x-ui-backup restore /var/backups/x-ui/ARCHIVE_NAME.tar.gz
-```
-
-إذا تعذّرت الاستعادة، يمكنك استخراج الملفات لاستردادها يدويًا دون تثبيت الحزم أو تشغيل الخدمات. يلزم Bash وPython 3 والوصول إلى الأرشيف والوجهة؛ ولا يلزم حساب root:
-
-```bash
-x-ui-backup extract /path/to/archive.tar.gz ./recovered-backup
-```
-
-يجب أن يكون مجلد الوجهة جديدًا؛ تُحفظ المسارات الأصلية داخل `files/` وتُتخطى الروابط. تتضمن البيانات أسرارًا، فراجعها قبل النسخ فوق خادم يعمل.
+اختبر الاتصالات الجديدة في التطبيق قبل تعطيل القديمة.
 
 </details>
 
-<a id="restore-clients"></a>
-
-### استعادة العملاء والاشتراكات
-
-بعد التثبيت على VPS جديد أو مُعاد تثبيته، افتح **3 — Backups → 4 — Restore clients and subscriptions**. اختر أرشيف Backup v3 عاديًا برقمه أو أدخل مساره المطلق. أدخل بيانات الدخول للوحة الجديدة ورمز 2FA إذا كان مفعّلًا. تُستورد بيانات المستخدمين دون استبدال المنظومة كاملةً.
-
-تُستعاد من الأرشيف معرّفات العملاء وبيانات اعتمادهم وحالتهم وحدودهم وتواريخ انتهاء صلاحيتهم والعدادات المدعومة ومسارات RAW وJSON المشتركة. يحصل العملاء على كل الاتصالات المحلية النشطة المدعومة. تبقى إعدادات الاتصال والبنية التحتية والنطاق والشهادات من التثبيت الحالي. تخصّص اللوحة عناوين AmneziaWG من الشبكة الفرعية الحالية. لا تُستورد الاتصالات الواردة المخصصة أو تعيينات العملاء الفردية أو الاتصالات الصادرة أو قواعد التوجيه أو موازنات الحمل أو إعدادات الخادم الأخرى؛ أعد إنشاء ما تحتاج إليه.
-
-تبقى روابط الاشتراك السابقة صالحة بعد نجاح الاستيراد إذا احتفظت بنطاق اللوحة وأنواع الاشتراك المطلوبة. إذا تغيّر IP فوجه النطاق إلى VPS الجديد عبر DNS. قد تتوقف الروابط الصادرة من التثبيت الجديد بمسارات مختلفة. حدّث الاشتراكات لتحميل إعدادات الاتصال الجديدة؛ وقد تتغير روابط الاتصالات الفردية.
-
-عند تطابق البريد الإلكتروني أو معرّف الاشتراك، يبقى السجل الحالي ويُتخطّى العميل الموجود في الأرشيف. تُتخطّى أيضًا السجلات ذات المعرّف الفارغ أو المشترك بين عدة سجلات من الأرشيف. تعني `PARTIAL` أن المسارات طُبّقت مع تخطّي بعض العملاء أو وجود سجلات ناقصة أو تعذّر تأكيد عملها. راجع العملاء والحدود وتواريخ انتهاء الصلاحية والاتصالات في 3x-ui.
-
-[نقل العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/#import-clients) · [الانتقال من إصدار 2.x](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/update/#client-reinstall)
-
-<a id="cascade"></a>
-
-## 🔗 الربط المتسلسل بين خادمين
-
-<p align="center">
-<img src="docs-site/assets/readme/cascade-routing-en.png" width="900" alt="التوجيه الافتراضي: المسار البرتقالي المتصل عبر خادم الخروج، والأزرق المتقطع مباشرة إلى الموارد الروسية.">
-<br><sub>التوجيه الافتراضي: المسار البرتقالي المتصل عبر خادم الخروج، والأزرق المتقطع مباشرة إلى الموارد الروسية.</sub>
-</p>
-
-يربط الربط المتسلسل خادمي VPS يعمل عليهما مشروع 3X-UI AUTO NGINX. تتصل أجهزتك بخادم الدخول، ثم تصل إلى الإنترنت عبر خادم الخروج. قد يفيدك ذلك إذا واجهت مشكلات في الاتصال بأحد خوادم VPS أو أردت الوصول إلى الإنترنت عبر خادم في بلد آخر.
-
-تُفتح المواقع الروسية وعناوين IP الروسية مباشرةً من خادم الدخول. ويمكن تعطيل هذا السلوك بعد الإعداد من قواعد التوجيه على خادم الدخول. أما حركة البيانات التي لا تنطبق عليها القواعد السابقة فتمر عبر خادم الخروج.
-
-يتم الإعداد من الخيار **5 — Cascade** في القائمة الرئيسية، دون تعديل ملفات الإعداد يدويًا.
-
-- **WARP:** لا يتوافق مع خادم الدخول. إذا كان موجودًا، احذف الاتصال الصادر وقواعده من لوحة 3X-UI قبل الربط. يُسمح باستخدامه على خادم الخروج.
-- **AmneziaWG:** لا تمر اتصالاته عبر خادم الخروج.
-- **قواعد التوجيه:** قد توجه القواعد السابقة بعض الحركة إلى مسار آخر، وسيحذرك المدير من ذلك.
-- **تعذّر الوصول إلى الخروج:** تتوقف الحركة الموجهة إليه حتى عودة الاتصال، إلا إذا ضبطت موازن حمل مع خادم خروج احتياطي.
-- **QUIC عبر Vision:** لا تمر حركة UDP/443 عبر هذا الربط.
-- **تغيير النطاقات:** بعد تغيير نطاقات خادم الخروج، أعد توصيله من خادم الدخول.
-
-| الهدف | الدليل |
-| --- | --- |
-| ربط خادمين VPS | [الربط المتسلسل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/cascade/) |
-| إضافة خادم صادر عبر REALITY أو XHTTP | [إضافة خادم صادر عبر REALITY أو XHTTP](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/import-reality/) |
-| اختيار المسارات للمواقع والعملاء والاتصالات الواردة | [اختيار المسارات للمواقع والعملاء والاتصالات الواردة](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/routing/) |
-| الانتقال إلى خادم احتياطي عند الفشل | [الانتقال إلى خادم احتياطي عند الفشل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/) |
+<a id="personal-dns"></a>
+<a id="6-️-adguard-home--dns-over-https-وdns-over-tls"></a>
+<a id="dns-شخصي"></a>
+<a id="7--adguard-home--dns-over-https"></a>
+<a id="6--adguard-home--dns-over-https"></a>
+<a id="61-dns-over-tls-dot"></a>
 
 <details>
-<summary><strong>كيفية إعداد الربط المتسلسل والتحقق من حالته وإيقافه</strong></summary>
+<summary><strong>خدمة DNS شخصية مع AdGuard Home</strong></summary>
 
-### ما الذي تحتاج إليه؟
+فعّل AdGuard Home أثناء التثبيت لحجب الإعلانات. احفظ كلمة مرور الإدارة وعنوان DNS-over-HTTPS (DoH) الخاص بك. أدخل العنوان في إعدادات الجهاز أو التطبيق ولا تنشره.
 
-احفظ Backup لكل VPS خارج الخادم قبل إجراء التغييرات. نزّل [أحدث مدير مستقر](#download-manager) على الخادمين بصلاحيات root.
+لاستخدام DNS الخاص على Android يمكنك تفعيل DNS-over-TLS (DoT). سيُفتح منفذ TCP 853. **يمكن لأي شخص يعرف عنوان الخادم إرسال استعلامات.** اترك DoT معطّلًا إذا كنت تستخدم DoH فقط.
 
-- خادما VPS يعمل عليهما 3X-UI AUTO NGINX.
-- اسم المستخدم وكلمة المرور للوحة 3X-UI على كل خادم.
-- أحدث سكربت تثبيت يتضمن الخيار **5 — Cascade**.
-- يجب ألا يكون WARP مضبوطًا على خادم الدخول (يمكنك إزالته يدويًا).
+[إعداد AdGuard Home](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [استخدام DoH في Happ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh) · [خدمة DNS الخاصة في Android](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#device-dot)
 
-### 1. إنشاء مفتاح على خادم الخروج
+</details>
 
-شغّل أحدث سكربت تثبيت على خادم VPS الذي تريد الخروج إلى الإنترنت عبره.
+<a id="telemt-web-manager"></a>
+<a id="telegram-web-proxy-manager"></a>
+<a id="️-telegram-web-proxy-manager"></a>
 
-اختر **5 — Cascade → 1 — Create key (exit server)**.
+<details>
+<summary><strong>إعداد وكيل تيليجرام</strong></summary>
 
-أدخل اسم المستخدم وكلمة المرور للوحة 3X-UI. يكون الإدخال مخفيًا ولا تُحفظ بيانات الدخول. يُنشئ المدير عميلًا باسم `cascade` في اتصال REALITY الحالي ويعرض رابط مفتاح يبدأ بـ `vless://`.
+على Ubuntu 24.04 أو 26.04، ثبّت AUTO NGINX أولًا. اختر <strong dir="ltr">4. Telegram Web Proxy Manager</strong> من القائمة الرئيسية وأكّد تثبيت أحدث إصدار مستقر من [Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager).
 
-انسخ الرابط لاستخدامه على الخادم الثاني.
+انسخ إعدادات وكيل تيليجرام احتياطيًا بشكل منفصل. لا يشملها أرشيف AUTO NGINX.
 
-**لا تشارك رابط المفتاح علنًا:** فهو يسمح بالاتصال باستخدام هذا العميل.
+[التثبيت العادي](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install) · [خادم في روسيا مع مخرج في بلد آخر](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
 
-### 2. توصيل خادم الدخول
+</details>
 
-شغّل أحدث سكربت تثبيت على خادم VPS الذي تتصل به أجهزتك.
+<a id="windows-flag-emojis"></a>
+<a id="️-أعلام-الدول-في-windows-11"></a>
 
-اختر **5 — Cascade → 2 — Connect exit server (entry server)**.
+<details>
+<summary><strong>عرض أعلام الدول في Windows 11</strong></summary>
 
-أدخل اسم المستخدم وكلمة المرور للوحة 3X-UI (ولا تُحفظ هذه البيانات)، ثم ألصق رابط المفتاح من الخطوة الأولى. سيظهر الرابط في الطرفية أثناء لصقه، لكنه لا يُحفظ.
-
-سيتحقق المدير أولًا من الاتصال بخادم الخروج. عند نجاح الاختبار، يضيف اتصالًا صادرًا باسم `cascade-exit` وثلاث قواعد توجيه `CASCADE`.
-
-تمر المواقع وعناوين IP الروسية مباشرةً عبر خادم الدخول، ما لم تُعطّل قواعدها لاحقًا. وتُرسل بقية الحركة المناسبة عبر خادم الخروج.
-
-**قد يؤدي تطبيق الإعدادات إلى انقطاع اتصالات المستخدمين لبضع ثوانٍ.** إذا فشل الفحص، يحاول المدير استعادة الإعدادات السابقة ويعرض النتيجة.
-
-تظل اتصالات العملاء والاشتراكات الحالية مستخدمة؛ ولا حاجة إلى إنشاء ملفات اتصال خاصة بالربط المتسلسل.
-
-### 3. التحقق من الحالة
-
-افتح **5 — Cascade → 3 — Status** على كل خادم.
-
-سيطلب المدير بيانات دخول لوحة 3X-UI، كما يفعل في العمليات الأخرى.
-
-يعرض حالة دور الدخول والخروج على هذا الخادم وحالة تشغيل Xray. لا يغيّر هذا الفحص أي إعدادات.
-
-ثم تحقّق من عنوان IP العام من جهاز يتصل عبر خادم الدخول.
-
-### 4. إيقاف الربط المتسلسل
-
-عطّل دور الدخول أولًا عبر **5 — Cascade → 4 — Disable** على VPS الخاص بالدخول. لا تحذف عميل الخروج إلا إذا لم يعد أي خادم دخول آخر يستخدمه. إذا كان موزّع الحمل يعتمد على `cascade-exit`، فأزل هذا الاعتماد أولًا وفق [دليل توزيع الحمل](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/balancer/).
-
-**على خادم الدخول** سيعرض المدير إزالة الاتصال `cascade-exit` وقواعد `CASCADE` الثلاث. تبقى الاتصالات وقواعد اللوحة الأخرى دون تغيير.
-
-**على خادم الخروج** يُحذف العميل `cascade` فقط. ولن تتمكن خوادم الدخول التي تستخدم مفتاحه من الاتصال بهذا الخروج بعد ذلك.
-
-تتطلب إزالة كل دور تأكيدًا مستقلًا، وقد تؤدي تغييرات خادم الدخول إلى انقطاع الاتصالات لفترة قصيرة.
-
-### معلومات مهمة
-
-- **تغيير النطاقات:** بعد تغيير نطاقات خادم الخروج، أعد توصيله من خادم الدخول.
-
-### النسخ الاحتياطية
-
-تحتفظ النسخة الكاملة بإعدادات الربط المتسلسل. عند نقل العملاء فقط، أعِد إعداد الربط المتسلسل. تحقّق من الاتصال بين الخادمين بعد الاستعادة.
+إذا عرض Chrome أو Edge أو Brave رموزًا مثل `FI` أو `DE` بدلًا من الأعلام، فاستخدم [Flag Emojis Windows Installer](https://github.com/xPROMSx/flag-emojis-windows-installer). يمكنك استعادة الخط الأصلي لاحقًا.
 
 </details>
 
 <a id="-security"></a>
-
+<a id="-الأمان"></a>
 <a id="security"></a>
+<a id="3--enhanced-vps-security"></a>
 
-## 🔐 الأمان
+## <img src="docs-site/assets/readme/horizon/chapter-security.png" width="32" alt=""> الأمان والوصول عبر SSH
 
-لا تُعرَض واجهات الخدمات مباشرةً على الإنترنت: تتوفر اللوحة والاشتراكات والخدمات الإضافية عبر nginx وHTTPS، وتبقى المنافذ الداخلية محلية. يُفتح منفذ الخدمة 853 فقط عند تفعيل DNS-over-TLS (DoT). أما منافذ اتصالات الأجهزة فهي مفتوحة بطبيعتها: TCP وUDP على 443، وكذلك UDP على 8443 عند اختيار AmneziaWG.
+يضبط AUTO NGINX اتصال HTTPS والتجديد التلقائي للشهادات. تختار أنت طريقة الدخول عبر SSH.
 
-**لست متأكدًا من كيفية حماية خادم VPS؟** يمكنك تفعيل إعدادات الأمان المحسّنة أثناء التثبيت لضبط حماية SSH من محاولات التخمين وDNS المشفّر والتحديثات الأمنية تلقائيًا. اقرأ أولًا الشرح التفصيلي وجدول إعادة التشغيل الليلية في قسم **بدء التثبيت**.
+1. [اضبط الدخول باستخدام مفتاح SSH](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/).
+2. اترك الجلسة الحالية مفتوحة واختبر الدخول بالمفتاح في نافذة طرفية جديدة.
+3. بعد نجاح الاختبار، [عطّل الدخول بكلمة المرور](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/) إن لم تعد تحتاج إليه.
 
-**مهم:** احرص على حماية الوصول إلى الخادم نفسه. استخدم مفاتيح SSH، وتحقّق من نجاح الدخول بها قبل تعطيل المصادقة بكلمة المرور. لا يعطّل المُثبّت الدخول بكلمة المرور تلقائيًا.
-
-[دليل أمان VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
-
-- [إعداد مفاتيح SSH](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-keys/)
-- [تعطيل الدخول بكلمة مرور](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/ssh-password/)
-
-### DNS شخصي
-
-خادم DNS شخصي لحظر الإعلانات والتتبع وإدارة العملاء وإرسال طلبات DNS مشفّرة. يمكن للأجهزة استخدام DoH أو DoT الاختياري، مثل ميزة «DNS خاص» في Android.
-
-AdGuard Home مستقل عن DNS الخاص بنظام VPS. لا يؤدي تثبيته إلى تحويل استعلامات VPS أو Xray أو تطبيقات العملاء إليه تلقائيًا. اضبط DNS في الجهاز أو التطبيق المطلوب ثم راجع سجل الاستعلامات في AdGuard Home.
-
-يكفي مسار DoH العشوائي للاستخدام الشخصي إذا لم تُضبط قائمة العملاء المسموح لهم. احتفظ بالرابط سرّيًا؛ يصعب تخمين المسار لكنه ليس وسيلة مصادقة.
-
-**DoT وقائمة العملاء المسموح لهم:** لا يرسل DoT معرّف ClientID. إذا استخدمت DoT مع القائمة فأضف `127.0.0.1`، وإلا يتوقف عن الاستجابة. يتيح ذلك لأي شخص يعرف عنوان الخادم استخدام DoT.
-
-[إعداد DNS شخصي وDNS خاص في Android](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/) · [DoH في Happ](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/dns/#happ-doh)
-
-<a id="telegram-web-proxy-manager"></a>
-
-<a id="telemt-web-manager"></a>
-
-## ✈️ Telegram Web Proxy Manager
-
-[Telegram Web Proxy Manager](https://github.com/xPROMSx/telegram-web-proxy-manager) مشروع مستقل لإنشاء Telegram WEB Proxy خاص بك، مع HTTPS وموقع تمويه وتحديثات تدعم التراجع عند حدوث مشكلة.
-
-**TWPM ليس جزءًا من التثبيت الأساسي لـ 3X-UI.** يتيح الخيار 4 في القائمة الرئيسية تشغيله أو بدء تثبيته بشكل منفصل بعد التأكيد. وتُدار المشروعات بصورة مستقلة.
-
-يتوفر تثبيت Telegram Web Proxy Manager على Ubuntu 24.04 و26.04.
-
-يستخدم TWPM برنامج Telemt مع HTTPS حقيقي ونطاق مستقل وNginx نفسه. يمكنك توجيه اتصاله الصادر عبر SOCKS5 باستخدام ربط متسلسل موجود. احفظ نسخة TWPM بشكل منفصل؛ بياناته ليست ضمن Backup v3 للمشروع.
-
-- [تثبيت عادي على VPS](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#direct-install)
-- [تثبيت على VPS روسي مع خروج عبر خادم في الخارج](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/#cascade-socks)
-
+<a id="technical-details"></a>
+<a id="️-التفاصيل-التقنية-والتوافقية"></a>
 <a id="-technical-details-and-compatibility"></a>
 <a id="technical-details-and-compatibility"></a>
 <a id="️-technical-details-and-compatibility"></a>
 
-<a id="technical-details"></a>
+<details>
+<summary><strong>متطلبات الخادم والمنافذ والحماية</strong></summary>
 
-## ⚙️ التفاصيل التقنية والتوافقية
+- **النظام.** Ubuntu 24.04 أو Ubuntu 26.04 أو Debian 13 بمعمارية amd64 (x86_64).
+- **المنافذ.** يلزم فتح TCP 80 و443 وUDP 443. إذا قيّد المزود الوصول، فافتح أيضًا UDP 8443 عند استخدام AmneziaWG أو TCP 853 عند استخدام DoT.
+- **جدار الحماية.** يتحقق برنامج التثبيت من وصول SSH قبل تفعيل UFW. إذا تعذر ضمان استمرار الوصول، يظهر تحذير ويبقى UFW معطّلًا.
+- **حماية إضافية.** يمكنك تفعيل Fail2ban وDNS المشفر للخادم وتحديثات الأمان التلقائية. قد تقطع إعادة التشغيل الاتصالات النشطة.
 
-- **الأنظمة:** Ubuntu 24.04 وUbuntu 26.04 وDebian 13.
-- **UFW:** يسمح بالمنافذ 80/tcp و443/tcp و443/udp (ويضيف 8443/udp عند اختيار AmneziaWG و853/tcp عند تفعيل DoT). أثناء Installation، لا يُفعّل UFW إلا بعد التحقق من إمكانية الوصول عبر SSH؛ وإلا يبقى غير نشط مع تحذير. بعد Restore من القائمة، يمكن تفعيله **فقط إذا اخترت ذلك صراحةً** واجتازت الإعدادات فحوص الأمان. الأمر `x-ui-backup restore` لا يفعّل UFW.
-- **الشهادات:** يجري إصدار شهادات Let's Encrypt وتجديدها تلقائيًا باستخدام webroot و`certbot.timer`، دون إيقاف nginx.
+[المزيد عن حماية الخادم](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/security/)
 
-- **إصدار 3x-ui.** يستخدم المثبّت إصدارات مُختبرة من اللوحة وXray. يمكنك اختيار إصدار مستقر آخر للوحة عبر `-version <tag>` (الحد الأدنى v3.8.0). سيظهر تحذير إذا لم يُختبر التوافق.
+</details>
+
+<details>
+<summary><strong>أدلة AUTO NGINX باللغة الإنجليزية</strong></summary>
+
+- [التثبيت الأول وضبط النطاقات](https://xpromsx.github.io/3x-ui-auto-nginx/en/start/)
+- [صيانة الخادم](#installation-vs-update)
+- [توصيل هاتف أو حاسوب](#device-setup)
+- [النسخ الاحتياطي ونقل العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/backup/)
+- [تثبيت وكيل تيليجرام](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/telegram-web-proxy/)
+- [الانتقال إلى VPM ونقل العملاء](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
+- [جميع أدلة AUTO NGINX و3X-UI](https://xpromsx.github.io/3x-ui-auto-nginx/en/guides/)
+
+</details>
+
+<a id="-vps-premium-manager"></a>
+<a id="vps-premium-manager"></a>
+
+## <img src="docs-site/assets/readme/horizon/chapter-premium.png" width="32" alt=""> الانتقال من AUTO NGINX إلى VPM
+
+يجمع **VPS PREMIUM MANAGER** إدارة خدمات الوكيل وDNS في قائمة واحدة. يمكنك تحديث 3X-UI وXray كلًّا على حدة وإنشاء روابط فردية لوكيل تيليجرام ونسخ جميع التطبيقات في أرشيف واحد. يتطلب VPM اشتراكًا مدفوعًا.
+
+[مقارنة مع AUTO](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [تجربة في المتصفح](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo)
+
+<a id="transfer-to-vpm"></a>
+
+### الاحتفاظ بروابط الاشتراك
+
+استورد العملاء من نسخة AUTO NGINX أثناء تثبيت 3X-UI في VPM. تبقى حصص البيانات وتواريخ انتهاء الصلاحية كما هي. إذا وجّهت نطاق اللوحة السابق إلى خادم VPM، يكفي أن يحدّث المستخدمون الاشتراك في التطبيق.
+
+[**دليل نقل العملاء إلى VPM ←**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#auto)
+
+<details>
+<summary><strong>ما الذي تحتاج إليه قبل الانتقال؟</strong></summary>
+
+تحتاج إلى أرشيف Backup v3 من AUTO NGINX 3.1.0 أو أحدث. في القائمة الحالية اختر <strong dir="ltr">7. VPS PREMIUM MANAGER → 1. Prepare to transfer clients from AUTO NGINX</strong> واحفظ الأرشيف على حاسوبك.
+
+جهّز خادمًا نظيفًا يعمل بنظام Ubuntu 24.04 أو 26.04 بمعمارية amd64، وعنوان IPv4 عامًا، وإمكانية تعديل DNS للنطاق والدخول عبر SSH بحساب `root`.
+
+**سجّل قيود كل عميل قبل النقل.** يحصل العملاء في البداية على مجموعة الاتصالات نفسها. راجع الصلاحيات وأعد تطبيق القيود وإعداد السلسلة وقواعد التوجيه المخصصة.
+
+لا يمكن استيراد العملاء بعد تثبيت اللوحة. باستخدام خادم ثانٍ يمكنك [فحص الأرشيف قبل تغيير DNS](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/#check). تؤدي إعادة تثبيت Ubuntu على الخادم الحالي إلى مسح بياناته. احفظ النسخة والملفات اللازمة على حاسوبك أولًا.
+
+</details>
+
+<a id="️-دعم-التطوير"></a>
+<a id="-support-development"></a>
+<a id="support-development"></a>
+<a id="️-support-development"></a>
+
+<p dir="ltr" align="center">
+<a href="https://xpromsx.github.io/3x-ui-auto-nginx/en/support/"><picture>
+  <source media="(max-width: 680px)" srcset="docs-site/assets/readme/horizon/en-sail-mobile.png" />
+  <img src="docs-site/assets/readme/horizon/en-sail.png" width="100%" alt="Support the project. Ways to donate">
+</picture></a>
+</p>
+
+يساهم دعمك في تغطية تكلفة الخوادم التي نختبر عليها الإصدارات الجديدة قبل نشرها.
+
+- **داخل روسيا** استخدم [CloudTips](https://pay.cloudtips.ru/p/9f240c8b) عبر SBP أو بطاقة Mir أو تطبيق البنك.
+- **في الدول الأخرى** يمكنك التبرع بالبطاقة عبر [Tribute](https://web.tribute.tg/d/S0p).
+- **بالعملات الرقمية** يمكنك إرسال [USDT أو USDC أو GRAM أو Bitcoin](docs/SUPPORT_AR.md#cryptocurrency).
+
+يمكنك أيضًا [منح المشروع نجمة على GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx) أو مشاركته أو [الإبلاغ عن خطأ](https://github.com/xPROMSx/3x-ui-auto-nginx/issues).
 
 <a id="-credits--origins"></a>
+<a id="-الشكر-وأصل-المشروع"></a>
 <a id="credits--origins"></a>
 
-## 🤝 الشكر وأصل المشروع
+<details>
+<summary><strong>المساهمون والتراخيص</strong></summary>
 
-يستند المشروع إلى [3x-ui-pro](https://github.com/mozaroc/3x-ui-pro) الذي طوّره mozaroc. نشأ ذلك المشروع من تفريع [x-ui-pro](https://github.com/mozaroc/x-ui-pro)، الذي يعود بدوره إلى مشروع [x-ui-pro](https://github.com/GFW4Fun/x-ui-pro) الأصلي لـ GFW4Fun. ويُطوَّر مشروعنا الآن بصورة مستقلة. بعد إنشاء التفريع، أُعيدت هندسة توجيه nginx/SNI وإعداد XHTTP بشكل واسع، وأُعيد تصميم إصدار شهادات TLS وتجديدها التلقائي، وأضيفت Backup / Restore v3 مع إمكانات الاستعادة والتراجع. كما أضيف Hysteria2 على UDP/443 وعولجت مشكلات أمنية مكتشفة. وأُضيف التحديث المباشر مع الحفاظ على البيانات والتحقق من التراجع.
+يُطوَّر AUTO NGINX بشكل مستقل استنادًا إلى [mozaroc/3x-ui-pro](https://github.com/mozaroc/3x-ui-pro)، وتعود جذوره إلى [mozaroc/x-ui-pro](https://github.com/mozaroc/x-ui-pro) والمشروع الأصلي [GFW4Fun/x-ui-pro](https://github.com/GFW4Fun/x-ui-pro).
 
 اللوحة الأصلية من [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui). يحتفظ مؤلفو المكونات الخارجية بحقوقهم وتراخيصهم الحالية.
 
@@ -675,51 +531,14 @@ AdGuard Home مستقل عن DNS الخاص بنظام VPS. لا يؤدي تثب
 
 إذا أردت توزيع مقالاتنا أو ترجمتها أو تكييفها، فراجع [شروط استخدام مواد المشروع](https://xpromsx.github.io/3x-ui-auto-nginx/en/terms/).
 
-<a id="windows-flag-emojis"></a>
-
-## 🖥️ أعلام الدول في Windows 11
-
-إذا ظهرت رموز الدول (`FI` و`DE` و`US`) بدلًا من أعلامها عند فتح لوحة **3x-ui** في **Chrome أو Edge أو Brave** على Windows 11، يمكنك استخدام مشروعنا الصغير [**Flag Emojis Windows Installer**](https://github.com/xPROMSx/flag-emojis-windows-installer). يساعد على إظهار الأعلام، ويحافظ على خط Windows الأصلي، ويتيح التراجع عن التغييرات.
-
-<a id="-support-development"></a>
-<a id="️-support-development"></a>
-
-## 💎 VPS PREMIUM MANAGER
-
-اختر 3X-UI مع لوحة ويب أو Xray من دون لوحة. يمكنك إضافة Telegram Proxy وAdGuard Home حسب حاجتك. من قائمة واحدة يمكنك إدارة العملاء وتحديث كل تطبيق على حدة وحفظ إعدادات التطبيقات في نسخة احتياطية واحدة.
-
-يتطلب VPM اشتراكًا. يمكنك الاستمرار في استخدام 3X-UI AUTO NGINX مجانًا.
-
-[**افتح العرض التفاعلي**](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#demo) · [قارن الميزات](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/#compare) · [انقل العملاء من AUTO NGINX](https://xpromsx.github.io/3x-ui-auto-nginx/en/premium/guide/transfer/)
-
-<a id="support-development"></a>
-
-## ❤️ دعم التطوير
-
-إذا كان هذا المشروع مفيدًا لك، يمكنك دعم استمرار تطويره طوعًا. يبقى المشروع وجميع ميزاته مجانيًا ومفتوح المصدر بغض النظر عن التبرعات.
-
-يدعم Tribute بطاقات Visa وMastercard. تتيح CloudTips وسائل الدفع للمستخدمين في روسيا. يساعد الدعم في تمويل خوادم الاختبار وتطوير الميزات وتحديث الأدلة.
-
-<div align="center">
-
-[![التبرع عبر Tribute](https://img.shields.io/badge/%D8%A7%D9%84%D8%AA%D8%A8%D8%B1%D8%B9%20%D8%B9%D8%A8%D8%B1%20Tribute-EA4AAA?style=for-the-badge)](https://web.tribute.tg/d/S0p)
-[![التبرع عبر تيليجرام](https://img.shields.io/badge/%D8%A7%D9%84%D8%AA%D8%A8%D8%B1%D8%B9%20%D8%B9%D8%A8%D8%B1%20%D8%AA%D9%8A%D9%84%D9%8A%D8%AC%D8%B1%D8%A7%D9%85-356FA8?style=for-the-badge)](https://t.me/tribute/app?startapp=dS0p)
-[![جميع طرق الدعم](https://img.shields.io/badge/%D8%AC%D9%85%D9%8A%D8%B9%20%D8%B7%D8%B1%D9%82%20%D8%A7%D9%84%D8%AF%D8%B9%D9%85-355A78?style=for-the-badge)](docs/SUPPORT_AR.md)
+</details>
 
 </div>
 
-- **🌍 دوليًا:** [الدعم عبر Tribute (بطاقة مصرفية)](https://web.tribute.tg/d/S0p)
-- **🇷🇺 روسيا:** [الدعم عبر SBP / Mir (تطبيق البنك)](https://pay.cloudtips.ru/p/9f240c8b)
-- **العملات المشفرة:** [USDT, USDC, GRAM, Bitcoin](docs/SUPPORT_AR.md#cryptocurrency).
-
-[دعم المشروع على موقعنا باللغة الإنجليزية](https://xpromsx.github.io/3x-ui-auto-nginx/en/support/)
-
-⭐ إذا أفادك المُثبّت، فادعم المشروع بإضافة [نجمة على GitHub](https://github.com/xPROMSx/3x-ui-auto-nginx) لتساعد الآخرين على اكتشافه.
+---
 
 <div align="center">
 
-**نطاقان. بضع دقائق. خادم 3x-ui / Xray خاص بك.**
-
-[التثبيت](#installation) · [الصيانة](#installation-vs-update) · [التوثيق](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [الإصدارات](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [المشكلات](https://github.com/xPROMSx/3x-ui-auto-nginx/issues)
+[التثبيت](#installation) · [الصيانة](#installation-vs-update) · [الأدلة](https://xpromsx.github.io/3x-ui-auto-nginx/en/) · [الإصدارات](https://github.com/xPROMSx/3x-ui-auto-nginx/releases) · [المشكلات](https://github.com/xPROMSx/3x-ui-auto-nginx/issues) · [العودة للأعلى](#3x-ui-auto-nginx)
 
 </div>
